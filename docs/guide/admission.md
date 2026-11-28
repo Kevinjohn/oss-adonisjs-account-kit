@@ -64,7 +64,7 @@ providers: [
 ]
 ```
 
-It binds `AccountAdmission` as a container singleton, with the alias `account_admission`, built from
+It binds `AccountAdmission` as a container singleton, with the alias `account_kit.admission`, built from
 `config/account_kit.ts` and `config/admission.ts`. Resolve it with
 `app.container.make(AccountAdmission)`.
 
