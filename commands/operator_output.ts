@@ -17,7 +17,6 @@ export function writeWarning(command: BaseCommand, message: string): void {
 }
 
 const FAILURE_MESSAGES: Record<string, string> = {
-  E_ACCOUNT_KIT_ADMISSION_DECISION: 'The current admission record does not allow this operation',
   E_ACCOUNT_KIT_CAPABILITY_DISABLED: 'Check that the required capability is enabled',
   E_ACCOUNT_KIT_DELIVERY: 'The change committed but delivery failed',
   E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED: 'An account already uses that email address',

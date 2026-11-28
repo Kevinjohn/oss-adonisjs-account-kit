@@ -129,7 +129,18 @@ async function reserveAttempt(
 }
 
 export function createAuthentication(deps: ServiceDependencies) {
+  function requireGuard(guard: { name: string; strategy: 'session' | 'access_tokens' }) {
+    const auth = requireAuthentication(deps.config)
+    if (guard.strategy !== auth.strategy || guard.name !== auth.guard)
+      throw new RuntimeException(`account_kit: expected ${auth.guard} ${auth.strategy} guard`)
+    return auth
+  }
+
   return {
+    /** Check that a trusted integration uses the configured authentication guard. */
+    assertGuard(guard: { name: string; strategy: 'session' | 'access_tokens' }): void {
+      requireGuard(guard)
+    },
     /**
      * Read-only impact of the login methods that remain after a proposed change.
      *
@@ -181,9 +192,7 @@ export function createAuthentication(deps: ServiceDependencies) {
       input: PasswordLoginInput,
       guard: AuthenticationGuard<Credential>
     ): Promise<{ account: CurrentAccount; credential: Credential }> {
-      const auth = requireAuthentication(deps.config)
-      if (guard.strategy !== auth.strategy || guard.name !== auth.guard)
-        throw new RuntimeException(`account_kit: expected ${auth.guard} ${auth.strategy} guard`)
+      const auth = requireGuard(guard)
       if (
         typeof input.email !== 'string' ||
         typeof input.password !== 'string' ||

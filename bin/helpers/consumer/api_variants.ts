@@ -10,7 +10,6 @@ export const exampleRoot = fileURLToPath(new URL('../../../examples/api/', impor
 /** Example files, relative to `examples/api`, whose contents depend on the schema variant. */
 const renderers = {
   'app/models/user.ts': userModel,
-  'app/validators/admission.ts': (_: string, idType: UserIdType) => admissionValidator(idType),
   'database/migrations/1761885935168_create_users_table.ts': createUsersTable,
   'database/migrations/1768620764696_create_access_tokens_table.ts': createAccessTokensTable,
   'database/migrations/1791906000000_create_role_assignments.ts': createRoleAssignments,
@@ -75,43 +74,6 @@ ${table}${selfAssign}  static accessTokens = DbAccessTokensProvider.forModel(Use
     return \`\${first.slice(0, 2)}\`.toUpperCase()
   }
 }
-`
-}
-
-function admissionValidator(idType: UserIdType) {
-  const userIdParam =
-    idType === 'uuid'
-      ? `/** Ids are UUIDs, stored in lower case, so a database never receives a malformed id. */
-export function userIdParam(value: unknown): string {
-  if (typeof value !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value))
-    throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid user ID')
-  return value.toLowerCase()
-}`
-      : idType === 'integer'
-        ? `/** Integer ids must be positive integers, so a database never receives a malformed id. */
-export function userIdParam(value: unknown): number {
-  if (typeof value !== 'string' || value.length === 0 || value.length > 64)
-    throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid user ID')
-  const id = /^[1-9]\\d*$/.test(value) ? Number(value) : Number.NaN
-  if (!Number.isSafeInteger(id)) throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid user ID')
-  return id
-}`
-        : `/** Ids are opaque strings; a database never receives an empty or oversized id. */
-export function userIdParam(value: unknown): string {
-  if (typeof value !== 'string' || value.length === 0 || value.length > 64)
-    throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid user ID')
-  return value
-}`
-  return `import vine from '@vinejs/vine'
-import { E_ACCOUNT_KIT_INVALID_INPUT } from '@kevinjohn/adonisjs-account-kit'
-
-export const admissionListValidator = vine.create({
-  status: vine.enum(['pending', 'approved', 'rejected', 'revoked'] as const).optional(),
-  limit: vine.number().min(1).max(100).optional(),
-  cursor: vine.string().optional(),
-})
-
-${userIdParam}
 `
 }
 

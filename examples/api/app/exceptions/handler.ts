@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import app from '@adonisjs/core/services/app'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
 import { accountErrorResponse, errors } from '@kevinjohn/adonisjs-account-kit'
-import { E_ACCOUNT_KIT_ADMISSION_REQUIRED } from '@kevinjohn/adonisjs-account-kit/admission'
 import { errors as shieldErrors } from '@adonisjs/shield'
 import { accountError } from '#services/http_responses'
 import { SocialProviderExchangeError } from '#services/social_provider'
@@ -56,19 +55,6 @@ export default class HttpExceptionHandler extends ExceptionHandler {
     }
     if (error instanceof shieldErrors.E_BAD_CSRF_TOKEN) {
       return accountError(ctx, 403, 'E_BAD_CSRF_TOKEN', error.message)
-    }
-    // The structured decision says which requirement is unmet, so the client can explain it.
-    if (error instanceof E_ACCOUNT_KIT_ADMISSION_REQUIRED) {
-      return accountError(
-        ctx,
-        403,
-        E_ACCOUNT_KIT_ADMISSION_REQUIRED.code,
-        'Admission is required',
-        undefined,
-        {
-          decision: error.decision,
-        }
-      )
     }
     // The package negotiates the media type itself, as `accountError` does for the example's responses.
     const mapped = accountErrorResponse(error, { accept: ctx.request.header('accept') })

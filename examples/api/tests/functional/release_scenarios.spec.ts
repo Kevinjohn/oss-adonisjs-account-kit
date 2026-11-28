@@ -1,6 +1,6 @@
 import User from '#models/user'
 import { notifications } from '#services/account_kit_notifications'
-import { grantAdmittedOwner } from '#tests/helpers/admission'
+import { grantOwner } from '#tests/helpers/roles'
 import { cookies } from '#tests/helpers/cookies'
 import { truncateDatabase } from '#tests/helpers/database'
 import { bearerFromLogin } from '#tests/helpers/functional_release_scenarios'
@@ -24,7 +24,7 @@ test.group('Release scenarios', (group) => {
       password: 'OwnerPass123!',
       emailVerifiedAt: DateTime.utc(),
     })
-    await grantAdmittedOwner(inviter)
+    await grantOwner(inviter)
 
     const sessionMode = process.env.ACCOUNT_KIT_AUTH_STRATEGY === 'session'
     let ownerCredential: { bearer?: string; cookie?: string; csrf?: string }

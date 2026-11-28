@@ -35,7 +35,6 @@ export const sidebar = [
       { text: 'Magic-link sign-in', link: '/guide/magic-link' },
       { text: 'Signed-in devices', link: '/guide/signed-in-devices' },
       { text: 'Account export and deletion', link: '/guide/account-data' },
-      { text: 'Admission', link: '/guide/admission' },
       { text: 'Custom user model', link: '/recipes/custom-user-model' },
       { text: 'Custom table or ID type', link: '/guide/custom-schema' },
       { text: 'Drizzle, Prisma and SQL users', link: '/guide/adapters' },

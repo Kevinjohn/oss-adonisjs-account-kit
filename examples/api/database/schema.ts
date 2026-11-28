@@ -7,39 +7,6 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
-export class AccountAdmissionSchema extends BaseModel {
-  static $columns = ['approvalActorId', 'approvalDecidedAt', 'approvalStatus', 'bootstrapEmail', 'createdAt', 'id', 'invitationId', 'invitationRecordedAt', 'invitationSource', 'invitedEmail', 'invitedRole', 'requestedAt', 'updatedAt', 'userId'] as const
-  $columns = AccountAdmissionSchema.$columns
-  @column()
-  declare approvalActorId: number | null
-  @column.dateTime()
-  declare approvalDecidedAt: DateTime | null
-  @column()
-  declare approvalStatus: string | null
-  @column()
-  declare bootstrapEmail: string | null
-  @column.dateTime({ autoCreate: true })
-  declare createdAt: DateTime
-  @column({ isPrimary: true })
-  declare id: number
-  @column()
-  declare invitationId: number | null
-  @column.dateTime()
-  declare invitationRecordedAt: DateTime | null
-  @column()
-  declare invitationSource: string | null
-  @column()
-  declare invitedEmail: string | null
-  @column()
-  declare invitedRole: string | null
-  @column.dateTime()
-  declare requestedAt: DateTime | null
-  @column.dateTime({ autoCreate: true, autoUpdate: true })
-  declare updatedAt: DateTime
-  @column()
-  declare userId: number | null
-}
-
 export class AccountInvitationSchema extends BaseModel {
   static $columns = ['createdAt', 'email', 'expiresAt', 'id', 'inviterId', 'role', 'scope', 'tokenHash', 'updatedAt'] as const
   $columns = AccountInvitationSchema.$columns

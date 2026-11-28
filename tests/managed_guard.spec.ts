@@ -1,5 +1,4 @@
 import ManagedAccountMiddleware from '../src/http/managed_account_middleware.ts'
-import AdmissionMiddleware from '../src/admission/middleware.ts'
 import { test } from '@japa/runner'
 import { E_ACCOUNT_KIT_ADAPTER_CONTRACT, E_ACCOUNT_KIT_INVALID_SESSION } from '../src/errors.ts'
 import { createManagedGuard } from '../src/http/guard.ts'
@@ -496,9 +495,7 @@ test.group('managed guard adapters leave ctx.auth authenticated', () => {
     assert.deepEqual(await adapter.current({ auth } as never), { userId: 42, tokenId: 17 })
   })
 
-  test('ctx.auth.user is set after ManagedAccountMiddleware and AdmissionMiddleware', async ({
-    assert,
-  }) => {
+  test('ctx.auth.user is set after ManagedAccountMiddleware', async ({ assert }) => {
     const guard = createManagedGuard({ strategy: 'session', name: 'web', loadUser })
     const managed = new ManagedAccountMiddleware({
       kit: async () =>
@@ -509,19 +506,12 @@ test.group('managed guard adapters leave ctx.auth authenticated', () => {
       guard,
       active: true,
     })
-    const admitted = new AdmissionMiddleware({
-      admission: async () =>
-        ({ kit: { managedHttp: { assertGuard: () => {} } }, require: async () => {} }) as never,
-      guard,
+    const { auth, ctx } = await sessionContext()
+    let seen: unknown
+    await managed.handle(ctx as never, async () => {
+      seen = auth.user
     })
-    for (const handler of [managed, admitted]) {
-      const { auth, ctx } = await sessionContext()
-      let seen: unknown
-      await handler.handle(ctx as never, async () => {
-        seen = auth.user
-      })
-      assert.strictEqual(seen, user)
-      assert.equal(auth.lookups, 1)
-    }
+    assert.strictEqual(seen, user)
+    assert.equal(auth.lookups, 1)
   })
 })

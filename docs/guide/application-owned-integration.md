@@ -95,8 +95,18 @@ the helpers the package uses itself; they are stable public API.
 - `manager.lockRow(trx, table, id)` locks the row with that `id` with `select ... for update` on PostgreSQL
   and MySQL, and does nothing on SQLite, whose writer lock is already held.
 - `sqlTimestamp(client, at)` is the UTC value to write or compare for a timestamp column on the
-  client's dialect, and `readTimestamp(value)` reads a timestamp column back as a UTC Luxon
-  `DateTime` whatever the driver returned.
+  client's dialect. `readTimestamp(value)` reads the column as a UTC Luxon `DateTime`, and
+  `readIsoTimestamp(value)` returns an ISO 8601 UTC string. Both read helpers return `null` for a
+  missing value.
+- `kit.users.findById(userId, trx?)` and `kit.users.findByEmail(email, trx?)` read an
+  `AccountUser` through the configured users adapter, or return `null` when the adapter finds no
+  match. Pass the current `trx` so the adapter sees writes in that transaction. Supply a
+  trimmed, lowercase email.
+- `kit.users.lock(trx, userId)` uses the users adapter's table metadata to lock the user's row.
+  Acquire the lock before reading and changing state tied to that user.
+- `kit.authentication.assertGuard({ name, strategy })` checks that the guard matches the name
+  and strategy configured in `config/account_kit.ts`. Call it before using the guard to read a
+  credential for application middleware.
 
 Callbacks are database-only and must be repeatable: no mail, no network, and nothing that cannot
 run twice on SQLite.
@@ -209,16 +219,6 @@ not retry a mutation as if it rolled back. See
 [token responses](../reference/token-reference.md#how-it-works), and
 [notifications](notifications.md) for the current contracts.
 
-### Place the admission gate after the activation check
-
-With [admission](admission.md), protected application routes call `admission.require(input)`,
-or use `AdmissionMiddleware`, where they would call `requireActive`. It checks the credential,
-then activation, then admission, in one transaction. Keep the routes a person needs before
-admission, such as profile, sign-out and an admission status route, on the plain credential check.
-Your `authorize` and `exportAccountData` callbacks run behind routes that accept any valid
-credential, so call `isAdmitted` there. `examples/api/app/middleware/admitted_account_middleware.ts`
-is the reference.
-
 ### Let package operations own account writes
 
 Call the public operation for registration, password resets, email verification, invitations, and
@@ -261,7 +261,7 @@ The application owns its routes, controllers, validators, exception handler, aut
 middleware, user model, and notification delivery. Configure adds the package provider,
 `config/account_kit.ts`, and package migrations when those files are absent. The
 [API consumer fixture's copy maps](../../examples/api/README.md#copy-maps) show the source-to-destination
-files for each flow. The `authorize`, `admissionAuthorize`, registration field mapping, and
+files for each flow. The `authorize`, registration field mapping, and
 validator examples are application policy to adapt. Test-only notification capture and the sample
 dispatcher/outbox are called out separately; use [notification guidance](notifications.md) for a
 production mail transport or durable worker. Package setup does not register the fixture's HTTP

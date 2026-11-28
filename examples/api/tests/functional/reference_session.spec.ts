@@ -9,7 +9,7 @@ import { SESSION_ONLY, isSessionStrategy } from '#tests/helpers/strategy'
 import { cookies } from '#tests/helpers/cookies'
 import { tokenFrom as proofFrom } from '#tests/helpers/link_tokens'
 import { truncateDatabase } from '#tests/helpers/database'
-import { grantAdmittedOwner } from '#tests/helpers/admission'
+import { grantOwner } from '#tests/helpers/roles'
 
 test.group('Reference session', (group) => {
   group.each.setup(truncateDatabase)
@@ -114,6 +114,12 @@ test.group('Reference session', (group) => {
       (await client.get('/api/v1/account/invitations').header('cookie', limitedSession)).status(),
       403
     )
+    const limitedReports = await client.get('/api/v1/reports').header('cookie', limitedSession)
+    assert.equal(limitedReports.status(), 403)
+    assert.equal(
+      (limitedReports.body() as { errors: [{ code: string }] }).errors[0].code,
+      'E_ACCOUNT_KIT_UNVERIFIED_EMAIL'
+    )
     const activationUrl = notifications.events.findLast(
       (event) => event.kind === 'verification' && event.recipient === email
     )?.value
@@ -160,6 +166,9 @@ test.group('Reference session', (group) => {
     const profile = await client.get('/api/v1/account/profile').header('cookie', cookies(newLogin))
     assert.equal(profile.status(), 200)
     assert.isTrue((profile.body() as unknown as { data: { active: boolean } }).data.active)
+    const reports = await client.get('/api/v1/reports').header('cookie', cookies(newLogin))
+    assert.equal(reports.status(), 200)
+    assert.deepEqual(reports.body(), { reports: [] })
   }).skip(!isSessionStrategy, SESSION_ONLY)
 
   test('confirmed email change inspects without consuming and revokes the old browser session', async ({
@@ -243,7 +252,7 @@ test.group('Reference session', (group) => {
       email: `session-owner-${randomUUID()}@example.test`,
       password: 'OwnerPass123!',
     })
-    await grantAdmittedOwner(owner)
+    await grantOwner(owner)
     const bootstrap = await client.get('/api/v1/auth/csrf')
     const login = await client
       .post('/api/v1/auth/login')

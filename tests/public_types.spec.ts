@@ -4,7 +4,6 @@ import type { SessionUserProviderContract } from '@adonisjs/auth/types/session'
 import type * as Auth from '../src/auth/main.ts'
 import type * as AuthTypes from '../src/types_auth.ts'
 import type * as AccountKit from '../index.ts'
-import type * as Admission from '../src/admission/main.ts'
 import type * as Commands from '../src/define_commands.ts'
 import type * as Types from '../src/types.ts'
 import type * as Transaction from '../src/transaction/main.ts'
@@ -18,12 +17,7 @@ test('exposes account mail and link types through the central types entry point'
   expectTypeOf<Types.NotificationReadinessInput>().toEqualTypeOf<AccountKit.NotificationReadinessInput>()
 })
 
-test('shares central types with the admission, command and transaction entry points', ({
-  expectTypeOf,
-}) => {
-  expectTypeOf<Types.AdmissionDependencies>().toEqualTypeOf<Admission.AdmissionDependencies>()
-  expectTypeOf<Types.AdmissionDecision>().toEqualTypeOf<Admission.AdmissionDecision>()
-  expectTypeOf<Types.AdmissionPage>().toEqualTypeOf<Admission.AdmissionPage>()
+test('shares central types with the command and transaction entry points', ({ expectTypeOf }) => {
   expectTypeOf<Types.AccountKitCommandsLoader>().toEqualTypeOf<Commands.AccountKitCommandsLoader>()
   expectTypeOf<Types.DialectSource>().toEqualTypeOf<Transaction.DialectSource>()
 })

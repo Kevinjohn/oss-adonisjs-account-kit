@@ -644,4 +644,4 @@ committed change as if it rolled back.
 The test that accompanies your application should exercise the protected route with two actual
 opaque tokens: after the settings change, only the caller's token works; after reset, neither
 does. It should also reject a missing token, invalid input, and replayed proof. The focused
-HTTP test in step 6 runs that journey in the disposable starter. For a more complete API fixture with admission and social routes, see the [API example](../../examples/api/README.md).
+HTTP test in step 6 runs that journey in the disposable starter. For a more complete API fixture with social routes, see the [API example](../../examples/api/README.md).

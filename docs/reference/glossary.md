@@ -9,7 +9,7 @@ callbacks, or by `createActionUrls` from configured origins only. It carries a p
 `requireActive`, or use the `active` access level in managed routes. See _limited account_.
 
 **Admission.** Whether a verified account may use the application: an allowed email domain,
-invitation evidence and approval, each optional. See [admission](../guide/admission.md). Compare
+invitation evidence and approval, each optional. See [Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission). Compare
 _registration availability_.
 
 **Application-owned mode.** You write the routes and controllers and call the `AccountKit` service.

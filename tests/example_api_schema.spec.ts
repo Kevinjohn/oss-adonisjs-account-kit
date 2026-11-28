@@ -27,7 +27,6 @@ const baseSchemaMigrations = [
   '1791906378312_account_kit_create_social_handoff_codes.ts',
   '1791906378313_account_kit_create_login_link_tokens.ts',
   '1791906378314_account_kit_create_account_sessions.ts',
-  '1791906378315_account_kit_admission_create_account_admissions.ts',
   '1791906378316_account_kit_add_scope_to_account_invitations.ts',
   '1791906405253_create_rate_limits_table.ts',
   '1800000000001_create_notifications_outbox.ts',
@@ -387,12 +386,6 @@ test('committed API migrations support the default users table with integer IDs'
       last_seen_at: now,
       expires_at: later,
     })
-    await kit.db.table('account_admissions').insert({
-      user_id: userId,
-      approval_actor_id: actorId,
-      created_at: now,
-      updated_at: now,
-    })
     await kit.db.table('auth_access_tokens').insert({
       tokenable_id: userId,
       type: 'api',
@@ -435,14 +428,6 @@ test('committed API migrations support the default users table with integer IDs'
         .first()
         .then((row) => row?.inviter_id)
     )
-    assert.isNull(
-      await kit.db
-        .from('account_admissions')
-        .where('user_id', userId)
-        .select('approval_actor_id')
-        .first()
-        .then((row) => row?.approval_actor_id)
-    )
 
     // Snapshot the dependent rows by primary key: a SET NULL on a nullable column would also
     // empty a lookup by the deleted user's id.
@@ -456,7 +441,6 @@ test('committed API migrations support the default users table with integer IDs'
       ['social_sensitive_proofs', 'user_id'],
       ['social_handoff_codes', 'user_id'],
       ['account_sessions', 'user_id'],
-      ['account_admissions', 'user_id'],
       ['auth_access_tokens', 'tokenable_id'],
       ['role_assignments', 'user_id'],
       ['account_kit_outbox', 'user_id'],
@@ -522,7 +506,6 @@ test('committed API migrations support the default users table with integer IDs'
       'social_handoff_codes',
       'login_link_tokens',
       'account_sessions',
-      'account_admissions',
       'rate_limits',
       'account_kit_outbox',
       'sessions',
@@ -536,7 +519,6 @@ test('committed API migrations support the default users table with integer IDs'
         'sessions',
         'account_kit_outbox',
         'rate_limits',
-        'account_admissions',
         'account_sessions',
         'login_link_tokens',
         'social_handoff_codes',

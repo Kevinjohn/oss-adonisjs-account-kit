@@ -20,20 +20,6 @@ export type {
 } from './types_notifications.ts'
 export type * from './types_timestamps.ts'
 export type * from './types_commands.ts'
-export type {
-  AdmissionApprovalStatus,
-  AdmissionAuthorizeCallbacks,
-  AdmissionCallbacks,
-  AdmissionConfig,
-  AdmissionDecision,
-  AdmissionDependencies,
-  AdmissionDomainConfig,
-  AdmissionNotification,
-  AdmissionInvitationEvidence,
-  AdmissionPage,
-  AdmissionRecord,
-  ResolvedAdmissionConfig,
-} from './admission/types.ts'
 export type * from './http/contract_types.ts'
 export type {
   ManagedExtensions,

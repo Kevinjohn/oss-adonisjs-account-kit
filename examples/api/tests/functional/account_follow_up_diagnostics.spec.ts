@@ -9,7 +9,7 @@ import { captureFollowUpDiagnostics } from '#tests/helpers/follow_up_diagnostics
 import { tokenFrom } from '#tests/helpers/link_tokens'
 import { responseBody } from '#tests/helpers/response_body'
 import { truncateDatabase } from '#tests/helpers/database'
-import { grantAdmittedOwner } from '#tests/helpers/admission'
+import { grantOwner } from '#tests/helpers/roles'
 
 test.group('Account follow up diagnostics', (group) => {
   group.each.setup(truncateDatabase)
@@ -71,7 +71,7 @@ test.group('Account follow up diagnostics', (group) => {
         password: 'InviterPass123!',
         emailVerifiedAt: DateTime.utc(),
       })
-      await grantAdmittedOwner(inviter)
+      await grantOwner(inviter)
       const invitedEmail = `invite-${suffix}@example.test`
       notifications.failLifecycle = true
       const invitationSend = await captureFollowUpDiagnostics(() =>

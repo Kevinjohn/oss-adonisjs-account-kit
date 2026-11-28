@@ -1,6 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { Exception, RuntimeException } from '@adonisjs/core/exceptions'
-import type { AdmissionDecision } from './admission_decision.ts'
 
 /**
  * Base for package account-operation/request errors, with a stable `code` and HTTP `status`.
@@ -449,47 +448,6 @@ class LastLoginMethodException extends AccountKitException {
 
 /** @reexport */
 export const E_ACCOUNT_KIT_SOCIAL_LAST_LOGIN_METHOD = LastLoginMethodException
-
-/**
- * `require` ran for a person who is not admitted. `decision` says which requirement is unmet;
- * return it so the application can explain what is missing.
- */
-class AdmissionRequiredException extends AccountKitException {
-  static code = 'E_ACCOUNT_KIT_ADMISSION_REQUIRED'
-  static status = 403
-  /** The decision that refused the person. */
-  readonly decision: AdmissionDecision
-
-  static message = 'Admission is required'
-
-  constructor(decision: AdmissionDecision) {
-    super()
-    this.decision = decision
-  }
-}
-
-/** @reexport */
-export const E_ACCOUNT_KIT_ADMISSION_REQUIRED = AdmissionRequiredException
-
-/** An approve, reject or revoke that the current approval state does not allow. */
-class AdmissionDecisionException extends AccountKitException {
-  static code = 'E_ACCOUNT_KIT_ADMISSION_DECISION'
-  static status = 409
-}
-
-/** @reexport */
-export const E_ACCOUNT_KIT_ADMISSION_DECISION = AdmissionDecisionException
-
-/** The invitation committed, but its matching waiting approval is no longer available. */
-class BootstrapApprovalChangedException extends InvalidInputException {
-  // The command recognises this cause while reporting its existing input diagnostic code.
-  static code = 'E_ACCOUNT_KIT_INVALID_INPUT'
-  static status = 422
-  static message = 'Bootstrap approval was replaced or cancelled. Run bootstrap again.'
-}
-
-/** @reexport */
-export const E_ACCOUNT_KIT_BOOTSTRAP_APPROVAL_CHANGED = BootstrapApprovalChangedException
 
 /** The application provider declarations cannot be inspected statically. */
 class UnsupportedProvidersConfigurationException extends Exception {

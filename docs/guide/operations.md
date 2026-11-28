@@ -173,6 +173,13 @@ If the row commits but a follow-up (delivery or `onLifecycleEvent`) fails, the c
 the committed result, including the link with `--print`, adds a `fault` with the error name and
 message, and exits with status 1. Lifecycle events from these commands carry `source: 'operator'`.
 
+For an unscoped invitation, trusted integrations can pass
+`onIssuedTransaction: async (invitation, trx) => { ... }` in `kit.operator.invite` and omit
+`scope`. Account Kit replaces the invitation and runs the hook in the same transaction. A
+throwing hook rolls back both the replacement and any writes through `trx`. Keep the hook limited
+to database work because SQLite may retry the transaction. Delivery and lifecycle notifications
+run after commit.
+
 #### Leaving out a command
 
 Replace the `./commands` entry in the `commands` array of `adonisrc.ts`

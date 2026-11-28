@@ -1,5 +1,12 @@
 # Decisions
 
+## Account Admission
+
+[Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission) owns admission
+policy, route middleware, approval commands, and the `account_admissions` table. The table schema
+stays compatible with Account Kit 0.10.0. The companion uses public Account Kit APIs for
+authentication, user lookups and locking, timestamp handling, and transactional invitation issuance.
+
 ## Departures
 
 1. VOC-1. `authentication.sessions.*`, the `sessions.revoked` and `sessions.revoked_all` events, `SessionsRevokedContext`, `E_ACCOUNT_KIT_SESSION_NOT_FOUND`, `E_ACCOUNT_KIT_INVALID_SESSION`, the `'sessionManagement'` capability, `onSessionsRevokedTransaction`, and `PasswordLoginInput.sessionLabel` name every place a user is signed in "sessions", including access-token rows under the access-token strategy. The names stay as they are.

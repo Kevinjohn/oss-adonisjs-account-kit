@@ -146,8 +146,6 @@ messages for `resources/lang/<locale>/errors.json`:
   "E_ACCOUNT_KIT_IDENTITY_NOT_CONFIRMED": "Current identity proof could not be confirmed.",
   "E_INVALID_CREDENTIALS": "Authentication failed.",
   "E_ACCOUNT_KIT_INVALID_INPUT": "Account request rejected.",
-  "E_ACCOUNT_KIT_ADMISSION_REQUIRED": "Account request rejected.",
-  "E_ACCOUNT_KIT_ADMISSION_DECISION": "Account request rejected.",
   "E_ACCOUNT_KIT_INVALID_TOKEN": "This link is invalid or expired.",
   "E_ACCOUNT_KIT_INVITATION_NOT_FOUND": "Invitation not found.",
   "E_ACCOUNT_KIT_INVITATION_PENDING": "Account request rejected.",
@@ -175,7 +173,7 @@ managed routes keeps one `errors.json` for both.
 | Error                                                 | Code                                                  | Status | When                                                                                                                                                         | What to do                                                                                                                                                                 |
 | ----------------------------------------------------- | ----------------------------------------------------- | -----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `E_ACCOUNT_KIT`                                       | `E_ACCOUNT_KIT`                                       |    500 | Base class for package-defined account errors. Raw database and application callback errors may propagate unchanged.                                         | Catch it to handle package errors together; let unknown errors reach normal application reporting.                                                                         |
-| `E_ACCOUNT_KIT_INVALID_CONFIGURATION`                 | `E_ACCOUNT_KIT_INVALID_CONFIGURATION`                 |    500 | Thrown by configuration and admission validation, including static adapter definitions.                                                                      | Check `field` for the invalid configuration path.                                                                                                                          |
+| `E_ACCOUNT_KIT_INVALID_CONFIGURATION`                 | `E_ACCOUNT_KIT_INVALID_CONFIGURATION`                 |    500 | Thrown by configuration validation, including static adapter definitions.                                                                                    | Check `field` for the invalid configuration path.                                                                                                                          |
 | `E_ACCOUNT_KIT_ADAPTER_CONTRACT`                      | `E_ACCOUNT_KIT_ADAPTER_CONTRACT`                      |    500 | The token guard gave a managed route no token, identifier or bearer value.                                                                                   | Fix the callback or guard. Clients get `E_ACCOUNT_KIT_OPERATION_FAILED`. Managed routes and the AdonisJS exception handler log it; `accountErrorResponse` callers must.    |
 | `E_ACCOUNT_KIT_INVALID_ACCESS_DECISION`               | `E_ACCOUNT_KIT_INVALID_ACCESS_DECISION`               |    500 | The application canAccess callback returned a non-boolean value; clients receive the masked operation-failed response.                                       | Fix the callback to return a boolean. Clients receive `E_ACCOUNT_KIT_OPERATION_FAILED`; the raw cause stays in private logs.                                               |
 | `E_ACCOUNT_KIT_INVALID_INPUT`                         | `E_ACCOUNT_KIT_INVALID_INPUT`                         |    422 | Input fails a package rule, for example a password outside the policy or a malformed email.                                                                  | Validate with VineJS first so users see field errors; treat this as the last line of defence.                                                                              |
@@ -206,27 +204,6 @@ managed routes keeps one `errors.json` for both.
 | `E_ACCOUNT_KIT_SOCIAL_PROOF_INVALID`                  | `E_ACCOUNT_KIT_SOCIAL_PROOF_INVALID`                  |    403 | A sensitive social action lacks a valid recent authentication proof.                                                                                         | Ask the user to re-enter their password, then retry.                                                                                                                       |
 | `E_ACCOUNT_KIT_SOCIAL_LINK_REFUSED`                   | `E_ACCOUNT_KIT_SOCIAL_LINK_REFUSED`                   |    403 | `socialAuthentication.acceptLink` refused to link this provider account.                                                                                     | Explain the application rule the provider account must meet.                                                                                                               |
 | `E_ACCOUNT_KIT_SOCIAL_LAST_LOGIN_METHOD`              | `E_ACCOUNT_KIT_SOCIAL_LAST_LOGIN_METHOD`              |    409 | Unlinking would leave the account without any way to sign in.                                                                                                | Ask the user to set a password or link another provider first.                                                                                                             |
-
-## Admission errors
-
-The optional [admission module](../guide/admission.md) adds two errors. They extend `E_ACCOUNT_KIT`,
-so `accountErrorResponse` maps them, but they are exported only from
-`@kevinjohn/adonisjs-account-kit/admission`:
-
-```ts
-import {
-  E_ACCOUNT_KIT_ADMISSION_DECISION,
-  E_ACCOUNT_KIT_ADMISSION_REQUIRED,
-} from '@kevinjohn/adonisjs-account-kit/admission'
-```
-
-| Error                              | Code                               | Status | When                                                                         | What to do                                                                                     |
-| ---------------------------------- | ---------------------------------- | -----: | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `E_ACCOUNT_KIT_ADMISSION_REQUIRED` | `E_ACCOUNT_KIT_ADMISSION_REQUIRED` |    403 | The admission gate refused a person who is not admitted. Carries `decision`. | Add `decision` to the body and show what is missing; keep the admission status page reachable. |
-| `E_ACCOUNT_KIT_ADMISSION_DECISION` | `E_ACCOUNT_KIT_ADMISSION_DECISION` |    409 | An approve, reject or revoke that the current approval state does not allow. | Reload the admission list and show the current state.                                          |
-
-Their translation keys are `errors.E_ACCOUNT_KIT_ADMISSION_REQUIRED` and
-`errors.E_ACCOUNT_KIT_ADMISSION_DECISION`, with the English message `Account request rejected.`.
 
 ## Stability
 

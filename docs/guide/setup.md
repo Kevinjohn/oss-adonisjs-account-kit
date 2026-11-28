@@ -147,8 +147,7 @@ it does not create the users table or infer verification state for existing rows
 [identity creation guide](identity-creation.md) for the expected fields and the owner checklist for
 existing accounts. Rows with `unverified_email = null` are treated as active, so decide how legacy
 verification state should be represented before enabling account flows. The migration leaves
-`email_verified_at` null on existing rows; set it where the address is already trusted, or domain
-admission treats those accounts as unconfirmed.
+`email_verified_at` null on existing rows. Set it where the address is already trusted.
 
 Both `node ace configure @kevinjohn/adonisjs-account-kit` and guided setup inspect the selected
 connection's literal `migrations.paths` in the database config, defaulting to the application's
@@ -167,11 +166,11 @@ generate, pass `--migration-directory` with one of the configured paths on every
 `--check`; the new migrations go there, after its existing timestamped files. Review the order in
 which Lucid runs the other paths first: a path that runs earlier must not depend on Account Kit
 tables. Because Lucid runs every configured path, the flag is refused when another configured path
-already holds an Account Kit migration that the named path lacks (for the admission installer, its
-migration), or when another configured path cannot be inspected and the named path does not
-already hold every Account Kit migration; the error names that path. A configured path setup
-cannot use, such as one outside the application, is skipped when choosing. Without the flag, setup reports an error, and configure and the admission installer stop
-before writing any file, including `config/account_kit.ts` and the provider registration.
+already holds an Account Kit migration that the named path lacks, or when another configured
+path cannot be inspected and the named path lacks a required migration. The error names the
+conflicting path. Setup skips paths it cannot use, such as a directory outside the application.
+Without the flag, setup reports an error and configure stops before writing config or provider
+registration.
 Setup also discovers migrations in subdirectories. When allocating new migrations, it uses the
 directory of the last timestamped migration so the new files run after existing ones.
 If a dependent migration already exists without its prerequisite, setup reports a conflict; reconcile

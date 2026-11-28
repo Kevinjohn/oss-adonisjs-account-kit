@@ -38,7 +38,7 @@ last recorded outcome. Record the exact source revision and archive SHA-256 with
 ## Admission listing and retirement inventory measurement — 2026-11-20
 
 [Issue #909](https://github.com/Kevinjohn/oss-adonisjs-account-kit/issues/909) covers two service
-paths. The [measurement](../../bin/measure_account_reads.ts) exercised source revision
+paths. The admission and retirement measurement exercised source revision
 `fbf09c74bd51396d6f554d53e99ea8f34be5d4b1` on Linux arm64 (Neoverse-N1) with Node 24.22.2 and
 pnpm 11.23.0. Each case used five warmups and 30 sequential measured calls. The elapsed times
 cover the public service call and same-host database work. Fixture setup, HTTP and remote network
@@ -63,9 +63,7 @@ latency are outside the measurement.
   operator check. Revisit batching if a deployed inventory size or runtime target makes the
   per-account lookup cost material.
 
-Run from the repository root on Node 24. The measurement creates a temporary SQLite file or a
-fresh PostgreSQL schema and cleans up its fixture. The PostgreSQL commands use the repository's
-local test database defaults.
+The [archived measurement script](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/02762ae26ce3cc296a91f9f6a571f9a63c58f231/bin/measure_account_reads.ts) runs on Node 24 from its checkout. It creates a temporary SQLite file or PostgreSQL schema and cleans up its fixture.
 
 ```sh
 DB_CLIENT=better-sqlite3 pnpm exec node --import=@poppinss/ts-exec bin/measure_account_reads.ts
@@ -592,12 +590,11 @@ revocation, and logout. Run the service-only mode separately
 for both databases to check that optional Auth and Session imports do not enter the generic
 service declarations.
 
-The fresh API consumer also removes the fixture's admission provider and
-`config/admission.ts`, runs `account-kit:admission:install` with the run's `--users-table` and
-`--user-id-type`, and checks that it registers exactly one admission entry, the provider. Its suites
-include `examples/api/tests/functional/admission.spec.ts` for both strategies, then run that spec again with
-`ACCOUNT_KIT_ADMISSION_DOMAINS=example.test` for the domain case. The service-only consumer does
-not install admission.
+In that historical candidate, the fresh API consumer also removed the fixture's admission provider and
+`config/admission.ts`, ran `account-kit:admission:install` with the run's `--users-table` and
+`--user-id-type`, and checked that it registered the admission provider. It ran the admission spec
+for both strategies and repeated it with `ACCOUNT_KIT_ADMISSION_DOMAINS=example.test` for domain
+coverage. The service-only consumer ran without admission.
 
 #### Account access inspection
 

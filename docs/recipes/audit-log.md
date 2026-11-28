@@ -73,4 +73,3 @@ deletion intent in the deletion transaction; `account.deleted` remains a post-co
 ## Further reading
 
 - [Usage: transactions and callbacks](../guide/usage.md#transactions-and-callbacks)
-- [Admission events](../guide/admission.md) use the separate `onAdmissionEvent` callback.

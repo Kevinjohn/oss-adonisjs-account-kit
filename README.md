@@ -23,8 +23,11 @@ transactions that are easy to get wrong.
   password signs out older sessions and tokens.
 - **Invitations** with roles, resend and revoke.
 - **Opt-in extras**: magic links, signed-in devices, account export and deletion, Google and GitHub
-  sign-in, admission rules and OpenAPI. See [all features](docs/guide/features.md).
+  sign-in, and OpenAPI. See [all features](docs/guide/features.md).
 - **Your ORM**: Lucid by default, or Drizzle, Prisma and plain SQL adapters.
+
+For route admission by domain, invitation evidence, or approval, see the
+[Account Admission companion package](https://github.com/Kevinjohn/oss-adonisjs-account-admission).
 
 ## Install
 
@@ -110,16 +113,14 @@ the signed-in model and the Auth Japa plugin's `loginAs(user)` works in tests (r
 
 ### Registering callbacks from a provider
 
-`config/account_kit.ts` and `config/admission.ts` may leave out the callbacks that call
-application code. Register them from an application provider instead, listed in `adonisrc.ts`
-before `@kevinjohn/adonisjs-account-kit/account_kit_provider`. Call `register` in `boot()`. The
-factory runs while `AccountKit` or `AccountAdmission` is being built, the first time that service
-is resolved.
+`config/account_kit.ts` may leave out the callbacks that call application code. Register them
+from an application provider listed in `adonisrc.ts` before
+`@kevinjohn/adonisjs-account-kit/account_kit_provider`. Call `register` in `boot()`. The factory
+runs the first time `AccountKit` is resolved.
 
 ```ts
 import type { ApplicationService } from '@adonisjs/core/types'
 import { AccountKitCallbackConfiguration } from '@kevinjohn/adonisjs-account-kit'
-import { AdmissionCallbackConfiguration } from '@kevinjohn/adonisjs-account-kit/admission'
 
 export default class PackageCallbacksProvider {
   constructor(protected app: ApplicationService) {}
@@ -130,57 +131,27 @@ export default class PackageCallbacksProvider {
       const { users } = await import('#services/account_kit/users')
       return { users, onInvitationAccepted: async (user, invitation, trx) => {} }
     })
-    const admission = await this.app.container.make(AdmissionCallbackConfiguration)
-    admission.register(() => {
-      const rules = async () => {
-        const { default: AdmissionRules } = await import('#services/account_kit/admission_rules')
-        return this.app.container.make(AdmissionRules)
-      }
-      return {
-        approvalAuthorize: {
-          decide: async (actor, subject, context) => {
-            const service = await rules()
-            return service.decide(actor, subject, context)
-          },
-          list: async (actor, context) => {
-            const service = await rules()
-            return service.list(actor, context)
-          },
-        },
-      }
-    })
   }
 }
 ```
 
-Resolve application services inside the callbacks, not in the factory body. The factory runs
-before the package service exists, so a service built there must not take `AccountKit` or
-`AccountAdmission` through its constructor, directly or through another service. If it does,
-resolving the package service never settles and no error is raised: the container has no cycle
-detection. A callback runs after the package service is built, so resolving the application service
-there is safe. The cost is that a failure to build the application service appears when a callback
-first runs, not when the package service is resolved. A plain module with no constructor
-dependencies, as in the `AccountKitCallbackConfiguration` half of the example, can be imported in the factory
-body.
+Resolve services that depend on `AccountKit` inside the callbacks. The factory runs while the
+container is building `AccountKit`, and a circular dependency leaves that resolution pending.
+The callback runs once `AccountKit` is available. A plain module without container dependencies,
+such as the users adapter in the example, can be imported in the factory body.
 
 Account Kit accepts `users`, `authorize`, `mapRegistrationFields` (`registration.mapFields`),
-`onInvitationAccepted`, `onCredentialsChangedTransaction` and `onAccountDeletingTransaction`;
-admission accepts `approvalAuthorize` (`approval.authorize`) and `onAdmissionEvent`. A field set in
-both the config file and the registry, a second `register` call, or a call after the service was
-first resolved throws `E_ACCOUNT_KIT_INVALID_CONFIGURATION`. A config file that passes every callback keeps
-working with nothing registered.
+`onInvitationAccepted`, `onCredentialsChangedTransaction` and `onAccountDeletingTransaction`.
+A field set in both the config file and the registry, a second `register` call, or a call after
+the service was first resolved throws `E_ACCOUNT_KIT_INVALID_CONFIGURATION`. You can also supply
+every callback in the config file.
 
 ### Middleware
 
-Account Kit exports two route middleware classes for application-owned routes. Each takes options
-(the Account Kit or admission service, the managed guard and the activation check), so build one
-instance in an application middleware file and delegate to it; setup generates this file as
-`app/middleware/account_kit_access_middleware.ts`:
-
-- `ManagedAccountMiddleware` (`@kevinjohn/adonisjs-account-kit/middleware/managed_account`) checks
-  the selected guard, the credential revision and, with `active`, account activation.
-- `AdmissionMiddleware` (`@kevinjohn/adonisjs-account-kit/middleware/admission`) also requires an
-  admitted account; see [admission](docs/guide/admission.md#gating-routes).
+`ManagedAccountMiddleware` (`@kevinjohn/adonisjs-account-kit/middleware/managed_account`) checks
+the selected guard, the current credential and, with `active`, account activation. Construct an
+instance in an application middleware file with the Account Kit service and guard. Setup
+generates `app/middleware/account_kit_access_middleware.ts`.
 
 ```ts
 import type { HttpContext } from '@adonisjs/core/http'

@@ -62,43 +62,12 @@ export async function runFresh(candidate: string, runName: string) {
   const withoutProvider = originalRc.replace(rcEntry('account_kit_provider'), '')
   if (withoutProvider === originalRc)
     throw new Error('Fresh fixture did not contain a removable provider entry')
-  // Admission has its own install command: drop the fixture's provider and config so it adds them.
-  const withoutAdmission = withoutProvider.replace(rcEntry('admission/provider'), '')
-  const admissionEntries = (rc: string) => entryCount(rc, 'admission/')
-  if (admissionEntries(withoutProvider) !== 1 || admissionEntries(withoutAdmission) !== 0)
-    throw new Error('Fresh fixture did not contain removable admission entries')
-  await writeFile(adonisrcPath, withoutAdmission)
-  const admissionConfigPath = join(appRoot, 'config/admission.ts')
-  const admissionConfigCopy = join(tempRoot, `${runName}-admission.ts`)
-  await copyFile(admissionConfigPath, admissionConfigCopy)
-  await rm(admissionConfigPath)
+  await writeFile(adonisrcPath, withoutProvider)
 
   const installed = await installArchive(appRoot, candidate)
   await resetExclusivePostgresSchema(appRoot)
   await configure(appRoot, env)
   await checkGeneratedStyle(appRoot, env)
-  run(
-    'pnpm',
-    [
-      'exec',
-      'node',
-      'ace',
-      'account-kit:admission:install',
-      `--env=DB_CONNECTION=${env.DB_CONNECTION}`,
-      '--users-table',
-      usersTable,
-      '--user-id-type',
-      userIdType,
-    ],
-    appRoot,
-    env
-  )
-  const admittedRc = await readFile(adonisrcPath, 'utf8')
-  if (entryCount(admittedRc, 'admission/provider') !== 1)
-    throw new Error('Admission install did not register exactly one admission/provider entry')
-  if (entryCount(admittedRc, 'admission/') !== 1)
-    throw new Error('Admission install registered an entry other than admission/provider')
-  await copyFile(admissionConfigCopy, admissionConfigPath)
   run('pnpm', ['exec', 'node', 'ace', 'codegen'], appRoot, env)
   await adaptGeneratedUserSchema(appRoot)
   run('pnpm', ['run', 'typecheck'], appRoot, env)
@@ -153,18 +122,6 @@ export async function runFresh(candidate: string, runName: string) {
       appRoot,
       { ...env, ACCOUNT_KIT_AUTH_STRATEGY: 'session', SESSION_DRIVER: 'memory' }
     )
-    for (const strategy of ['access_tokens', 'session'])
-      run(
-        'pnpm',
-        ['exec', 'node', 'ace', 'test', '--files=tests/functional/admission.spec.ts'],
-        appRoot,
-        {
-          ...env,
-          ACCOUNT_KIT_AUTH_STRATEGY: strategy,
-          SESSION_DRIVER: 'memory',
-          ACCOUNT_KIT_ADMISSION_DOMAINS: 'example.test',
-        }
-      )
     expectFailure(
       'pnpm',
       ['run', 'test:session'],

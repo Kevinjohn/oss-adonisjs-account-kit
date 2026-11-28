@@ -22,7 +22,7 @@ export default [
     },
   },
   {
-    files: ['src/config.ts', 'src/config_*.ts', 'src/admission/config.ts', 'src/http/**/*.ts'],
+    files: ['src/config.ts', 'src/config_*.ts', 'src/http/**/*.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',

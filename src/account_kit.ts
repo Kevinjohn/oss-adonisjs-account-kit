@@ -24,7 +24,8 @@ import {
 import { createThrottler } from './throttle.ts'
 import { createManagedHttp } from './managed_http.ts'
 import { createSocialIdentity } from './social_identity.ts'
-import { issueStandaloneOperatorInvitation, issueOperatorResetLink } from './operator.ts'
+import { issueOperatorInvitation, issueOperatorResetLink } from './operator.ts'
+import { lockUser } from './user_lock.ts'
 import { ExportFaults, exportAccountData } from './account_export.ts'
 import type { ServiceDependencies } from './service_dependencies.ts'
 import { deleteAccount } from './account_deletion.ts'
@@ -71,6 +72,8 @@ import type {
   VerificationCompleteInput,
   VerificationInspectInput,
   VerificationSendInput,
+  Trx,
+  UserId,
 } from './types.ts'
 
 export { defineConfig } from './config.ts'
@@ -115,6 +118,18 @@ export class AccountKit {
     if (!this.#deps.config.enabled.includes(capability))
       return Promise.reject(new E_ACCOUNT_KIT_CAPABILITY_DISABLED(`${capability} is disabled`))
     return run()
+  }
+
+  /** Adapter lookups and account locking for trusted server-side extensions. */
+  readonly users = {
+    /** Find an account by id. Pass the caller's transaction to read its uncommitted state. */
+    findById: (id: UserId, trx?: Trx): Promise<AccountUser | null> =>
+      this.#deps.config.users.findById(id, trx),
+    /** Find an account by its normalised email address. */
+    findByEmail: (email: string, trx?: Trx): Promise<AccountUser | null> =>
+      this.#deps.config.users.findByEmail(email, trx),
+    /** Lock the configured adapter's user row for the lifetime of the supplied transaction. */
+    lock: (trx: Trx, userId: UserId): Promise<void> => lockUser(trx, this.#deps.config, userId),
   }
 
   /** Housekeeping for scheduled jobs. */
@@ -382,7 +397,9 @@ export class AccountKit {
    */
   readonly operator = {
     /**
-     * Send an invitation on behalf of the system, without an inviting user.
+     * Send an invitation on behalf of the system, without an inviting user. With
+     * `onIssuedTransaction`, the unscoped replacement and the hook commit together.
+     * Keep the hook database-only: SQLite may retry the transaction.
      *
      * @example
      * ```ts
@@ -392,9 +409,7 @@ export class AccountKit {
      * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
      */
     invite: (input: OperatorInviteInput): Promise<OperatorInviteResult> =>
-      this.#runEnabledCapability('invitations', () =>
-        issueStandaloneOperatorInvitation(this.#deps, input)
-      ),
+      this.#runEnabledCapability('invitations', () => issueOperatorInvitation(this.#deps, input)),
     /**
      * Issue a password reset link for an address, without the public throttle.
      *

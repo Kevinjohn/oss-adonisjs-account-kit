@@ -15,7 +15,15 @@ const metadata = async (options?: Parameters<typeof defineCommands>[0]) => {
 test.group('defineCommands', () => {
   test('lists exactly the commands the ./commands loader registers', async ({ assert }) => {
     const registered = names(await commandLoader.getMetaData()) as AccountKitCommandName[]
-    assert.lengthOf(registered, 12)
+    assert.deepEqual(registered, [
+      'account-kit:doctor',
+      'account-kit:invite',
+      'account-kit:openapi',
+      'account-kit:prune',
+      'account-kit:reset-link',
+      'account-kit:retirement-impact',
+      'account-kit:setup',
+    ])
     assert.deepEqual(names(await metadata()), registered)
     // Every registered name is a known name, so a new command cannot be missed.
     assert.deepEqual(await metadata({ exclude: registered }), [])
@@ -25,8 +33,11 @@ test.group('defineCommands', () => {
     const loader = await defineCommands({ exclude: ['account-kit:reset-link'] })()
     const kept = names(await loader.getMetaData())
     assert.notInclude(kept, 'account-kit:reset-link')
-    assert.lengthOf(kept, 11)
     const all = await commandLoader.getMetaData()
+    assert.deepEqual(
+      kept,
+      names(all).filter((name) => name !== 'account-kit:reset-link')
+    )
     const resetLink = all.find((command) => command.commandName === 'account-kit:reset-link')!
     const prune = all.find((command) => command.commandName === 'account-kit:prune')!
     assert.isNull(await loader.getCommand(resetLink))

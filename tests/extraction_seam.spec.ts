@@ -1,0 +1,124 @@
+import { test } from '@japa/runner'
+import { DateTime } from 'luxon'
+import { E_ACCOUNT_KIT_CAPABILITY_DISABLED } from '../src/errors.ts'
+import { readIsoTimestamp, sqlTimestamp, TransactionManager } from '../src/transaction/main.ts'
+import { useTestApp } from './helpers/app.ts'
+import { insertUser, makeService, tokenFrom } from './helpers/fakes.ts'
+
+test.group('Account Kit extension seam', (group) => {
+  const fixture = useTestApp(group)
+
+  test('user lookups read the caller transaction through the configured adapter', async ({
+    assert,
+  }) => {
+    const user = await insertUser(fixture)
+    const { account } = makeService(fixture)
+    const transactions = new TransactionManager(fixture.db)
+    const at = DateTime.fromISO('2026-11-28T12:34:56.000Z')
+    const changedEmail = 'changed@example.test'
+
+    await transactions.run(async (trx) => {
+      await account.users.lock(trx, user.id)
+      await trx
+        .from('users')
+        .where('id', user.id)
+        .update({
+          email: changedEmail,
+          email_verified_at: sqlTimestamp(trx, at),
+        })
+      const byId = await account.users.findById(user.id, trx)
+      const byEmail = await account.users.findByEmail(changedEmail, trx)
+      assert.equal(byId?.email, changedEmail)
+      assert.equal(byEmail?.id, user.id)
+      assert.isNull(await account.users.findByEmail(user.email, trx))
+      const stored = await trx.from('users').where('id', user.id).firstOrFail()
+      assert.equal(readIsoTimestamp(stored.email_verified_at), at.toUTC().toISO())
+    })
+
+    const committed = await account.users.findById(user.id)
+    assert.equal(committed?.email, changedEmail)
+    assert.isNull(await account.users.findByEmail(user.email))
+  })
+
+  test('guard assertion rejects the wrong name, strategy and absent configuration', ({
+    assert,
+  }) => {
+    const { account } = makeService(fixture, {
+      authentication: { strategy: 'session', guard: 'web' },
+    })
+    assert.doesNotThrow(() =>
+      account.authentication.assertGuard({ name: 'web', strategy: 'session' })
+    )
+    assert.throws(
+      () => account.authentication.assertGuard({ name: 'api', strategy: 'session' }),
+      /expected web session guard/
+    )
+    assert.throws(
+      () => account.authentication.assertGuard({ name: 'web', strategy: 'access_tokens' }),
+      /expected web session guard/
+    )
+    assert.throws(
+      () =>
+        makeService(fixture).account.authentication.assertGuard({
+          name: 'web',
+          strategy: 'session',
+        }),
+      E_ACCOUNT_KIT_CAPABILITY_DISABLED
+    )
+  })
+
+  test('the invitation hook rolls back its write and the replacement together', async ({
+    assert,
+  }) => {
+    const user = await insertUser(fixture)
+    const nextEmail = 'changed@example.test'
+    const observerEmails: Array<string | null | undefined> = []
+    const { account } = makeService(fixture, {
+      onLifecycleNotification: async (event) => {
+        if (event.type === 'invitation.sent') {
+          const row = await fixture.db.from('users').where('id', user.id).first()
+          observerEmails.push(row?.unverified_email)
+        }
+      },
+    })
+    const input = { email: 'new@example.test', role: 'member', deliver: 'print' } as const
+    const previous = await account.operator.invite(input)
+    const hookFailure = new Error('companion write failed')
+    const writeCompanionState: NonNullable<
+      Parameters<typeof account.operator.invite>[0]['onIssuedTransaction']
+    > = async (invitation, trx) => {
+      const row = await trx.from('account_invitations').where('email', input.email).first()
+      assert.equal(row?.id, invitation.id)
+      await trx.from('users').where('id', user.id).update({ unverified_email: nextEmail })
+    }
+
+    let failure: unknown
+    try {
+      await account.operator.invite({
+        ...input,
+        onIssuedTransaction: async (invitation, trx) => {
+          await writeCompanionState(invitation, trx)
+          throw hookFailure
+        },
+      })
+    } catch (error) {
+      failure = error
+    }
+    assert.strictEqual(failure, hookFailure)
+    assert.deepEqual(await account.invitations.inspect({ token: tokenFrom(previous.url) }), {
+      email: input.email,
+      role: input.role,
+    })
+    const unchanged = await account.users.findById(user.id)
+    assert.isNull(unchanged?.unverifiedEmail)
+    assert.deepEqual(observerEmails, [null])
+
+    const replacement = await account.operator.invite({
+      ...input,
+      onIssuedTransaction: writeCompanionState,
+    })
+    assert.notEqual(replacement.invitation.id, previous.invitation.id)
+    assert.isNull(await account.invitations.inspect({ token: tokenFrom(previous.url) }))
+    assert.deepEqual(observerEmails, [null, nextEmail])
+  })
+})
