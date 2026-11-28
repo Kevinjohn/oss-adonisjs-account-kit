@@ -1,6 +1,9 @@
 import { test } from '@japa/runner'
-import { resolveAdmissionConfig } from '../src/admission/config.ts'
-import { defineConfig } from '../src/admission/config.ts'
+import {
+  defineConfig,
+  mergeAdmissionCallbacks,
+  resolveAdmissionConfig,
+} from '../src/admission/config.ts'
 import type { AdmissionConfig } from '../src/admission/types.ts'
 
 const authorize = { decide: async () => true, list: async () => true }
@@ -14,12 +17,12 @@ test.group('admission config', () => {
   })
 
   test('resolves each requirement independently and none by default', ({ assert }) => {
-    assert.deepEqual(defineConfig({ invitation: { required: true } }), {
+    assert.deepEqual(resolveAdmissionConfig({ invitation: { required: true } }), {
       domain: null,
       invitation: true,
       approval: null,
     })
-    const resolved = defineConfig({
+    const resolved = resolveAdmissionConfig({
       domain: { allowed: ['example.com', 'mail.example.org'], includeSubdomains: true },
       approval: { required: true, authorize },
     })
@@ -29,7 +32,9 @@ test.group('admission config', () => {
     })
     assert.isFalse(resolved.invitation)
     assert.equal(resolved.approval?.authorize, authorize)
-    assert.isFalse(defineConfig({ domain: { allowed: ['example.com'] } }).domain!.includeSubdomains)
+    assert.isFalse(
+      resolveAdmissionConfig({ domain: { allowed: ['example.com'] } }).domain!.includeSubdomains
+    )
   })
 
   test('rejects malformed allowed domains', ({ assert }) => {
@@ -76,9 +81,10 @@ test.group('admission config', () => {
 
   test('requires both approval callbacks', ({ assert }) => {
     // A missing `authorize` may still be registered; the provider checks it on first resolution.
-    const deferred = defineConfig({ approval: { required: true } })
+    const input: AdmissionConfig = { approval: { required: true } }
+    const deferred = resolveAdmissionConfig(input)
     assert.throws(
-      () => resolveAdmissionConfig(deferred, undefined),
+      () => mergeAdmissionCallbacks(input, deferred, undefined),
       /approval\.authorize must be an object/
     )
     assert.throws(
@@ -94,7 +100,7 @@ test.group('admission config', () => {
   test('accepts an event hook only as a function', ({ assert }) => {
     const hook = async () => {}
     assert.equal(
-      defineConfig({ invitation: { required: true }, onAdmissionNotification: hook })
+      resolveAdmissionConfig({ invitation: { required: true }, onAdmissionNotification: hook })
         .onAdmissionNotification,
       hook
     )

@@ -53,9 +53,8 @@ flowchart TD
     G -->|Success| J{"Caller?"}
     R -->|Config returned| J
     F -->|Factory resolves| T{"Admission config made by defineConfig?"}
-    T -->|No| U["Use supplied config without merging callbacks"]
-    T -->|Yes| V["resolveAdmissionConfig merges callbacks and validates"]
-    U --> H
+    T -->|No| I
+    T -->|Yes| V["mergeAdmissionCallbacks merges callbacks and validates"]
     V -->|Failure| I
     V -->|Success| H
     J -->|Service provider| H["Construct service with resolved configuration"]
@@ -64,4 +63,4 @@ flowchart TD
 
 For the diagnostic checks after config resolution, see [US-ACCOUNT-32](US-ACCOUNT-32-diagnose-account-kit.md).
 
-**Code references:** [CallbackConfiguration](../src/callback_configuration.ts), [Account Kit provider](../providers/account_kit_provider.ts), [doctor command](../commands/doctor.ts), [resolveAccountKitConfig](../src/config_resolution.ts), [resolveConfig](../src/config.ts), [admission provider](../providers/account_admission_provider.ts), [resolveAdmissionConfig](../src/admission/config.ts)
+**Code references:** [CallbackConfiguration](../src/callback_configuration.ts), [Account Kit provider](../providers/account_kit_provider.ts), [doctor command](../commands/doctor.ts), [resolveAccountKitConfig](../src/config_resolution.ts), [resolveConfig](../src/config.ts), [admission provider](../providers/account_admission_provider.ts), [mergeAdmissionCallbacks](../src/admission/config.ts)

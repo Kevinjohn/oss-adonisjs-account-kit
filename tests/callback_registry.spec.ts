@@ -1,8 +1,9 @@
+import { configProvider } from '@adonisjs/core'
 import { resolveAccountKitConfig } from '../src/config_resolution.ts'
-import { resolveAdmissionConfig } from '../src/admission/config.ts'
 import { test } from '@japa/runner'
 import { AccountKit, defineConfig } from '../src/account_kit.ts'
 import { AdmissionCallbackConfiguration } from '../src/admission/callback_configuration.ts'
+import type { ResolvedAdmissionConfig } from '../src/admission/types.ts'
 import { defineConfig as defineAdmissionConfig } from '../src/admission/config.ts'
 import AdmissionProvider from '../providers/account_admission_provider.ts'
 import { AccountAdmission } from '../src/admission/service.ts'
@@ -109,10 +110,10 @@ test.group('callback registry', () => {
       const registry = await app.app.container.make(AdmissionCallbackConfiguration)
       registry.register(() => ({ approvalAuthorize: allowDecisions, onAdmissionNotification }))
       await app.app.container.make(AccountAdmission)
-      const config = resolveAdmissionConfig(
-        app.app.config.get('admission'),
-        await registry.resolve()
-      )
+      const config = (await configProvider.resolve<ResolvedAdmissionConfig>(
+        app.app,
+        app.app.config.get('admission')
+      ))!
       assert.equal(config.approval?.authorize, allowDecisions)
       assert.equal(config.onAdmissionNotification, onAdmissionNotification)
     })

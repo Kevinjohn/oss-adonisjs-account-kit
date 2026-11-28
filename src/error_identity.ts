@@ -72,6 +72,7 @@ export function mapPublicErrorIdentity(
   // Conceals whether the session was missing, revoked or outdated by a credential change.
   if (error instanceof E_ACCOUNT_KIT_INVALID_SESSION)
     return buildPublicErrorIdentity(401, 'E_INVALID_CREDENTIALS')
+  // Conceals whether the invitation does not exist or the caller may not manage it.
   if (
     error instanceof E_ACCOUNT_KIT_INVITATION_MANAGEMENT_DENIED ||
     error instanceof E_ACCOUNT_KIT_INVITATION_NOT_FOUND
