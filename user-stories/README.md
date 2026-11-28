@@ -1,6 +1,6 @@
 # User story catalogue
 
-Source baseline: `43d12a2417a3a70f03326c76722d682790213777` (Account Kit 0.6.1). The catalogue reconciles 67 stories with public package exports, managed HTTP, Ace commands, and the guides and source supporting those entry points. Story availability is source-reviewed. Application-owned screens, routes and policies depend on the host integration.
+Source baseline: `c9389788` (Account Kit package source). The catalogue retains 67 stories. This refresh reconciles the 65 package-code stories with public package exports, managed HTTP, Ace commands and their source and guides; test-helper stories US-ACCOUNT-54 and US-ACCOUNT-55 are retained unchanged and excluded. Tests, examples and runtime journeys are outside this review. Story availability is source-reviewed within that scope. Application-owned screens, routes and policies depend on the host integration.
 
 [Find a story by managed HTTP path, public import or Ace command](PATHS.md).
 

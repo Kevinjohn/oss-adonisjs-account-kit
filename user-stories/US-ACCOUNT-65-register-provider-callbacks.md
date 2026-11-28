@@ -11,7 +11,7 @@ As an application integrator, I want to register callbacks from an application p
 
 ## Acceptance criteria
 
-- Register one factory per registry. It can return the callback object directly or through a promise. The factory is resolved lazily and the registry caches the result. Resolving Account Kit or running `account-kit:doctor` can trigger Account Kit config resolution.
+- Resolve the registries by class; the package no longer registers `account_kit.callbacks` or `account_admission.callbacks` string aliases. Register one factory per registry. It can return the callback object directly or through a promise. The factory is resolved lazily and the registry caches the result. Resolving Account Kit or running `account-kit:doctor` can trigger Account Kit config resolution.
 - The [supported callback keys](../README.md#registering-callbacks-from-a-provider) may be supplied inline or by the registry. Defining the same field in both places fails with `E_ACCOUNT_KIT_INVALID_CONFIGURATION` during resolution. A second registration or a registration after resolution starts fails when called.
 - The Account Kit and admission `defineConfig` helpers check inline options first. Service resolution checks the final required callbacks, including the `users` adapter, invitation callbacks for enabled invitations and `approval.authorize` for enabled approval. The admission registry can supply the authoriser but enabling approval remains a config choice. An inline-only configuration still works with an empty registry.
 - The Account Kit `defineConfig` provider merges registered callbacks during resolution. A plain Account Kit config object is not a config provider: resolution returns `undefined`, so service construction refuses it and the diagnostic reports missing configuration. A custom AdonisJS config provider runs its own resolver without automatically merging callbacks. Missing Account Kit config returns before its registry resolves. Admission instead accepts pre-resolved config unchanged and merges callbacks only when its config was built by the admission `defineConfig`.
@@ -34,7 +34,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["Host provider boot calls CallbackConfiguration.register(factory)"] --> B{"Factory already registered or resolution started?"}
+    A["Host provider boot resolves AccountKitCallbackConfiguration or AdmissionCallbackConfiguration by class and calls register(factory)"] --> B{"Factory already registered or resolution started?"}
     B -->|Yes| X["Throw E_ACCOUNT_KIT_INVALID_CONFIGURATION"]
     B -->|No| C["Store factory for lazy resolution"]
     C --> D{"Which entry resolves the configuration?"}

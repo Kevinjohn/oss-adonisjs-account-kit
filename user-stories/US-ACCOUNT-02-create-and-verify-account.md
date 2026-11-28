@@ -34,7 +34,7 @@ flowchart TD
   B --> C["Capability gate; check availability, email, password and mapped fields"]
   C --> D["Transaction checks email uniqueness, creates inactive account and stores activation proof"]
   D --> E["Commit and run activation delivery and lifecycle event"]
-  D -->|Duplicate email| DUP["Throw registration duplicate-email exception with E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED code; managed handler sends email field error"]
+  D -->|Duplicate email| DUP["Throw registration duplicate-email exception with E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED code; managed handler sends email field error"]
   E -->|Direct call| F["Return created account or propagate committed follow-up failure"]
   E -->|Managed; success or reported committed failure| G["Call authentication.login with same credentials"]
   G -->|Failure| NO["Return 201 with registered true and authenticated false"]
