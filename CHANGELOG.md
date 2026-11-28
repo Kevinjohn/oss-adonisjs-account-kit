@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.10.0 - 2026-11-28
+
+AdonisJS code convention alignment.
+
 - **Breaking:** Rename the admission container alias `account_admission` to `account_kit.admission`, and make admission `defineConfig` return an AdonisJS config provider that the admission provider resolves; a `config/admission.ts` that does not export `defineConfig(...)` is refused with `E_ACCOUNT_KIT_INVALID_CONFIGURATION`. Upgrade: replace `app.container.make('account_admission')` with `app.container.make('account_kit.admission')` or `app.container.make(AccountAdmission)`.
 - Add the `./services/managed_routes` and `./services/admission` exports, each the container instance of its binding; the built exports spec loads both.
 - **Breaking:** Remove the `'account_kit.callbacks'` and `'account_admission.callbacks'` container string aliases; resolve `AccountKitCallbackConfiguration` and `AdmissionCallbackConfiguration` by class.
