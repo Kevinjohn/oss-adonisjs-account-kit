@@ -25,6 +25,7 @@ import { createThrottler } from './throttle.ts'
 import { createManagedHttp } from './managed_http.ts'
 import { createSocialIdentity } from './social_identity.ts'
 import { issueOperatorInvitation, issueOperatorResetLink } from './operator.ts'
+import { assertSQLiteWriterLock } from './transaction.ts'
 import { lockUser } from './user_lock.ts'
 import { ExportFaults, exportAccountData } from './account_export.ts'
 import type { ServiceDependencies } from './service_dependencies.ts'
@@ -128,8 +129,14 @@ export class AccountKit {
     /** Find an account by its normalised email address. */
     findByEmail: (email: string, trx?: Trx): Promise<AccountUser | null> =>
       this.#deps.config.users.findByEmail(email, trx),
-    /** Lock the configured adapter's user row for the lifetime of the supplied transaction. */
-    lock: (trx: Trx, userId: UserId): Promise<void> => lockUser(trx, this.#deps.config, userId),
+    /**
+     * Lock the configured adapter's user row for the lifetime of the supplied transaction.
+     * On SQLite, pass the transaction from `TransactionManager.run` or an Account Kit hook.
+     */
+    lock: async (trx: Trx, userId: UserId): Promise<void> => {
+      assertSQLiteWriterLock(trx)
+      await lockUser(trx, this.#deps.config, userId)
+    },
   }
 
   /** Housekeeping for scheduled jobs. */
@@ -398,7 +405,7 @@ export class AccountKit {
   readonly operator = {
     /**
      * Send an invitation on behalf of the system, without an inviting user. With
-     * `onIssuedTransaction`, the unscoped replacement and the hook commit together.
+     * `onIssuedTransaction`, omit `scope` or pass `null`. The replacement and hook commit together.
      * Keep the hook database-only: SQLite may retry the transaction.
      *
      * @example

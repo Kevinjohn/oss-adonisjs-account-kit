@@ -1,8 +1,9 @@
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
-import { E_ACCOUNT_KIT_CAPABILITY_DISABLED } from '../src/errors.ts'
+import { E_ACCOUNT_KIT_CAPABILITY_DISABLED, E_ACCOUNT_KIT_INVALID_INPUT } from '../src/errors.ts'
 import { readIsoTimestamp, sqlTimestamp, TransactionManager } from '../src/transaction/main.ts'
 import { useTestApp } from './helpers/app.ts'
+import { locksRows } from './helpers/dialect.ts'
 import { insertUser, makeService, tokenFrom } from './helpers/fakes.ts'
 
 test.group('Account Kit extension seam', (group) => {
@@ -67,6 +68,47 @@ test.group('Account Kit extension seam', (group) => {
     )
   })
 
+  test('user locking on SQLite requires the transaction that owns the writer lock', async ({
+    assert,
+  }) => {
+    const user = await insertUser(fixture)
+    const { account } = makeService(fixture)
+    await fixture.db.transaction(async (trx) => {
+      await assert.rejects(
+        () => account.users.lock(trx, user.id),
+        /user locking on SQLite requires a transaction from TransactionManager.run/
+      )
+    })
+    await new TransactionManager(fixture.db).run((trx) => account.users.lock(trx, user.id))
+  }).skip(locksRows, 'PostgreSQL and MySQL lock the row in the supplied transaction')
+
+  test('a scoped invitation cannot run the unscoped replacement hook', async ({ assert }) => {
+    const { account, recorder } = makeService(fixture)
+    const input = { email: 'new@example.test', role: 'member', deliver: 'print' } as const
+    const unscoped = await account.operator.invite(input)
+    const scoped = await account.operator.invite({ ...input, scope: 'team-a' })
+    let hookCalls = 0
+    await assert.rejects(
+      () =>
+        account.operator.invite({
+          ...input,
+          scope: 'team-a',
+          onIssuedTransaction: async () => {
+            hookCalls++
+          },
+        }),
+      E_ACCOUNT_KIT_INVALID_INPUT,
+      'onIssuedTransaction requires an unscoped invitation'
+    )
+    assert.equal(hookCalls, 0)
+    assert.lengthOf(recorder.calls, 0)
+    for (const { url } of [unscoped, scoped])
+      assert.deepEqual(await account.invitations.inspect({ token: tokenFrom(url) }), {
+        email: input.email,
+        role: input.role,
+      })
+  })
+
   test('the invitation hook rolls back its write and the replacement together', async ({
     assert,
   }) => {
@@ -115,6 +157,7 @@ test.group('Account Kit extension seam', (group) => {
 
     const replacement = await account.operator.invite({
       ...input,
+      scope: null,
       onIssuedTransaction: writeCompanionState,
     })
     assert.notEqual(replacement.invitation.id, previous.invitation.id)

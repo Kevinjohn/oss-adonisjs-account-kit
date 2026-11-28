@@ -8,6 +8,15 @@ import type { Trx } from './types.ts'
 
 const SQLITE_RETRY_MS = 10
 const SQLITE_DEADLINE_MS = 5000
+const sqliteWriterTransactions = new WeakSet<Trx>()
+
+/** SQLite row locks are only valid while the package transaction holds the writer lock. */
+export function assertSQLiteWriterLock(trx: Trx): void {
+  if (trx.dialect.name === 'better-sqlite3' && !sqliteWriterTransactions.has(trx))
+    throw new RuntimeException(
+      'Account Kit user locking on SQLite requires a transaction from TransactionManager.run or an Account Kit hook'
+    )
+}
 
 interface SQLiteConnection {
   inTransaction: boolean
@@ -247,7 +256,12 @@ async function runSqliteTransactionAttempt<T>(
       trx,
       async (sqliteTrx) => {
         await lockSQLiteTransaction(sqliteTrx)
-        return callback(sqliteTrx)
+        sqliteWriterTransactions.add(sqliteTrx)
+        try {
+          return await callback(sqliteTrx)
+        } finally {
+          sqliteWriterTransactions.delete(sqliteTrx)
+        }
       },
       commit.onCommitted,
       commit.onResult,

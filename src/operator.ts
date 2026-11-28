@@ -69,11 +69,14 @@ export async function issueOperatorInvitation(
   requireDelivery(input.deliver)
   const email = requireEmail(input.email)
   if (!isInvitationRole(input.role)) throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid role')
+  const { onIssuedTransaction } = input
+  const scope = normalizeScope(input.scope)
+  if (onIssuedTransaction && scope !== null)
+    throw new E_ACCOUNT_KIT_INVALID_INPUT('onIssuedTransaction requires an unscoped invitation')
   if (await deps.config.users.findByEmail(email)) throw new E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED()
 
   const token = generateToken(deps.config.tokenSecretLength)
   const url = deps.config.urls.invitation(token)
-  const { onIssuedTransaction } = input
   const { invitation, fault } = onIssuedTransaction
     ? await settleCommitted(
         transaction(deps.db, async (trx) => {
@@ -89,7 +92,7 @@ export async function issueOperatorInvitation(
     : await storeInvitation(deps, {
         email,
         role: input.role,
-        scope: normalizeScope(input.scope),
+        scope,
         inviterId: null,
         token,
         replacePending: true,

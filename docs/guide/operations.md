@@ -175,7 +175,8 @@ message, and exits with status 1. Lifecycle events from these commands carry `so
 
 For an unscoped invitation, trusted integrations can pass
 `onIssuedTransaction: async (invitation, trx) => { ... }` in `kit.operator.invite` and omit
-`scope`. Account Kit replaces the invitation and runs the hook in the same transaction. A
+`scope` or pass `null`. A non-null scope with the hook is rejected. Account Kit replaces the
+invitation and runs the hook in the same transaction. A
 throwing hook rolls back both the replacement and any writes through `trx`. Keep the hook limited
 to database work because SQLite may retry the transaction. Delivery and lifecycle notifications
 run after commit.

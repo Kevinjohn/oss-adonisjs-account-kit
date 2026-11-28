@@ -23,7 +23,7 @@ export interface OperatorInviteInput {
   scope?: string | null
   /** `send` notifies the invitee; `print` returns the acceptance URL instead. */
   deliver: OperatorDelivery
-  /** Writes companion state with an unscoped replacement invitation. Runs before commit. */
+  /** Writes companion state before commit. Requires `scope` to be omitted or null. */
   onIssuedTransaction?: (invitation: Invitation, trx: Trx) => Promise<void>
 }
 

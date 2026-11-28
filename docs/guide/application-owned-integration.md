@@ -103,7 +103,8 @@ the helpers the package uses itself; they are stable public API.
   match. Pass the current `trx` so the adapter sees writes in that transaction. Supply a
   trimmed, lowercase email.
 - `kit.users.lock(trx, userId)` uses the users adapter's table metadata to lock the user's row.
-  Acquire the lock before reading and changing state tied to that user.
+  Acquire the lock before reading and changing state tied to that user. On SQLite, use the
+  transaction from `TransactionManager.run` or an Account Kit hook so the writer lock is held.
 - `kit.authentication.assertGuard({ name, strategy })` checks that the guard matches the name
   and strategy configured in `config/account_kit.ts`. Call it before using the guard to read a
   credential for application middleware.
