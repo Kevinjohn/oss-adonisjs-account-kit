@@ -117,7 +117,7 @@ test.group('Reference session', (group) => {
     const limitedReports = await client.get('/api/v1/reports').header('cookie', limitedSession)
     assert.equal(limitedReports.status(), 403)
     assert.equal(
-      (limitedReports.body() as { errors: [{ code: string }] }).errors[0].code,
+      (limitedReports.body() as unknown as { errors: [{ code: string }] }).errors[0].code,
       'E_ACCOUNT_KIT_UNVERIFIED_EMAIL'
     )
     const activationUrl = notifications.events.findLast(
