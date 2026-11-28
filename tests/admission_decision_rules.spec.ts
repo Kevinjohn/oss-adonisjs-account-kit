@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
-import { defineConfig } from '../src/admission/config.ts'
+import { resolveAdmissionConfig as defineConfig } from '../src/admission/config.ts'
 import { evaluateAdmission } from '../src/admission/decision.ts'
 import type { AdmissionRow } from '../src/admission/rows.ts'
 import type { AdmissionConfig } from '../src/admission/types.ts'

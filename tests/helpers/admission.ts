@@ -1,5 +1,5 @@
 import { AccountAdmission } from '../../src/admission/service.ts'
-import { defineConfig } from '../../src/admission/config.ts'
+import { resolveAdmissionConfig as defineConfig } from '../../src/admission/config.ts'
 import type { AdmissionConfig } from '../../src/admission/types.ts'
 import type { AccountKitConfig, UserId } from '../../src/types.ts'
 import type { TestApp } from './app.ts'

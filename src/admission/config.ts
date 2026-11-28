@@ -1,5 +1,8 @@
 // Validates `config/admission.ts` at boot.
+import { configProvider } from '@adonisjs/core'
+import type { ApplicationService } from '@adonisjs/core/types'
 import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from '../errors.ts'
+import { AdmissionCallbackConfiguration } from './callback_configuration.ts'
 import { isDomainName } from './domain.ts'
 import type {
   AdmissionAuthorizeCallbacks,
@@ -7,24 +10,6 @@ import type {
   AdmissionConfig,
   ResolvedAdmissionConfig,
 } from './types.ts'
-
-/** A config `defineConfig` built, keeping its input for the checks that need the callbacks. */
-class DefinedAdmissionConfig implements ResolvedAdmissionConfig {
-  declare domain: ResolvedAdmissionConfig['domain']
-  declare invitation: boolean
-  declare approval: ResolvedAdmissionConfig['approval']
-  declare onAdmissionNotification?: ResolvedAdmissionConfig['onAdmissionNotification']
-  #input: AdmissionConfig
-
-  constructor(resolved: ResolvedAdmissionConfig, input: AdmissionConfig) {
-    Object.assign(this, resolved)
-    this.#input = input
-  }
-
-  static inputOf(config: ResolvedAdmissionConfig): AdmissionConfig | undefined {
-    return config instanceof DefinedAdmissionConfig ? config.#input : undefined
-  }
-}
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -45,23 +30,47 @@ function fail(field: string, message: string): never {
  * export default defineConfig({ invitation: { required: true } })
  * ```
  */
-export function defineConfig(config: AdmissionConfig): ResolvedAdmissionConfig {
-  return new DefinedAdmissionConfig(checkAdmission(config, true), config)
+export function defineConfig(config: AdmissionConfig) {
+  const preliminary = checkAdmission(config, true)
+  return configProvider.create((app) =>
+    resolveRegisteredAdmissionCallbacks(app, config, preliminary)
+  )
 }
 
 /**
- * The admission config merged with the registered callbacks, with every `defineConfig` check
- * run on the result. A config `defineConfig` did not build is used as it is.
+ * The checks and defaults of `defineConfig`. With `deferCallbacks`, a field the callback
+ * configuration can supply is not required yet.
  */
 export function resolveAdmissionConfig(
-  config: ResolvedAdmissionConfig,
+  config: AdmissionConfig,
+  deferCallbacks = true
+): ResolvedAdmissionConfig {
+  return checkAdmission(config, deferCallbacks)
+}
+
+/** Completes admission validation after the application has registered its callbacks. */
+async function resolveRegisteredAdmissionCallbacks(
+  app: ApplicationService,
+  input: AdmissionConfig,
+  preliminary: ResolvedAdmissionConfig
+): Promise<ResolvedAdmissionConfig> {
+  const registry = await app.container.make(AdmissionCallbackConfiguration)
+  const callbacks = await registry.resolve()
+  return mergeAdmissionCallbacks(input, preliminary, callbacks)
+}
+
+/**
+ * Merges registered admission callbacks with `config/admission.ts` and runs every `defineConfig`
+ * check on the result.
+ */
+export function mergeAdmissionCallbacks(
+  input: AdmissionConfig,
+  preliminary: ResolvedAdmissionConfig,
   callbacks: AdmissionCallbacks | undefined
 ): ResolvedAdmissionConfig {
-  const input = DefinedAdmissionConfig.inputOf(config)
-  if (!input) return config
   if (!callbacks) {
     checkAdmission(input, false)
-    return config
+    return preliminary
   }
   if (typeof callbacks !== 'object' || callbacks === null)
     fail('callbacks', 'callbacks must be an object')

@@ -24,7 +24,7 @@ test.group('admission provider', () => {
       const first = await app.app.container.make(AccountAdmission)
       assert.instanceOf(first, AccountAdmission)
       assert.equal(await app.app.container.make(AccountAdmission), first)
-      assert.equal(await app.app.container.make('account_admission'), first)
+      assert.equal(await app.app.container.make('account_kit.admission'), first)
       assert.equal(first.kit, await app.app.container.make(AccountKit))
     } finally {
       await app.close()
