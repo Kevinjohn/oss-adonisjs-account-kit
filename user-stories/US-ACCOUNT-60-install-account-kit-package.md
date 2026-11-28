@@ -18,7 +18,7 @@ As an application operator, I want to run the package's configure step so that a
 | `--migration-directory` | String flag  | Optional application-relative path for a dynamic or multi-path Lucid migration configuration; pass it on every run when required.                                                                  |
 | `--provider-registered` | Boolean flag | Optional. Only for an `adonisrc.ts` whose `providers` list cannot be inspected statically: it states that Account Kit is already registered exactly once, and the provider list is left unchanged. |
 
-- The step writes `config/account_kit.ts`, generates the package migrations (skipping any whose migration file already exists, with a `Skipped` message), adds the `account_kit_provider` provider unless it is already registered, adds the package `commands` entry, and declares `APP_URL` and `ACCOUNT_KIT_FRONTEND_URL` in `start/env.ts`.
+- The step writes `config/account_kit.ts`, generates the package migrations (skipping any whose migration file already exists, with a `Skipped` message), adds the `account_kit_provider` provider unless it is already registered, adds the package `commands` entry, registers early `accountKitProofHeaders` server middleware before body parser and Shield, and declares `APP_URL` and `ACCOUNT_KIT_FRONTEND_URL` in `start/env.ts`.
 - Existing generated config and migration files are kept. Configure still updates registration in `adonisrc.ts`. If you replaced the default loader with [`defineCommands`](US-ACCOUNT-66-select-account-kit-commands.md), a rerun can add the default loader again. Review the `commands` array after configure and remove the added default entry to preserve your selection.
 - An `adonisrc.ts` whose `defineConfig` call, config properties or syntax cannot be inspected (not a static object literal, computed properties, spreads that do not expose `providers` and `commands`, TypeScript syntax errors) stops with exit code 1 before any write, whatever the flags. A shape it cannot inspect logs restructuring guidance; a syntax error or an unloadable `adonisrc.ts` logs only `Unable to inspect adonisrc.ts: <reason>.` A `providers` list that cannot be inspected stops with exit code 1 and guidance unless `--provider-registered` is given.
 
@@ -37,7 +37,7 @@ flowchart TD
     P -->|No| E
     P -->|Yes| M{"Migration path and prerequisites reconciled?"}
     M -->|No| E2["Report migration path/order error before writes"]
-    M -->|Yes| F["Keep generated config and migrations if present; update provider, commands and env declarations"]
+    M -->|Yes| F["Keep generated config and migrations if present; update provider, commands, early proof-header middleware and env declarations"]
     F -->|Later codemod failure| X["Inspect earlier writes and correct the cause before rerunning"]
     F --> G["Operator runs the migrations and edits the generated config"]
 ```

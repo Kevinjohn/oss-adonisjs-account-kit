@@ -4,7 +4,7 @@ As an application integrator, I want to register the chosen service-backed endpo
 
 **Status:** Current when the application explicitly calls route registration
 **Access:** Host chooses prefix, guard, enabled feature set, route exclusions and surrounding middleware; no frontend is supplied.
-**Entry:** Call `managedRoutes.register(router, options)` from application routes.
+**Entry:** Import the default `managedRoutes` from `@kevinjohn/adonisjs-account-kit/services/managed_routes`, or resolve `account_kit.managed_routes` from the container, and call `managedRoutes.register(router, options)` from application routes. The Account Kit provider supplies this instance.
 **Documentation:** [managed-http.md](../docs/guide/managed-http.md)
 **Source:** [`src/http/managed.ts`](../src/http/managed.ts)
 **Coverage:** [`tests/managed_http_route_registration.spec.ts`](../tests/managed_http_route_registration.spec.ts), [`tests/managed_http_live_account.spec.ts`](../tests/managed_http_live_account.spec.ts)
@@ -33,7 +33,8 @@ Scope: this is the Account Kit service/command path. Host UI, route policy and e
 
 ```mermaid
 flowchart TD
- A["managedRoutes.register(router, options)"] --> B{"Router uncommitted and options valid?"}
+ S0["services/managed_routes resolves account_kit.managed_routes through app.booted; host may resolve the binding directly"] --> A["managedRoutes.register(router, options)"]
+ A --> B{"Router uncommitted and options valid?"}
  B -->|No| F
  B -->|Yes| C{"planManagedRoutes accepts selection and existing routes?"}
  C -->|No| F["Reject registration before serving requests"]
@@ -49,4 +50,4 @@ flowchart TD
  S --> T
 ```
 
-**Code references:** [ManagedRoutes.register](../src/http/route_registration.ts), [route planning](../src/http/routes.ts), [option validation](../src/http/managed_options.ts), [early proof headers](../src/http/managed_proof_headers_middleware.ts), [proof-header failure and exclusion tests](../tests/managed_proof_headers.spec.ts), [`tests/managed_http_route_registration.spec.ts`](../tests/managed_http_route_registration.spec.ts), [`tests/managed_http_live_account.spec.ts`](../tests/managed_http_live_account.spec.ts)
+**Code references:** [resolved managed-routes service](../services/managed_routes.ts), [provider binding](../providers/account_kit_provider.ts), [ManagedRoutes.register](../src/http/route_registration.ts), [route planning](../src/http/routes.ts), [option validation](../src/http/managed_options.ts), [early proof headers](../src/http/managed_proof_headers_middleware.ts), [proof-header failure and exclusion tests](../tests/managed_proof_headers.spec.ts), [`tests/managed_http_route_registration.spec.ts`](../tests/managed_http_route_registration.spec.ts), [`tests/managed_http_live_account.spec.ts`](../tests/managed_http_live_account.spec.ts)
