@@ -23,15 +23,11 @@ export async function revision(
 /** The caller's own sign-in that a self-service password change keeps. */
 export type KeptCredential = ChangePasswordInput['keepCurrent']
 
-/**
- * The account lock makes the revision advance even if two changes use the same wall-clock tick.
- * Every session and token ends except `keep`; a `keep` that matches nothing ends them all.
- */
-export async function advanceCredentialRevision(
+/** Advance the revision under the account lock, even across changes in the same clock tick. */
+export async function writeCredentialRevision(
   trx: Trx,
   config: ResolvedConfig,
-  userId: UserId,
-  keep?: KeptCredential
+  userId: UserId
 ): Promise<void> {
   const metadata = await requireUserMetadata(config)
   const table = metadata.table
@@ -45,6 +41,16 @@ export async function advanceCredentialRevision(
       ? next.toFormat('yyyy-MM-dd HH:mm:ss.SSS')
       : next.toFormat(trx.dialect.dateTimeFormat)
   await trx.from(table).where('id', userId).update({ credentials_changed_at: value })
+}
+
+/** Every session and token ends except `keep`; a `keep` that matches nothing ends them all. */
+export async function advanceCredentialRevision(
+  trx: Trx,
+  config: ResolvedConfig,
+  userId: UserId,
+  keep?: KeptCredential
+): Promise<void> {
+  await writeCredentialRevision(trx, config, userId)
   if (config.authentication?.strategy === 'access_tokens') {
     const tokens = trx.from(config.authentication.tokenTable).where('tokenable_id', userId)
     if (keep?.tokenId !== undefined) tokens.whereNot('id', keep.tokenId)

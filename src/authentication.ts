@@ -70,7 +70,12 @@ async function requireCurrentAccountAndSession(
     )
       throw new E_ACCOUNT_KIT_INVALID_SESSION()
     if (isSessionTrackingEnabled(deps.config))
-      session = await requireLiveSession(trx, input.userId, input.sessionHandle)
+      session = await requireLiveSession(
+        trx,
+        input.userId,
+        input.sessionHandle,
+        deps.config.sessionManagement.absoluteExpiry
+      )
   } else {
     if (
       input.tokenId === undefined ||

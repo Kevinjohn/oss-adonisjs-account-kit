@@ -155,10 +155,21 @@ export interface AccountDeletionConfig {
   invitations?: 'keep' | 'revoke'
 }
 
-/** Options for `sessionManagement`. */
+/**
+ * Expiry rules for tracked browser sessions.
+ *
+ * @example
+ * ```ts
+ * import type { SessionManagementConfig } from '@kevinjohn/adonisjs-account-kit/types'
+ *
+ * const sessionManagement: SessionManagementConfig = { idleExpiry: '30d', absoluteExpiry: '90d' }
+ * ```
+ */
 export interface SessionManagementConfig {
   /** A sign-in unused for this long is signed out. Default `30d`; must exceed five minutes. */
   idleExpiry?: string | number
+  /** Maximum age from sign-in, even while active. Omit to use only the idle deadline. */
+  absoluteExpiry?: string | number
 }
 
 /**
@@ -210,7 +221,18 @@ export interface BreachedPasswordPolicy {
   timeoutMs?: number
 }
 
-/** `AccountKitConfig` after `defineConfig` has validated it and filled in every default. */
+/**
+ * `AccountKitConfig` after validation and default resolution.
+ *
+ * @example
+ * ```ts
+ * import type { ResolvedConfig } from '@kevinjohn/adonisjs-account-kit/types'
+ *
+ * function getSessionLifetime(config: ResolvedConfig) {
+ *   return config.sessionManagement.absoluteExpiry
+ * }
+ * ```
+ */
 export interface ResolvedConfig extends Omit<
   AccountKitConfig,
   | 'users'
@@ -253,7 +275,7 @@ export interface ResolvedConfig extends Omit<
   tokenSecretLength: number
   authentication?: ResolvedAuthenticationConfig
   passwordPolicy: PasswordRules
-  sessionManagement: Required<SessionManagementConfig>
+  sessionManagement: SessionManagementConfig & { idleExpiry: string | number }
   accountDeletion: Required<AccountDeletionConfig>
 }
 

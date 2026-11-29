@@ -11,7 +11,7 @@ export default defineConfig({
   // ...
   enabled: ['passwordReset', 'sessionManagement'],
   authentication: { strategy: 'session', guard: 'web' },
-  sessionManagement: { idleExpiry: '30d' },
+  sessionManagement: { idleExpiry: '30d', absoluteExpiry: '90d' },
 })
 ```
 
@@ -21,6 +21,10 @@ Run `node ace configure @kevinjohn/adonisjs-account-kit` and `node ace migration
 - `idleExpiry` (default `'30d'`) is how long a session sign-in lasts without use. It must be longer
   than five minutes. It applies to the session strategy only; access tokens keep the expiry the
   token guard gives them.
+- Optional `absoluteExpiry` sets a hard deadline from the original browser sign-in, even when
+  the user stays active. Set it to at least `idleExpiry`. Enabling or shortening it takes effect
+  on existing sign-ins immediately. Listing and pruning use the same deadline. Omit it to keep
+  sliding idle expiry alone. Access tokens keep their guard's expiry.
 - With the session strategy, turning the capability on signs out every existing browser session
   once: those sessions have no sign-in record, and `current` rejects them.
 
@@ -52,17 +56,56 @@ await kit.authentication.login({ email, password, clientKey, sessionLabel }, gua
 - `revokeAll` is a credential change (`sign_out_everywhere`): it advances the credential revision,
   so every session and token of the account stops working, and it runs `onCredentialsChanged`.
   End the caller's session afterwards.
-- Every call first checks the caller with `current`, in the same transaction, so a revoked caller
-  cannot manage sign-ins.
+- These self-service calls check the caller with `current` in the same transaction, so a revoked
+  caller cannot manage sign-ins.
 - Observer failures after the change has committed throw `E_ACCOUNT_KIT_POST_COMMIT`. Treat the change as
   done.
 
 Lifecycle events: `sessions.revoked` (`userId`, `operationId`, `count`) for `revoke` and
 `revokeOthers`, and `sessions.revoked_all` (`userId`, `operationId`) for `revokeAll`.
 
+### Revoking sign-ins for another user
+
+Authorise the operation in your application before calling this server-side API.
+
+```ts
+const { revokedCount } = await kit.authentication.sessions.revokeAllForUser({ userId })
+```
+
+With `sessionManagement` enabled, `revokeAllForUser` locks the target account, deletes its rows
+from `account_sessions` or the configured access-token table, and advances the credential
+revision. Browser sessions fail their next authentication check, including sessions without a
+tracking row. The AdonisJS session store retains its normal expiry and cleanup behaviour. New
+sign-ins and other users' sign-ins continue to work.
+
+`revokedCount` counts rows deleted from the sign-in table, including expired rows still in that
+table. It is zero if there are no rows to delete. An unknown user ID throws
+`E_ACCOUNT_KIT_USER_NOT_FOUND`.
+
+Pass `trx` to share a top-level transaction with related application writes. On SQLite, use the
+transaction from `TransactionManager.run` or an Account Kit hook so the writer lock is held.
+
+```ts
+await transactions.run(async (trx) => {
+  const { revokedCount } = await kit.authentication.sessions.revokeAllForUser({ userId, trx })
+  await trx
+    .table('session_revocation_audit')
+    .insert({ user_id: userId, revoked_count: revokedCount })
+})
+```
+
+The configured credential hook receives `sign_out_everywhere`. The transaction hook runs after
+the rows and revision change. On commit, the post-commit credential observer runs before the
+`sessions.revoked_all` lifecycle notification. With a supplied `trx`, the result remains
+provisional until the outer transaction commits. If revocation rejects, roll back the transaction.
+Observer failures throw `E_ACCOUNT_KIT_POST_COMMIT` from the revocation call when it owns the
+transaction, or from `TransactionManager.run` when you use its transaction. For a transaction
+created directly by Lucid, enable `NODE_DEBUG=account-kit:transaction` to see a diagnostic
+when a revocation observer fails. Remaining after-commit callbacks still run.
+
 ### Rows bound to a sign-in
 
-Sign-in rows are deleted by `revoke`, `revokeOthers`, `logout`, the token guard's `terminate`,
+Sign-in rows are deleted by `revoke`, `revokeOthers`, `revokeAllForUser`, `logout`, the token guard's `terminate`,
 `prune`, credential changes (`revokeAll`, password and email change, restriction) and account
 deletion. For application rows that must go with the sign-in, add a foreign key to
 `account_sessions.id` (or the token table) with `ON DELETE CASCADE`; it covers every path.
@@ -72,7 +115,7 @@ and `revokeOthers` after the rows are deleted. `context` holds `signInIds` (the 
 reports), `userId` and the `operationId` the `sessions.revoked` event carries. Write through
 `trx`; throwing rolls the revocation back. SQLite may retry it, so keep it database-only.
 
-It is not called by `revokeAll` or credential changes, which run `onCredentialsChangedTransaction`
+`revokeAll`, `revokeAllForUser` and other credential changes run `onCredentialsChangedTransaction`
 without ids. If a cascade is not possible, sweep orphans there with an anti-join against the
 sign-in table.
 
