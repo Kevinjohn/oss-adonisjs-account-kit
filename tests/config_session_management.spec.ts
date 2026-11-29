@@ -14,6 +14,22 @@ test.group('session management config', (group) => {
       ...overrides,
     })
 
+  test('absolute expiry accepts durations at least as long as the idle limit', ({ assert }) => {
+    for (const absoluteExpiry of ['10m', 601]) {
+      assert.equal(
+        defineConfig(base({ sessionManagement: { idleExpiry: '10m', absoluteExpiry } }))
+          .sessionManagement.absoluteExpiry,
+        absoluteExpiry
+      )
+    }
+    for (const absoluteExpiry of ['soon', 0, '5m', 599]) {
+      assert.throws(
+        () => defineConfig(base({ sessionManagement: { idleExpiry: '10m', absoluteExpiry } })),
+        /sessionManagement.absoluteExpiry/
+      )
+    }
+  })
+
   test('idle expiry defaults to 30 days and must exceed the five-minute touch interval', ({
     assert,
   }) => {

@@ -6,6 +6,8 @@ import {
   E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
 } from '../src/errors.ts'
 import { pruneExpired } from '../src/maintenance.ts'
+import ManagedAccountMiddleware from '../src/http/managed_account_middleware.ts'
+import { fakeManagedHttp } from './helpers/managed_http_fakes.ts'
 import { hashToken } from '../src/tokens.ts'
 import type { AccountKitConfig, CurrentAccountInput, UserId } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
@@ -318,6 +320,106 @@ test.group('session registry', (group) => {
       [hashToken(handle)]
     )
     await account.authentication.current(session.input(exchanged.account.id))
+  })
+
+  test('activity slides the idle expiry up to the creation deadline', async ({
+    assert,
+    cleanup,
+  }) => {
+    const originalNow = Settings.now
+    const issued = DateTime.utc().startOf('second').toMillis()
+    let now = issued
+    Settings.now = () => now
+    cleanup(() => {
+      Settings.now = originalNow
+    })
+    const user = await insertUser(kit)
+    const { account } = service({ sessionManagement: { idleExpiry: '10m', absoluteExpiry: '15m' } })
+    const browser = await login(account)
+    const current = browser.input(user.id)
+    const row = () => kit.db.from('account_sessions').firstOrFail()
+    const issuedRow = await row()
+    assert.equal(new Date(issuedRow.expires_at).getTime(), issued + 10 * 60_000)
+    now += 6 * 60_000
+    await account.authentication.withCurrent(current, async ({ account: signedIn }) => {
+      assert.equal(signedIn.id, user.id)
+    })
+    const deadline = issued + 15 * 60_000
+    const touched = await row()
+    assert.equal(new Date(touched.expires_at).getTime(), deadline)
+    now = deadline - 1
+    const middleware = new ManagedAccountMiddleware({
+      kit: async () => account,
+      guard: { name: 'web', strategy: 'session', current: async () => current },
+      active: true,
+    })
+    const context = fakeManagedHttp().context()
+    assert.equal(await middleware.handle(context, async () => user.id), user.id)
+    now = deadline
+    await assert.rejects(
+      () =>
+        middleware.handle(context, async () => {
+          assert.fail('expired request reached the next middleware')
+        }),
+      E_ACCOUNT_KIT_INVALID_SESSION
+    )
+    await assert.rejects(
+      () =>
+        account.authentication.withCurrent(current, async () => {
+          assert.fail('expired session reached the protected operation')
+        }),
+      E_ACCOUNT_KIT_INVALID_SESSION
+    )
+  })
+
+  test('a shorter policy applies to stored sign-ins on access, listing and maintenance', async ({
+    assert,
+    cleanup,
+  }) => {
+    const originalNow = Settings.now
+    const issued = DateTime.utc().startOf('second').toMillis()
+    let now = issued
+    Settings.now = () => now
+    cleanup(() => {
+      Settings.now = originalNow
+    })
+    const user = await insertUser(kit)
+    const legacy = service().account
+    const older = await login(legacy, undefined, 'older')
+    now += 5 * 60_000
+    const newer = await login(legacy, undefined, 'newer')
+    const limited = service({
+      sessionManagement: { idleExpiry: '10m', absoluteExpiry: '15m' },
+    }).account
+    const current = newer.input(user.id)
+    const deadline = issued + 15 * 60_000
+    const listed = await limited.authentication.sessions.list({ current })
+    assert.deepEqual(
+      listed.map(({ label, expiresAt }) => [label, expiresAt]),
+      [
+        ['newer', new Date(deadline + 5 * 60_000).toISOString()],
+        ['older', new Date(deadline).toISOString()],
+      ]
+    )
+    now = deadline
+    await assert.rejects(
+      () => limited.authentication.current(older.input(user.id)),
+      E_ACCOUNT_KIT_INVALID_SESSION
+    )
+    const remaining = await limited.authentication.sessions.list({ current })
+    assert.deepEqual(
+      remaining.map(({ label }) => label),
+      ['newer']
+    )
+    const standalone = await pruneExpired(kit.db, { dryRun: true })
+    const dryRun = await limited.maintenance.prune({ dryRun: true })
+    assert.equal(standalone.sessions, 0)
+    assert.equal(dryRun.sessions, 1)
+    assert.lengthOf(await kit.db.from('account_sessions'), 2)
+    const pruned = await limited.maintenance.prune()
+    assert.equal(pruned.sessions, 1)
+    const survivor = await kit.db.from('account_sessions').firstOrFail()
+    assert.equal(survivor.label, 'newer')
   })
 
   test('prune removes expired sign-ins and keeps a recently extended one', async ({ assert }) => {

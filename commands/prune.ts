@@ -1,4 +1,5 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
+import { resolveAccountKitConfig } from '../src/config_resolution.ts'
 import { pruneExpiredWithScanStatus } from '../src/maintenance.ts'
 
 export default class PruneAccountKit extends BaseCommand {
@@ -18,11 +19,16 @@ export default class PruneAccountKit extends BaseCommand {
 
   async run(): Promise<void> {
     const db = await this.app.container.make('lucid.db')
-    const { counts, scans } = await pruneExpiredWithScanStatus(db, {
-      batchSize: this.batchSize,
-      maxBatches: this.maxBatches,
-      dryRun: this.dryRun,
-    })
+    const config = await resolveAccountKitConfig(this.app)
+    const { counts, scans } = await pruneExpiredWithScanStatus(
+      db,
+      {
+        batchSize: this.batchSize,
+        maxBatches: this.maxBatches,
+        dryRun: this.dryRun,
+      },
+      config?.sessionManagement.absoluteExpiry
+    )
     this.logger.info(this.dryRun ? 'Expired rows (dry run, nothing deleted)' : 'Pruned rows')
     const table = this.ui.table()
     table.head(['Table', 'Rows'])
