@@ -3,8 +3,8 @@
 ## Unreleased
 
 - Add optional `sessionManagement.absoluteExpiry` for tracked browser sessions. The limit applies to existing and new sessions during authentication, device listing and pruning. Omit it to keep sliding idle expiry alone.
-
 - Add `authentication.sessions.revokeAllForUser({ userId, trx? })` for application-authorised revocation of another account’s sessions or access tokens.
+- Add opt-in local screening for common passwords and account or application terms, plus optional Have I Been Pwned screening for new passwords.
 
 ## 0.11.0 - 2026-11-29
 

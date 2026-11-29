@@ -38,7 +38,7 @@ export const confirmed = (field: string) =>
   string({ description: `Must equal \`${field}\`. Checked by the server, not by this schema.` })
 
 export const policyNote =
-  'The new password must also satisfy the configured password policy (422 `passwordPolicy`).'
+  'The new password must satisfy the configured password policy. Screening can return a 422 common, context or breached password error.'
 
 export const buildAccountResponseSchema = (
   strategy: Strategy,

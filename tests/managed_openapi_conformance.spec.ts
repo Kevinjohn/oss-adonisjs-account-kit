@@ -4,6 +4,8 @@ import type { AccountKit } from '../src/account_kit.ts'
 import {
   E_ACCOUNT_KIT_AUTHORIZATION,
   E_ACCOUNT_KIT_DELIVERY,
+  E_ACCOUNT_KIT_CONTEXT_PASSWORD,
+  E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE,
   E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED,
   E_INVALID_CREDENTIALS,
   E_ACCOUNT_KIT_INVALID_INPUT,
@@ -314,6 +316,7 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
       active: true,
     }
     let allowed = true
+    let failure: Error = new E_ACCOUNT_KIT_DELIVERY('delivery failed')
     const kit = {
       managedHttp: {
         takeCorrectionRevision: () => undefined,
@@ -325,7 +328,7 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
       authentication: { current: async () => account, requireActive: async () => account },
       emailPasswordManagement: {
         changePassword: async () => {
-          throw new E_ACCOUNT_KIT_DELIVERY('delivery failed')
+          throw failure
         },
         updateProfile: async () => {
           throw new E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED()
@@ -356,6 +359,18 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
     const policy = await call('POST /api/v1/account/password', change)
     assert.equal((policy as { status: number }).status, 422)
     assert.deepEqual(conformance(document, 'account.password.change', policy), [])
+    allowed = true
+    for (const [error, status] of [
+      [new E_ACCOUNT_KIT_CONTEXT_PASSWORD('newPassword'), 422],
+      [new E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE(), 503],
+    ] as const) {
+      failure = error
+      for (const accept of [undefined, 'application/vnd.api+json']) {
+        const rejected = await call('POST /api/v1/account/password', { ...change, accept })
+        assert.equal((rejected as { status: number }).status, status)
+        assert.deepEqual(conformance(document, 'account.password.change', rejected, accept), [])
+      }
+    }
     for (const accept of [undefined, 'application/vnd.api+json']) {
       const conflict = await call('PATCH /api/v1/account/profile', {
         body: { email: 'b@example.test', currentPassword: 'x' },

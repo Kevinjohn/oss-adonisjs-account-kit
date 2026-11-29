@@ -14,6 +14,8 @@ import {
 import { E_ACCOUNT_KIT_INVALID_INPUT, E_ACCOUNT_KIT_INVALID_TOKEN } from './errors.ts'
 import { emitInvitationAccepted } from './invitation_match.ts'
 import { isPasswordAllowed } from './password.ts'
+import { screenAccountEmail, screenPasswordLocally } from './password_screening.ts'
+import { screenBreachedPassword } from './breached_password.ts'
 import { preparePassword, storePassword } from './password_hashing.ts'
 import { generateToken, hashToken, isTokenShaped } from './tokens.ts'
 import { isRecentIssue, reopenResendOnFailure } from './token_reuse.ts'
@@ -128,11 +130,15 @@ export async function completeVerification(
   deps: Pick<ServiceDependencies, 'config' | 'db'>,
   input: VerificationCompleteInput
 ): Promise<'verified'> {
-  if (!isPasswordAllowed(input.password, deps.config.passwordPolicy))
+  const newPassword = input.password
+  const policy = deps.config.passwordPolicy
+  if (!isPasswordAllowed(newPassword, policy))
     throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid password')
   if (!isTokenShaped(input.token)) throw new E_ACCOUNT_KIT_INVALID_TOKEN()
+  screenPasswordLocally(newPassword, policy, input.contextWords, 'password')
+  await screenBreachedPassword(newPassword, policy.breached, 'password')
   const operationId = randomUUID()
-  const password = await preparePassword(deps.config.users, input.password)
+  const password = await preparePassword(deps.config.users, newPassword)
   const { value: claimed, fault } = await settleCommitted(
     transaction(deps.db, async (trx) => {
       const { user } = await consumeUserToken<ActivationRow>(
@@ -142,6 +148,7 @@ export async function completeVerification(
         input.token,
         activationMatches
       )
+      screenAccountEmail(newPassword, user.email, policy, 'password')
       await storePassword(deps.config.users, user.id, password, trx)
       const invitationIds = await activateClaim(trx, deps.config, user)
       const reloaded = await deps.config.users.findById(user.id, trx)

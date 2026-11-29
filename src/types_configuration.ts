@@ -194,6 +194,31 @@ export interface PasswordRules {
    * character mix (under 28 bits scores 0; 110 or more scores 4). Default 0.
    */
   minScore: 0 | 1 | 2 | 3 | 4
+  /** Reject a whole-password match against the bundled list. Default false. */
+  rejectCommon?: boolean
+  /** Reject a password containing the account's email address or its local part. Default false. */
+  rejectAccountEmail?: boolean
+  /** Additional terms to reject inside new passwords. Terms shorter than four characters are ignored. */
+  contextWords?: readonly string[]
+  /** Enable Have I Been Pwned screening, or leave unset for no network requests. */
+  breached?: BreachedPasswordPolicy
+}
+
+/**
+ * Opt-in Have I Been Pwned screening for new passwords.
+ *
+ * @example
+ * ```ts
+ * import type { BreachedPasswordPolicy } from '@kevinjohn/adonisjs-account-kit/types'
+ *
+ * const breached: BreachedPasswordPolicy = { failureMode: 'closed', timeoutMs: 1000 }
+ * ```
+ */
+export interface BreachedPasswordPolicy {
+  /** Continue on service failure ('open') or refuse the password operation ('closed'). */
+  failureMode: 'open' | 'closed'
+  /** Deadline including the response body, 1 to 3000 milliseconds. Default 1000. */
+  timeoutMs?: number
 }
 
 /**
