@@ -137,7 +137,14 @@ export function createAuthentication(deps: ServiceDependencies) {
   }
 
   return {
-    /** Check that a trusted integration uses the configured authentication guard. */
+    /**
+     * Check that a trusted integration uses the configured authentication guard.
+     *
+     * @example
+     * ```ts
+     * kit.authentication.assertGuard({ name: 'web', strategy: 'session' })
+     * ```
+     */
     assertGuard(guard: { name: string; strategy: 'session' | 'access_tokens' }): void {
       requireGuard(guard)
     },

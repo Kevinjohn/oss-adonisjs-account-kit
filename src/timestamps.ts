@@ -53,7 +53,16 @@ export function readTimestamp(value: unknown): DateTime | null {
   return parsed
 }
 
-/** Read a timestamp column as ISO 8601 UTC, whatever the driver returns. */
+/**
+ * Read a timestamp column as ISO 8601 UTC, whatever the driver returns.
+ *
+ * @example
+ * ```ts
+ * import { readIsoTimestamp } from '@kevinjohn/adonisjs-account-kit/transaction'
+ *
+ * const recordedAt = readIsoTimestamp(row.recorded_at)
+ * ```
+ */
 export function readIsoTimestamp(value: unknown): string | null {
   return readTimestamp(value)?.toUTC().toISO() ?? null
 }

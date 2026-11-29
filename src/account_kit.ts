@@ -123,15 +123,41 @@ export class AccountKit {
 
   /** Adapter lookups and account locking for trusted server-side extensions. */
   readonly users = {
-    /** Find an account by id. Pass the caller's transaction to read its uncommitted state. */
+    /**
+     * Find an account by id. Pass the caller's transaction to read its uncommitted state.
+     *
+     * @example
+     * ```ts
+     * const user = await kit.users.findById(userId, trx)
+     * ```
+     */
     findById: (id: UserId, trx?: Trx): Promise<AccountUser | null> =>
       this.#deps.config.users.findById(id, trx),
-    /** Find an account by its normalised email address. */
+    /**
+     * Find an account by its normalised email address.
+     *
+     * @example
+     * ```ts
+     * const user = await kit.users.findByEmail('sam@example.test', trx)
+     * ```
+     */
     findByEmail: (email: string, trx?: Trx): Promise<AccountUser | null> =>
       this.#deps.config.users.findByEmail(email, trx),
     /**
      * Lock the configured adapter's user row for the lifetime of the supplied transaction.
      * On SQLite, pass the transaction from `TransactionManager.run` or an Account Kit hook.
+     *
+     * @example
+     * ```ts
+     * import db from '@adonisjs/lucid/services/db'
+     * import { TransactionManager } from '@kevinjohn/adonisjs-account-kit/transaction'
+     *
+     * const transactions = new TransactionManager(db)
+     * const user = await transactions.run(async (trx) => {
+     *   await kit.users.lock(trx, userId)
+     *   return kit.users.findById(userId, trx)
+     * })
+     * ```
      */
     lock: async (trx: Trx, userId: UserId): Promise<void> => {
       assertSQLiteWriterLock(trx)
