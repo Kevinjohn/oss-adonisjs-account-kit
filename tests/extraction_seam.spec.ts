@@ -1,7 +1,12 @@
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
-import { E_ACCOUNT_KIT_CAPABILITY_DISABLED, E_ACCOUNT_KIT_INVALID_INPUT } from '../src/errors.ts'
+import {
+  E_ACCOUNT_KIT_CAPABILITY_DISABLED,
+  E_ACCOUNT_KIT_INVALID_CONFIGURATION,
+  E_ACCOUNT_KIT_INVALID_INPUT,
+} from '../src/errors.ts'
 import { readIsoTimestamp, sqlTimestamp, TransactionManager } from '../src/transaction/main.ts'
+import type { UsersAdapter } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { locksRows } from './helpers/dialect.ts'
 import { insertUser, makeService, tokenFrom } from './helpers/fakes.ts'
@@ -68,6 +73,22 @@ test.group('Account Kit extension seam', (group) => {
     )
   })
 
+  test('user lookups report the missing method on an otherwise valid minimal configuration', async ({
+    assert,
+  }) => {
+    const { account } = makeService(fixture, { enabled: [], users: {} as UsersAdapter })
+    for (const [field, lookup] of [
+      ['users.findById', () => account.users.findById(1)],
+      ['users.findByEmail', () => account.users.findByEmail('sam@example.test')],
+    ] as const) {
+      const failure = await Promise.resolve()
+        .then(lookup)
+        .catch((error: unknown) => error)
+      assert.instanceOf(failure, E_ACCOUNT_KIT_INVALID_CONFIGURATION)
+      assert.propertyVal(failure, 'field', field)
+    }
+  })
+
   test('user locking on SQLite requires the transaction that owns the writer lock', async ({
     assert,
   }) => {
@@ -76,7 +97,7 @@ test.group('Account Kit extension seam', (group) => {
     await fixture.db.transaction(async (trx) => {
       await assert.rejects(
         () => account.users.lock(trx, user.id),
-        /user locking on SQLite requires a transaction from TransactionManager.run/
+        /locking on SQLite requires a transaction from TransactionManager.run/
       )
     })
     await new TransactionManager(fixture.db).run((trx) => account.users.lock(trx, user.id))

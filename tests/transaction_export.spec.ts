@@ -6,6 +6,7 @@ import {
 } from '../src/timestamps.ts'
 import { readTimestamp, sqlTimestamp, TransactionManager } from '../src/transaction/main.ts'
 import { useTestApp } from './helpers/app.ts'
+import { locksRows } from './helpers/dialect.ts'
 import { insertUser } from './helpers/fakes.ts'
 
 test.group('transaction subpath', (group) => {
@@ -15,6 +16,19 @@ test.group('transaction subpath', (group) => {
     assert.strictEqual(sqlTimestamp, sqlTimestampSource)
     assert.strictEqual(readTimestamp, readTimestampSource)
   })
+
+  test('refuses to report a SQLite row lock for an ordinary Lucid transaction', async ({
+    assert,
+  }) => {
+    const person = await insertUser(kit)
+    const transactions = new TransactionManager(kit.db)
+    await kit.db.transaction(async (trx) => {
+      await assert.rejects(
+        () => transactions.lockRow(trx, 'users', person.id),
+        /locking on SQLite requires a transaction from TransactionManager.run/
+      )
+    })
+  }).skip(locksRows, 'PostgreSQL and MySQL lock the row in the supplied transaction')
 
   test('runs a package transaction that locks a row and round-trips a timestamp', async ({
     assert,

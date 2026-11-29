@@ -1,5 +1,5 @@
 import type { Database } from '@adonisjs/lucid/database'
-import { transaction } from './transaction.ts'
+import { assertSQLiteWriterLock, transaction } from './transaction.ts'
 import { lockRow } from './user_lock.ts'
 import type { Trx, UserId } from './types.ts'
 
@@ -38,7 +38,8 @@ export class TransactionManager {
   }
 
   /**
-   * Lock a physical row on PostgreSQL or MySQL. SQLite already holds its writer lock.
+   * Lock a physical row on PostgreSQL or MySQL. On SQLite, pass the transaction from
+   * `TransactionManager.run` or an Account Kit hook so the writer lock is already held.
    *
    * @example
    * ```ts
@@ -47,7 +48,8 @@ export class TransactionManager {
    * })
    * ```
    */
-  lockRow(trx: Trx, table: string, id: UserId): Promise<void> {
-    return lockRow(trx, table, id)
+  async lockRow(trx: Trx, table: string, id: UserId): Promise<void> {
+    assertSQLiteWriterLock(trx)
+    await lockRow(trx, table, id)
   }
 }

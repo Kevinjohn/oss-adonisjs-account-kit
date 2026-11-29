@@ -93,7 +93,8 @@ the helpers the package uses itself; they are stable public API.
   the callback again. It refuses to run inside a Lucid global transaction or inside another
   package transaction: use the `trx` you were given instead.
 - `manager.lockRow(trx, table, id)` locks the row with that `id` with `select ... for update` on PostgreSQL
-  and MySQL, and does nothing on SQLite, whose writer lock is already held.
+  and MySQL. On SQLite, pass the transaction from `TransactionManager.run` or an Account Kit hook,
+  which already holds the writer lock. An ordinary Lucid transaction is rejected.
 - `sqlTimestamp(client, at)` is the UTC value to write or compare for a timestamp column on the
   client's dialect. `readTimestamp(value)` reads the column as a UTC Luxon `DateTime`, and
   `readIsoTimestamp(value)` returns an ISO 8601 UTC string. Both read helpers return `null` for a
@@ -101,7 +102,8 @@ the helpers the package uses itself; they are stable public API.
 - `kit.users.findById(userId, trx?)` and `kit.users.findByEmail(email, trx?)` read an
   `AccountUser` through the configured users adapter, or return `null` when the adapter finds no
   match. Pass the current `trx` so the adapter sees writes in that transaction. Supply a
-  trimmed, lowercase email.
+  trimmed, lowercase email. A missing adapter method rejects with
+  `E_ACCOUNT_KIT_INVALID_CONFIGURATION` and names that method in `field`.
 - `kit.users.lock(trx, userId)` uses the users adapter's table metadata to lock the user's row.
   Acquire the lock before reading and changing state tied to that user. On SQLite, use the
   transaction from `TransactionManager.run` or an Account Kit hook so the writer lock is held.

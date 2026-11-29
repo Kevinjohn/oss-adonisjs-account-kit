@@ -14,7 +14,7 @@ const sqliteWriterTransactions = new WeakSet<Trx>()
 export function assertSQLiteWriterLock(trx: Trx): void {
   if (trx.dialect.name === 'better-sqlite3' && !sqliteWriterTransactions.has(trx))
     throw new RuntimeException(
-      'Account Kit user locking on SQLite requires a transaction from TransactionManager.run or an Account Kit hook'
+      'Account Kit locking on SQLite requires a transaction from TransactionManager.run or an Account Kit hook'
     )
 }
 

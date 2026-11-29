@@ -6,6 +6,7 @@
 - Expose `kit.users.findById`, `kit.users.findByEmail` and `kit.users.lock` for companion packages to use the configured adapter and user table. On SQLite, locking requires the transaction from `TransactionManager.run` or an Account Kit hook.
 - Expose `kit.authentication.assertGuard` for guard compatibility checks and `readIsoTimestamp` from `/transaction` for UTC timestamp serialization.
 - Add `onIssuedTransaction` to `kit.operator.invite` to write related records in the same transaction as an unscoped invitation replacement. The hook refuses a non-null scope.
+- Report missing user adapter lookup methods as `E_ACCOUNT_KIT_INVALID_CONFIGURATION`. On SQLite, `TransactionManager.lockRow` now requires an Account Kit transaction, like `kit.users.lock`.
 
 ## 0.10.0 - 2026-11-28
 
