@@ -1,3 +1,4 @@
+import type { AccountKit } from './account_kit.ts'
 import type { Trx, UsersAdapter, NotificationCallbacks } from './types_foundation.ts'
 
 /**
@@ -47,4 +48,32 @@ export interface CapturedNotification {
   token?: string
   /** The raw callback arguments, for assertions on users, invitations and contexts. */
   args: unknown[]
+}
+
+/** Partial capability namespaces used by the Account Kit service fake. */
+export type AccountKitOverrides = {
+  [Capability in Exclude<keyof AccountKit, 'managedHttp'>]?: Partial<AccountKit[Capability]>
+}
+
+/** A test scope that restores the original Account Kit service when disposed. */
+export interface AccountKitFake extends Disposable {
+  /**
+   * Restore the original methods early. Subsequent calls have no effect.
+   *
+   * @example
+   * ```ts
+   * fake.restore()
+   * ```
+   */
+  restore(): void
+
+  /**
+   * Restores the service when a `using` binding leaves scope.
+   *
+   * @example
+   * ```ts
+   * fake[Symbol.dispose]()
+   * ```
+   */
+  [Symbol.dispose](): void
 }

@@ -1,6 +1,7 @@
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import type { ApplicationService } from '@adonisjs/core/types'
 import { AccountKit } from '../src/account_kit.ts'
+import { AccountKitFakes } from '../src/account_kit_fakes.ts'
 import { AccountKitCallbackConfiguration } from '../src/account_kit_callback_configuration.ts'
 import { AccountKitConfigResolution, resolveAccountKitConfig } from '../src/config_resolution.ts'
 import type { ManagedRoutes } from '../src/http/route_registration.ts'
@@ -21,6 +22,7 @@ export default class AccountKitProvider {
       AccountKitCallbackConfiguration,
       () => new AccountKitCallbackConfiguration()
     )
+    this.app.container.singleton(AccountKitFakes, () => new AccountKitFakes())
     this.app.container.singleton('account_kit.manager', async (resolver) => {
       const db = await resolver.make('lucid.db')
       const limiter = await resolver.make('limiter.manager')
@@ -30,7 +32,8 @@ export default class AccountKitProvider {
           'Invalid "config/account_kit.ts" file. Make sure it exists and exports defineConfig(...)'
         )
       }
-      return new AccountKit({ config, db, limiter })
+      const fakes = await resolver.make(AccountKitFakes)
+      return fakes.wrap(new AccountKit({ config, db, limiter }))
     })
     this.app.container.singleton(AccountKit, (resolver) => resolver.make('account_kit.manager'))
     // Imported on first use: the HTTP entry needs VineJS, which service-only applications omit.

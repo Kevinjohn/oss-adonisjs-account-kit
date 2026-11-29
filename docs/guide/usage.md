@@ -304,6 +304,40 @@ See the maintained [API reference](../reference/token-reference.md) and its name
 illustrative route behaviour. Adapt it to the application's own transport and error response
 conventions.
 
+## Fake an account operation in a test
+
+Use `fakeAccountKit` to exercise how an application handles a particular Account Kit result.
+The fake applies to the booted application's Account Kit service, including imports from
+`/services/main` and managed routes that resolve the service from the application's container.
+Methods you leave out still call the original implementation. This example uses managed email
+verification routes mounted under `/api/v1`.
+
+```ts
+import app from '@adonisjs/core/services/app'
+import { test } from '@japa/runner'
+import { fakeAccountKit } from '@kevinjohn/adonisjs-account-kit/testing'
+
+test('reports a valid email verification link', async ({ client }) => {
+  using fake = await fakeAccountKit(app, {
+    emailVerification: {
+      inspect: async ({ token }) => token === 'verification-test-token',
+    },
+  })
+  void fake
+
+  const response = await client
+    .get('/api/v1/auth/email-verification/verification-test-token')
+    .send()
+  response.assertStatus(200)
+  response.assertBody({ valid: true })
+})
+```
+
+Read methods through the service inside the test scope. `using` restores the original service on
+scope exit, even after an assertion or request fails. To restore it earlier, call `fake.restore()`.
+Keep tests that share an application sequential while a fake is active. Each application supports
+one active fake at a time.
+
 ## Files and migrations
 
 Configure generates `config/account_kit.ts` and the package migration files. The reset-token
