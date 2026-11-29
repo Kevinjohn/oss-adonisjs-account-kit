@@ -154,6 +154,7 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
         using fake = await testing.fakeAccountKit(built.app, {
           emailVerification: { inspect: async () => true },
         })
+        assert.isFunction(fake.restore)
         assert.isTrue(await service.default.emailVerification.inspect({ token: 'unissued-token' }))
       }
       assert.isFalse(await service.default.emailVerification.inspect({ token: 'unissued-token' }))

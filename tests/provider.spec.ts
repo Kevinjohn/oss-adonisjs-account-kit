@@ -73,6 +73,7 @@ test.group('account kit provider', (group) => {
         },
         emailVerification: { complete: async () => 'verified' },
       })
+      void fake
       assert.equal(
         await service.emailVerification.complete({ token, password: 'Password903' }),
         'verified'
@@ -88,7 +89,7 @@ test.group('account kit provider', (group) => {
         E_ACCOUNT_KIT_INVALID_TOKEN
       )
       throw failure
-    }, failure)
+    }, /test failed after using the fake/)
 
     assert.strictEqual(service.emailVerification, original)
     await assert.rejects(
@@ -156,6 +157,7 @@ test.group('account kit provider', (group) => {
       using fake = await fakeAccountKit(kit.app, {
         emailVerification: { inspect: async ({ token }) => token === 'unissued-token' },
       })
+      void fake
       const response = await request()
       assert.equal(response.status, 200)
       assert.deepEqual(await response.json(), { valid: true })
