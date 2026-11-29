@@ -7,6 +7,8 @@ import type { UserId, AccountUser, Invitation, Trx } from './types.ts'
 export interface RegistrationInput {
   email: string
   password: string
+  /** Trusted application terms to reject inside the new password. */
+  contextWords?: readonly string[]
   /** Untrusted extra fields, passed to `registration.mapFields`. */
   registrationData?: unknown
 }
@@ -94,6 +96,8 @@ export interface PasswordResetCompleteInput {
   token: string
   /** The new password. Checked against `passwordPolicy`. */
   password: string
+  /** Trusted application terms to reject inside the new password. */
+  contextWords?: readonly string[]
 }
 
 /** Input for `magicLink.request`. */
@@ -138,6 +142,8 @@ export interface VerificationCompleteInput {
   token: string
   /** The password to set on activation. Checked against `passwordPolicy`. */
   password: string
+  /** Trusted application terms to reject inside the new password. */
+  contextWords?: readonly string[]
 }
 
 /** Input for `invitations.send`. */
@@ -176,6 +182,8 @@ export interface InvitationsAcceptInput {
   token: string
   /** The new account's password. Checked against `passwordPolicy`. */
   password: string
+  /** Trusted application terms to reject inside the new password. */
+  contextWords?: readonly string[]
   /** Untrusted extra fields, passed to `registration.mapFields`. */
   registrationData?: unknown
 }
@@ -209,6 +217,8 @@ export interface ChangePasswordInput {
   recentProof?: string
   /** The new password. Checked against `passwordPolicy`. */
   newPassword: string
+  /** Trusted application terms to reject inside the new password. */
+  contextWords?: readonly string[]
   /**
    * The caller's own sign-in, from `authentication.current` input, to keep while every other one
    * ends. A handle or id that matches nothing ends every sign-in.

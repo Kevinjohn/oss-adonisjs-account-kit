@@ -6,7 +6,7 @@ import { accountKitSessionGuard } from '../src/auth/session_guard.ts'
 import { E_INVALID_CREDENTIALS, E_ACCOUNT_KIT_INVALID_SESSION } from '../src/errors.ts'
 import type { AccountUser, UserId } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
-import { insertUser, makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
+import { insertUser, makeConfig, makeService, makeUsersAdapter } from './helpers/fakes.ts'
 import { protectedContext } from './helpers/protected_context.ts'
 
 test.group('accountKitSessionGuard', (group) => {
@@ -108,6 +108,45 @@ test.group('accountKitSessionGuard', (group) => {
     await kit.db.from('account_sessions').where('user_id', user.id).delete()
     const { guard } = await request(session)
     await assert.rejects(() => guard.authenticate(), errors.E_UNAUTHORIZED_ACCESS)
+  })
+
+  test('administrative revocation makes the next request fail and accepts a new sign-in', async ({
+    assert,
+  }) => {
+    const { user, session } = await signedIn()
+    const account = await kit.app.container.make('account_kit.manager')
+    assert.deepEqual(await account.authentication.sessions.revokeAllForUser({ userId: user.id }), {
+      revokedCount: 1,
+    })
+    const revoked = await request(session)
+    await assert.rejects(
+      () => revoked.auth.authenticateUsing(['web']),
+      errors.E_UNAUTHORIZED_ACCESS
+    )
+
+    const signIn = await request({})
+    const client = await signIn.guard.authenticateAsClient(user)
+    const newRequest = await request(client.session!)
+    await newRequest.auth.authenticateUsing(['web'])
+    assert.equal(newRequest.auth.user?.id, user.id)
+  })
+
+  test('administrative revocation also ends an untracked browser session', async ({ assert }) => {
+    const user = await insertUser(kit)
+    const { account: untracked } = makeService(kit, {
+      authentication: { strategy: 'session', guard: 'web' },
+    })
+    const current = { userId: user.id, revision: null }
+    await untracked.authentication.current(current)
+
+    const account = await kit.app.container.make('account_kit.manager')
+    assert.deepEqual(await account.authentication.sessions.revokeAllForUser({ userId: user.id }), {
+      revokedCount: 0,
+    })
+    await assert.rejects(
+      () => untracked.authentication.current(current),
+      E_ACCOUNT_KIT_INVALID_SESSION
+    )
   })
 
   test('a kit check that throws leaves the request unauthenticated', async ({ assert }) => {

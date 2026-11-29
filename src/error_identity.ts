@@ -14,6 +14,10 @@ import {
   E_ACCOUNT_KIT_INVITATION_MANAGEMENT_DENIED,
   E_ACCOUNT_KIT_INVITATION_NOT_FOUND,
   E_ACCOUNT_KIT_POST_COMMIT,
+  E_ACCOUNT_KIT_COMMON_PASSWORD,
+  E_ACCOUNT_KIT_CONTEXT_PASSWORD,
+  E_ACCOUNT_KIT_BREACHED_PASSWORD,
+  E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE,
   E_ACCOUNT_KIT_THROTTLED,
 } from './errors.ts'
 
@@ -47,6 +51,11 @@ const publicMessages: Record<string, string> = {
   E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED:
     'The account request conflicts with an existing account.',
   E_ACCOUNT_KIT_THROTTLED: 'Too many requests.',
+  [E_ACCOUNT_KIT_COMMON_PASSWORD.code]: E_ACCOUNT_KIT_COMMON_PASSWORD.message,
+  [E_ACCOUNT_KIT_CONTEXT_PASSWORD.code]: E_ACCOUNT_KIT_CONTEXT_PASSWORD.message,
+  [E_ACCOUNT_KIT_BREACHED_PASSWORD.code]: E_ACCOUNT_KIT_BREACHED_PASSWORD.message,
+  [E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE.code]:
+    E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE.message,
   [OPERATION_FAILED]: 'Account operation failed.',
 }
 
@@ -57,13 +66,15 @@ function buildPublicErrorIdentity(status: number, code: string): PublicIdentity 
 }
 
 /**
- * Maps an Account Kit error to what a client may see. Every 5xx becomes one operation-failed
- * response; the masks keep invitation and authorization details from revealing which case applies.
+ * Maps an Account Kit error to what a client may see. Internal failures share a public response,
+ * while a password screening outage has a specific retryable response.
  */
 export function mapPublicErrorIdentity(
   error: AccountKitResponseError,
   options: { proof?: ProofKind } = {}
 ): PublicIdentity {
+  if (error instanceof E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE)
+    return buildPublicErrorIdentity(error.status, error.code)
   // Conceals internal configuration, storage, and follow-up failure details from HTTP clients.
   if (error.status >= 500) {
     const failed = buildPublicErrorIdentity(500, OPERATION_FAILED)

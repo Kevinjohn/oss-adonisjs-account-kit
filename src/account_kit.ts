@@ -192,7 +192,8 @@ export class AccountKit {
      * await kit.maintenance.prune({ batchSize: 100 })
      * ```
      */
-    prune: (input: PruneInput = {}) => pruneExpired(this.#deps.db, input),
+    prune: (input: PruneInput = {}) =>
+      pruneExpired(this.#deps.db, input, this.#deps.config.sessionManagement.absoluteExpiry),
   }
 
   /**

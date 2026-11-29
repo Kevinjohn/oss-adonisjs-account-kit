@@ -9,6 +9,8 @@ import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } f
 import { E_ACCOUNT_KIT_INVALID_INPUT, E_ACCOUNT_KIT_INVALID_TOKEN } from './errors.ts'
 import { emitInvitationAccepted, matchInvitation } from './invitation_match.ts'
 import { isPasswordAllowed } from './password.ts'
+import { screenAccountEmail, screenPasswordLocally } from './password_screening.ts'
+import { screenBreachedPassword } from './breached_password.ts'
 import { preparePassword, storePassword } from './password_hashing.ts'
 import { hashToken, isTokenShaped } from './tokens.ts'
 import type {
@@ -42,11 +44,15 @@ export async function completePasswordReset(
   deps: Pick<ServiceDependencies, 'config' | 'db'>,
   input: PasswordResetCompleteInput
 ): Promise<AccountUser> {
-  if (!isPasswordAllowed(input.password, deps.config.passwordPolicy))
+  const newPassword = input.password
+  const policy = deps.config.passwordPolicy
+  if (!isPasswordAllowed(newPassword, policy))
     throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid password')
   if (!isTokenShaped(input.token)) throw new E_ACCOUNT_KIT_INVALID_TOKEN()
+  screenPasswordLocally(newPassword, policy, input.contextWords, 'password')
+  await screenBreachedPassword(newPassword, policy.breached, 'password')
   const operationId = randomUUID()
-  const password = await preparePassword(deps.config.users, input.password)
+  const password = await preparePassword(deps.config.users, newPassword)
 
   const { value: reset, fault } = await settleCommitted(
     transaction(deps.db, async (trx) => {
@@ -61,6 +67,7 @@ export async function completePasswordReset(
         (candidate, account) => candidate.email === account.email
       )
 
+      screenAccountEmail(newPassword, current.email, policy, 'password')
       await storePassword(deps.config.users, row.tokenable_id, password, trx)
       if (deps.config.enabled.includes('socialAuthentication'))
         await clearPendingSocialIdentities(trx, row.tokenable_id)

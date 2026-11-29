@@ -18,4 +18,32 @@ test.group('password policy configuration', (group) => {
       assert.throws(() => defineConfig(makeConfig({ users, passwordPolicy })))
     }
   })
+  test('validates screening options and freezes independent configuration copies', ({ assert }) => {
+    const users = makeUsersAdapter(kit.db, kit.hash)
+    const contextWords = ['Harbourstone']
+    const breached = { failureMode: 'closed' as const }
+    const { passwordPolicy } = defineConfig(
+      makeConfig({ users, passwordPolicy: { contextWords, breached } })
+    )
+    contextWords.push('Another term')
+    assert.deepEqual(passwordPolicy.contextWords, ['Harbourstone'])
+    assert.isTrue(Object.isFrozen(passwordPolicy.contextWords))
+    assert.deepEqual(passwordPolicy.breached, { failureMode: 'closed', timeoutMs: 1000 })
+    assert.isTrue(Object.isFrozen(passwordPolicy.breached))
+    assert.notStrictEqual(passwordPolicy.breached, breached)
+    for (const [field, invalid] of [
+      ['rejectCommon', { rejectCommon: null }],
+      ['rejectAccountEmail', { rejectAccountEmail: 'yes' }],
+      ['contextWords', { contextWords: ['valid', false] }],
+      ['contextWords', { contextWords: 'invalid' }],
+      ['breached', { breached: false }],
+      ['breached.failureMode', { breached: {} }],
+      ['breached.timeoutMs', { breached: { failureMode: 'open', timeoutMs: 0 } }],
+      ['breached.timeoutMs', { breached: { failureMode: 'open', timeoutMs: 3001 } }],
+      ['breached.timeoutMs', { breached: { failureMode: 'open', timeoutMs: 0.5 } }],
+    ] as const) {
+      const validate = () => defineConfig(makeConfig({ users, passwordPolicy: invalid as never }))
+      assert.throws(validate, `account_kit: passwordPolicy.${field} must`)
+    }
+  })
 })

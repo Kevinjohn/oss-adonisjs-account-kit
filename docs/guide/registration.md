@@ -43,6 +43,47 @@ maximum over 256, or a minimum over the maximum, is rejected. Login still verifi
 password even when a newer policy would reject it. The strength score estimates entropy from
 length and character variety; a long passphrase can score higher without mixed case or symbols.
 
+## Screen new passwords
+
+The same screening options apply to registration, invitation acceptance, password change, password
+reset and activation. Enable the offline checks independently of the optional breach service:
+
+```ts
+passwordPolicy: {
+  minLength: 15,
+  rejectCommon: true,
+  rejectAccountEmail: true,
+  contextWords: ['Harbourstone'],
+  breached: { failureMode: 'closed', timeoutMs: 1000 },
+},
+```
+
+- `rejectCommon` checks the whole password against 10,000 eligible entries from the bundled
+  SecLists data. The package ships digests and needs no network access for this check.
+- `rejectAccountEmail` rejects passwords containing the full email address or its local part.
+  Registration uses the submitted, validated address. Invitation acceptance uses the invitation
+  address, and change, reset and activation use the account address associated with the proof.
+- Use policy-level `contextWords` for shared terms, such as the app name. Application-owned handlers
+  can also pass `contextWords: ['Example Company', trustedDisplayName]` in any of the five operation
+  inputs. Take those terms from trusted application data. Managed endpoints use policy-level terms
+  and the same account email check.
+- Offline comparisons use Unicode NFKC normalisation and lowercase. Context terms are trimmed,
+  must have at least four Unicode code points and match anywhere in the password. These comparisons
+  leave the password itself unchanged.
+- `breached` enables the [Pwned Passwords range API](https://haveibeenpwned.com/API/v3#PwnedPasswords).
+  Account Kit sends just the first five hex characters of the new password's SHA-1 hash over HTTPS,
+  asks for response padding, and checks the remaining characters locally. Short-lived requests
+  run before the write transaction. The deadline includes reading the response body. It defaults
+  to 1,000 milliseconds and accepts 1 to 3,000 milliseconds.
+- Choose `failureMode: 'open'` to proceed when the service fails or times out, or `'closed'` to
+  stop the operation and return a retryable error. Both modes reject a positive match. Omit
+  `breached` to keep screening offline. The common list, email check and any configured terms
+  continue to apply in either mode.
+
+Screening is disabled by default. The [error reference](../reference/errors.md#catalog) lists the
+field errors for each rejection and the retry response for a required breach check. A rejected
+password leaves an invitation, activation or reset proof available for another attempt.
+
 ## How it works
 
 <AnimatedRecording
