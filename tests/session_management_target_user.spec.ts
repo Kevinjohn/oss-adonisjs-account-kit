@@ -109,10 +109,11 @@ for (const strategy of ['session', 'access_tokens'] as const) {
       const account = service({
         onCredentialsChanged: async (_user, { operation, userId, operationId }) => {
           assert.lengthOf(await kit.db.from(table).where(owner, userId), 0)
-          assert.isNotNull(
-            (await account.authentication.inspectAccountAccess({ userId, requireActive: false }))
-              .revision
-          )
+          const snapshot = await account.authentication.inspectAccountAccess({
+            userId,
+            requireActive: false,
+          })
+          assert.isNotNull(snapshot.revision)
           seen.push({ type: operation, userId, operationId })
         },
         onLifecycleNotification: async (event) => {
@@ -135,9 +136,8 @@ for (const strategy of ['session', 'access_tokens'] as const) {
       assert.strictEqual(rollbackResult, rollback)
       assert.deepEqual(seen, [])
       await account.authentication.current(current)
-      assert.isNull(
-        (await kit.db.from('users').where('id', user.id).first()).credentials_changed_at
-      )
+      const restored = await kit.db.from('users').where('id', user.id).first()
+      assert.isNull(restored.credentials_changed_at)
 
       await transactions.run(async (trx) => {
         assert.deepEqual(await revoke({ userId: user.id, trx }), { revokedCount: 1 })
@@ -251,9 +251,8 @@ for (const strategy of ['session', 'access_tokens'] as const) {
         onCredentialsChangedTransaction: async (_user, context, trx) => {
           assert.equal(context.operation, 'sign_out_everywhere')
           assert.lengthOf(await trx.from(table).where(owner, user.id), 0)
-          assert.isNotNull(
-            (await trx.from('users').where('id', user.id).first()).credentials_changed_at
-          )
+          const changed = await trx.from('users').where('id', user.id).first()
+          assert.isNotNull(changed.credentials_changed_at)
           throw failure
         },
         onLifecycleNotification: async ({ type }) => void lifecycle.push(type),
@@ -264,9 +263,8 @@ for (const strategy of ['session', 'access_tokens'] as const) {
         .catch((error: unknown) => error)
       assert.strictEqual(result, failure)
       await account.authentication.current(current)
-      assert.isNull(
-        (await kit.db.from('users').where('id', user.id).first()).credentials_changed_at
-      )
+      const restored = await kit.db.from('users').where('id', user.id).first()
+      assert.isNull(restored.credentials_changed_at)
       assert.deepEqual(lifecycle, [])
     })
 
