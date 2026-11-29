@@ -16,7 +16,7 @@ import {
 import { sessionTable } from './session_tracking.ts'
 import { readIsoTimestamp } from './timestamps.ts'
 import { hashToken } from './tokens.ts'
-import { assertSQLiteWriterLock } from './transaction.ts'
+import { afterTransactionCommit, assertSQLiteWriterLock } from './transaction.ts'
 import type {
   AccountUser,
   CredentialChangeContext,
@@ -282,7 +282,8 @@ export function createSignInRegistry(
 
     /**
      * Revoke every sign-in for the target user after the application authorises the operation.
-     * Returns the number of deleted rows in the active strategy's sign-in table.
+     * Returns the number of deleted rows in the active strategy's sign-in table. With a
+     * supplied top-level transaction, the count is provisional and observers wait for commit.
      *
      * @example
      * ```ts
@@ -317,16 +318,12 @@ export function createSignInRegistry(
       if (input.trx) {
         const trx = input.trx
         assertSQLiteWriterLock(trx)
-        const transactionClient = trx.getWriteClient()
-        if (transactionClient.parentTransaction)
+        if (trx.getWriteClient().parentTransaction)
           throw new RuntimeException(
             'Account Kit session revocation requires a top-level transaction'
           )
         const { user, context, revokedCount } = await revoke(trx)
-        trx.after('commit', async () => {
-          await transactionClient.executionPromise
-          await announceSignOut(user, context)
-        })
+        afterTransactionCommit(trx, () => announceSignOut(user, context))
         return { revokedCount }
       }
 

@@ -93,9 +93,10 @@ await transactions.run(async (trx) => {
 The configured credential hook receives `sign_out_everywhere`. The transaction hook runs after
 the rows and revision change. On commit, the post-commit credential observer runs before the
 `sessions.revoked_all` lifecycle notification. With a supplied `trx`, the result remains
-provisional until the outer transaction commits, and Lucid handles observer failures through its
-after-commit hook runner. When Account Kit owns the transaction, observer failures throw
-`E_ACCOUNT_KIT_POST_COMMIT`.
+provisional until the outer transaction commits. If revocation rejects, roll back the transaction.
+Observer failures throw `E_ACCOUNT_KIT_POST_COMMIT` from the revocation call when it owns the
+transaction, or from `TransactionManager.run` when you use its transaction. For a transaction
+created directly by Lucid, its after-commit runner handles observer failures.
 
 ### Rows bound to a sign-in
 

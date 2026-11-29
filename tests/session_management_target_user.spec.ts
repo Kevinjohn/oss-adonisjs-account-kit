@@ -10,6 +10,7 @@ import type { AccountKitConfig, CurrentAccountInput, UserId } from '../src/types
 import { accessTokenDefaults } from './helpers/access_tokens.ts'
 import { useTestApp } from './helpers/app.ts'
 import { dbTime } from './helpers/db_time.ts'
+import { testEngine } from './helpers/dialect.ts'
 import { insertUser, makeService } from './helpers/fakes.ts'
 
 for (const strategy of ['session', 'access_tokens'] as const) {
@@ -108,6 +109,10 @@ for (const strategy of ['session', 'access_tokens'] as const) {
       const account = service({
         onCredentialsChanged: async (_user, { operation, userId, operationId }) => {
           assert.lengthOf(await kit.db.from(table).where(owner, userId), 0)
+          assert.isNotNull(
+            (await account.authentication.inspectAccountAccess({ userId, requireActive: false }))
+              .revision
+          )
           seen.push({ type: operation, userId, operationId })
         },
         onLifecycleNotification: async (event) => {
@@ -151,6 +156,90 @@ for (const strategy of ['session', 'access_tokens'] as const) {
         E_ACCOUNT_KIT_INVALID_SESSION
       )
     })
+
+    test('a managed caller sees post-commit observer failures without losing other observers', async ({
+      assert,
+    }) => {
+      const user = await insertUser(kit)
+      const events: string[] = []
+      const account = service({
+        onLifecycleNotification: async ({ type }) => {
+          events.push(type)
+          if (events.length === 1) throw new Error('observer failed')
+        },
+      })
+      const current = await signIn(account, user.id, user.email, 'Target')
+      const transactions = new TransactionManager(kit.db)
+      await assert.rejects(
+        () =>
+          transactions.run(async (trx) => {
+            const revoke = account.authentication.sessions.revokeAllForUser
+            assert.deepEqual(await revoke({ userId: user.id, trx }), { revokedCount: 1 })
+            assert.deepEqual(await revoke({ userId: user.id, trx }), { revokedCount: 0 })
+            assert.deepEqual(events, [])
+          }),
+        E_ACCOUNT_KIT_POST_COMMIT
+      )
+      assert.deepEqual(events, ['sessions.revoked_all', 'sessions.revoked_all'])
+      await assert.rejects(
+        () => account.authentication.current(current),
+        E_ACCOUNT_KIT_INVALID_SESSION
+      )
+    })
+
+    test('a native PostgreSQL transaction publishes only after a confirmed commit', async ({
+      assert,
+    }) => {
+      const user = await insertUser(kit)
+      const events: string[] = []
+      const account = service({
+        onLifecycleNotification: async ({ type }) => void events.push(type),
+      })
+      const current = await signIn(account, user.id, user.email, 'Target')
+      const revoke = account.authentication.sessions.revokeAllForUser
+
+      await kit.db
+        .rawQuery(
+          'CREATE TABLE test_revocation_commit (user_id integer REFERENCES users(id) DEFERRABLE INITIALLY DEFERRED)'
+        )
+        .exec()
+      try {
+        const failed = await kit.db.transaction()
+        const completion = failed.getWriteClient().executionPromise.catch((error: unknown) => error)
+        await revoke({ userId: user.id, trx: failed })
+        await failed.table('test_revocation_commit').insert({ user_id: -1 })
+        await failed.commit().catch((error: unknown) => error)
+        assert.propertyVal(await completion, 'code', '23503')
+        assert.deepEqual(events, [])
+        await account.authentication.current(current)
+
+        await kit.db.transaction(async (trx) => {
+          await assert.rejects(
+            () => trx.transaction((savepoint) => revoke({ userId: user.id, trx: savepoint })),
+            'Account Kit session revocation requires a top-level transaction'
+          )
+          assert.lengthOf(await trx.from(table).where(owner, user.id), 1)
+          assert.deepEqual(await revoke({ userId: user.id, trx }), { revokedCount: 1 })
+          assert.deepEqual(events, [])
+        })
+        assert.deepEqual(events, ['sessions.revoked_all'])
+      } finally {
+        await kit.db.connection().schema.dropTableIfExists('test_revocation_commit')
+      }
+    }).skip(testEngine !== 'pg', 'PostgreSQL only')
+
+    test('requires the SQLite writer lock for caller-owned transactions', async ({ assert }) => {
+      const user = await insertUser(kit)
+      const account = service()
+      const current = await signIn(account, user.id, user.email, 'Target')
+      await kit.db.transaction(async (trx) => {
+        await assert.rejects(
+          () => account.authentication.sessions.revokeAllForUser({ userId: user.id, trx }),
+          /requires a transaction from TransactionManager.run/
+        )
+      })
+      await account.authentication.current(current)
+    }).skip(testEngine !== 'sqlite', 'SQLite only')
 
     test('runs the credential transaction hook after deletion and rolls back on failure', async ({
       assert,

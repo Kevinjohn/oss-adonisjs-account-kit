@@ -318,8 +318,29 @@ async function runSqliteTransaction<T>(
   }
 }
 
-/** Set while a package transaction's callback runs, so a nested call fails instead of hanging. */
-const insideTransaction = new AsyncLocalStorage<true>()
+type CommitFollowUp = () => Promise<void>
+interface TransactionScope {
+  trx?: Trx
+  followUps: CommitFollowUp[]
+}
+
+/** Set while a package transaction runs, so a nested call fails instead of hanging. */
+const insideTransaction = new AsyncLocalStorage<TransactionScope>()
+
+/** Defer an effect until the database confirms a top-level commit. */
+export function afterTransactionCommit(trx: Trx, followUp: CommitFollowUp): void {
+  const scope = insideTransaction.getStore()
+  if (scope?.trx === trx) {
+    scope.followUps.push(followUp)
+    return
+  }
+
+  trx.after('commit', async () => {
+    // Lucid's commit query can resolve before Knex reports a deferred constraint failure.
+    await trx.getWriteClient().executionPromise
+    await followUp()
+  })
+}
 
 /**
  * Run a database-only callback; callers perform notifications after this resolves.
@@ -335,7 +356,40 @@ export async function transaction<T>(db: Database, callback: (trx: Trx) => Promi
     throw new RuntimeException(
       'Account kit transactions cannot be nested; use the trx you were given'
     )
-  return insideTransaction.run(true, () => openTransaction(db, connection, callback))
+  const scope: TransactionScope = { followUps: [] }
+  let value: T
+  const failures: unknown[] = []
+  try {
+    value = await insideTransaction.run(scope, () =>
+      openTransaction(db, connection, async (trx) => {
+        // Every SQLite retry gets a fresh queue. Only the committed attempt publishes its effects.
+        scope.followUps = []
+        scope.trx = trx
+        try {
+          return await callback(trx)
+        } finally {
+          scope.trx = undefined
+        }
+      })
+    )
+  } catch (error) {
+    const committed = getCommittedResult<T>(error)
+    if (!committed || scope.followUps.length === 0) throw error
+    value = committed.value
+    failures.push((error as Error).cause)
+  }
+
+  for (const followUp of scope.followUps) {
+    try {
+      await followUp()
+    } catch (error) {
+      failures.push(error instanceof E_ACCOUNT_KIT_POST_COMMIT ? error.cause : error)
+    }
+  }
+  if (failures.length > 0) {
+    throw createPostCommitError(failures.length === 1 ? failures[0] : failures, value)
+  }
+  return value
 }
 
 /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
