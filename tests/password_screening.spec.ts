@@ -1,6 +1,7 @@
 import { mock } from 'node:test'
 import { test } from '@japa/runner'
 import { E_ACCOUNT_KIT_COMMON_PASSWORD, E_ACCOUNT_KIT_CONTEXT_PASSWORD } from '../src/errors.ts'
+import { transaction } from '../src/transaction.ts'
 import type { AccountKitConfig } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { insertUser, makeService, tokenFrom } from './helpers/fakes.ts'
@@ -137,5 +138,26 @@ test.group('password-setting flows', (group) => {
         }
       }
     }
+  })
+
+  test('refuses a nested password operation before sending a breach lookup', async ({ assert }) => {
+    const { account } = service({ breached: { failureMode: 'closed' } })
+    const lookup = mock.method(
+      globalThis,
+      'fetch',
+      async () => new Response(`${'A'.repeat(35)}:15`)
+    )
+    await assert.rejects(
+      () =>
+        transaction(kit.db, () =>
+          account.registration.register({
+            email: 'nested@example.test',
+            password: acceptedPassword,
+          })
+        ),
+      /Account kit transactions cannot be nested/
+    )
+    assert.equal(lookup.mock.callCount(), 0)
+    assert.lengthOf(await kit.db.from('users'), 0)
   })
 })

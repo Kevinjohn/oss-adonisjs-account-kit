@@ -3,6 +3,7 @@ import {
   E_ACCOUNT_KIT_BREACHED_PASSWORD,
   E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE,
 } from './errors.ts'
+import { assertOutsideAccountKitTransaction } from './transaction.ts'
 import type { BreachedPasswordPolicy } from './types.ts'
 
 export const DEFAULT_BREACH_TIMEOUT_MS = 1000
@@ -68,6 +69,7 @@ export async function screenBreachedPassword(
   field: 'password' | 'newPassword'
 ): Promise<void> {
   if (!policy) return
+  assertOutsideAccountKitTransaction()
   const breached = await lookupBreach(password, policy.timeoutMs ?? DEFAULT_BREACH_TIMEOUT_MS)
   if (breached === true) throw new E_ACCOUNT_KIT_BREACHED_PASSWORD(field)
   if (breached === undefined && policy.failureMode === 'closed')

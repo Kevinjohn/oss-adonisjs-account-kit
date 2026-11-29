@@ -321,6 +321,14 @@ async function runSqliteTransaction<T>(
 /** Set while a package transaction's callback runs, so a nested call fails instead of hanging. */
 const insideTransaction = new AsyncLocalStorage<true>()
 
+/** Refuse work that would open a nested package transaction or wait for its writer lock. */
+export function assertOutsideAccountKitTransaction(): void {
+  if (insideTransaction.getStore())
+    throw new RuntimeException(
+      'Account kit transactions cannot be nested; use the trx you were given'
+    )
+}
+
 /**
  * Run a database-only callback; callers perform notifications after this resolves.
  *
@@ -330,11 +338,7 @@ export async function transaction<T>(db: Database, callback: (trx: Trx) => Promi
   const connection = db.connection()
   if (connection.isTransaction)
     throw new RuntimeException('Account kit requires its own transaction')
-  // On SQLite a nested call waits for the outer writer lock; elsewhere it commits on its own.
-  if (insideTransaction.getStore())
-    throw new RuntimeException(
-      'Account kit transactions cannot be nested; use the trx you were given'
-    )
+  assertOutsideAccountKitTransaction()
   return insideTransaction.run(true, () => openTransaction(db, connection, callback))
 }
 
