@@ -6,7 +6,7 @@ import db from '@adonisjs/lucid/services/db'
 import { AccountKit } from '@kevinjohn/adonisjs-account-kit'
 import User from '#models/user'
 import { AccountAccessInspection } from '#services/account_access_inspection'
-import { grantAdmission, grantAdmittedOwner } from '#tests/helpers/admission'
+import { grantOwner } from '#tests/helpers/roles'
 import { truncateDatabase } from '#tests/helpers/database'
 
 test.group('application account access inspection', (group) => {
@@ -39,8 +39,7 @@ test.group('application account access inspection', (group) => {
       unverifiedEmail: 'inactive@example.test',
       password: 'InactivePass123!',
     })
-    await grantAdmittedOwner(owner)
-    await grantAdmission(member)
+    await grantOwner(owner)
     const inspection = await app.container.make(AccountAccessInspection)
 
     assert.isNull(await inspection.inspect(member.id, target.id))
@@ -100,7 +99,7 @@ test.group('application account access inspection', (group) => {
       password: 'TargetPass123!',
       emailVerifiedAt: DateTime.utc(),
     })
-    await grantAdmittedOwner(owner)
+    await grantOwner(owner)
     const inspection = await app.container.make(AccountAccessInspection)
     const captured = await inspection.inspect(owner.id, target.id)
     assert.isNotNull(captured)
@@ -125,7 +124,7 @@ test.group('application account access inspection', (group) => {
       password: 'TargetPass123!',
       emailVerifiedAt: DateTime.utc(),
     })
-    await grantAdmittedOwner(owner)
+    await grantOwner(owner)
 
     const accountKit = await app.container.make(AccountKit)
     const failure = new Error('inspection database unavailable')

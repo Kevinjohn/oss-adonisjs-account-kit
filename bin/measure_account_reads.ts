@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createLucidAdapter } from '../src/adapters/lucid.ts'
-import { createSqlUsersAdapter } from '../src/adapters/sql.ts'
 import LucidUser from '../tests/helpers/lucid_user.ts'
-import { allowDecisions, makeAdmission } from '../tests/helpers/admission.ts'
-import { createAdmissionTable } from '../tests/helpers/admission_schema.ts'
 import { bootTestApp, type TestApp } from '../tests/helpers/app.ts'
 import { dbTime } from '../tests/helpers/db_time.ts'
 import { makeService } from '../tests/helpers/fakes.ts'
@@ -14,11 +11,9 @@ import { testClient } from '../tests/helpers/test_connection.ts'
 const warmups = 5
 const samples = 30
 const accountCount = 1001
-const admissionCount = 100
 
 async function seed(kit: TestApp) {
   await resetSchema(kit)
-  await createAdmissionTable(kit)
   const now = dbTime(kit, '2026-01-01T00:00:00Z')
   for (let first = 1; first <= accountCount; first += 100) {
     const size = Math.min(100, accountCount - first + 1)
@@ -34,15 +29,6 @@ async function seed(kit: TestApp) {
       })
     )
   }
-  await kit.db.table('account_admissions').insert(
-    Array.from({ length: admissionCount }, (_, index) => ({
-      user_id: index + 1,
-      approval_status: index === 0 ? 'approved' : null,
-      approval_decided_at: index === 0 ? now : null,
-      created_at: now,
-      updated_at: now,
-    }))
-  )
   await kit.db.table('social_identities').insert({
     user_id: accountCount,
     provider: 'google',
@@ -100,11 +86,6 @@ const postgresSchema = `account_schema_fixture_${randomUUID().replaceAll('-', ''
 const kit = await bootTestApp(client === 'pg' ? { postgresSchema } : {})
 try {
   await seed(kit)
-  const { admission } = makeAdmission(
-    kit,
-    { approval: { required: true, authorize: allowDecisions } },
-    { users: createSqlUsersAdapter({ table: 'users', db: kit.db }) }
-  )
   const { account } = makeService(kit, {
     users: createLucidAdapter(async () => LucidUser),
     authentication: { strategy: 'session', guard: 'web' },
@@ -122,36 +103,19 @@ try {
       },
     },
   })
-  const results = []
-  for (const limit of [admissionCount, 1]) {
-    results.push(
-      await measure(
-        kit,
-        `SQL admission (limit ${limit})`,
-        () => admission.list({ actorId: 1, limit }),
-        ({ items, nextCursor }) => {
-          assert.equal(items.length, limit)
-          assert.equal(nextCursor === null, limit === admissionCount)
-        }
-      )
-    )
-  }
-  results.push(
-    await measure(
-      kit,
-      'Lucid password retirement (keep Google)',
-      () =>
-        account.authentication.retirementImpact({ passwordLogin: false, providers: ['google'] }),
-      ({ inspectedAccounts, affectedAccounts }) => {
-        assert.equal(inspectedAccounts, accountCount)
-        assert.equal(affectedAccounts, accountCount - 1)
-      }
-    )
+  const result = await measure(
+    kit,
+    'Lucid password retirement (keep Google)',
+    () => account.authentication.retirementImpact({ passwordLogin: false, providers: ['google'] }),
+    ({ inspectedAccounts, affectedAccounts }) => {
+      assert.equal(inspectedAccounts, accountCount)
+      assert.equal(affectedAccounts, accountCount - 1)
+    }
   )
   console.log(
     `${client}, ${accountCount} users, ${warmups} warmups and ${samples} samples per case`
   )
-  console.table(results)
+  console.table([result])
 } finally {
   await kit.close()
 }

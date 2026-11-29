@@ -41,10 +41,9 @@ An account is active when `unverified_email` differs from `email`. This includes
 `email_verified_at`. A new inactive account stores the same normalised address in both `email` and
 `unverified_email`; a verified or invited account has `unverified_email = null`. Do not infer current
 verification status from `email_verified_at` alone. A confirmed address needs both: an active
-account and a non-null `email_verified_at`. The admission domain requirement and the social
-link and unlink security notices check for a confirmed address, so an active row with a null
-`email_verified_at` fails domain admission with `reason: 'unverified'` and cannot fix that itself:
-`emailVerification.send` reports `already_verified` for an active account.
+account and a non-null `email_verified_at`. Social link and unlink security notices check for a
+confirmed address. For an active account with a null `email_verified_at`,
+`emailVerification.send` reports `already_verified`.
 
 ## Fresh installation
 
@@ -96,8 +95,8 @@ Use this owner checklist as application planning, not as a package migration com
   changes, and outstanding proofs or social identities.
 - Decide which existing rows should be active, which need activation, and how old proofs and linked
   identities will be handled. Set `email_verified_at` on active rows whose address you already
-  trust; leave it null only where domain admission and social notices should treat the address as
-  unconfirmed. Implement and review any data changes in the application.
+  trust. Social security notices require a confirmed address. Implement and review any data
+  changes in the application.
 - In a disposable copy, run the migrations and exercise the selected existing-user and new-user
   flows, including attempts to use old proofs. Roll out only after the observed results match the
   decision.

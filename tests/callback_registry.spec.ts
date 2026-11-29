@@ -1,18 +1,10 @@
-import { configProvider } from '@adonisjs/core'
 import { resolveAccountKitConfig } from '../src/config_resolution.ts'
 import { test } from '@japa/runner'
 import { AccountKit, defineConfig } from '../src/account_kit.ts'
-import { AdmissionCallbackConfiguration } from '../src/admission/callback_configuration.ts'
-import type { ResolvedAdmissionConfig } from '../src/admission/types.ts'
-import { defineConfig as defineAdmissionConfig } from '../src/admission/config.ts'
-import AdmissionProvider from '../providers/account_admission_provider.ts'
-import { AccountAdmission } from '../src/admission/service.ts'
-import type { AdmissionConfig } from '../src/admission/types.ts'
 import { AccountKitCallbackConfiguration } from '../src/account_kit_callback_configuration.ts'
 import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from '../src/errors.ts'
 import type { AccountKitCallbacks, AccountKitConfig } from '../src/types.ts'
 import { bootTestApp, type TestApp } from './helpers/app.ts'
-import { allowDecisions } from './helpers/admission.ts'
 import { allowAll, makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
 
 /** A full config without the fields the registry can supply. */
@@ -36,7 +28,6 @@ function callbacks(app: TestApp): Required<AccountKitCallbacks> {
 async function withApp(run: (app: TestApp) => Promise<void>): Promise<void> {
   const app = await bootTestApp({ accountKitProvider: 'source' })
   try {
-    new AdmissionProvider(app.app).register()
     await run(app)
   } finally {
     await app.close()
@@ -56,14 +47,11 @@ async function rejection(
 }
 
 test.group('callback registry', () => {
-  test('binds one registry singleton by class for each service', async ({ assert }) => {
+  test('binds one registry singleton by class', async ({ assert }) => {
     await withApp(async ({ app }) => {
       const registry = await app.container.make(AccountKitCallbackConfiguration)
       assert.instanceOf(registry, AccountKitCallbackConfiguration)
       assert.equal(await app.container.make(AccountKitCallbackConfiguration), registry)
-      const admission = await app.container.make(AdmissionCallbackConfiguration)
-      assert.instanceOf(admission, AdmissionCallbackConfiguration)
-      assert.equal(await app.container.make(AdmissionCallbackConfiguration), admission)
     })
   })
 
@@ -99,34 +87,12 @@ test.group('callback registry', () => {
     })
   })
 
-  test('registered callbacks reach the built admission service', async ({ assert }) => {
-    await withApp(async (app) => {
-      const onAdmissionNotification = async () => {}
-      app.app.config.set(
-        'account_kit',
-        defineConfig(makeConfig({ users: makeUsersAdapter(app.db, app.hash) }))
-      )
-      app.app.config.set('admission', defineAdmissionConfig({ approval: { required: true } }))
-      const registry = await app.app.container.make(AdmissionCallbackConfiguration)
-      registry.register(() => ({ approvalAuthorize: allowDecisions, onAdmissionNotification }))
-      await app.app.container.make(AccountAdmission)
-      const config = (await configProvider.resolve<ResolvedAdmissionConfig>(
-        app.app,
-        app.app.config.get('admission')
-      ))!
-      assert.equal(config.approval?.authorize, allowDecisions)
-      assert.equal(config.onAdmissionNotification, onAdmissionNotification)
-    })
-  })
-
   test('refuses a second registration', async ({ assert }) => {
-    for (const Registry of [AccountKitCallbackConfiguration, AdmissionCallbackConfiguration]) {
-      const registry = new Registry()
-      registry.register(() => ({}))
-      const error = await rejection(async () => registry.register(() => ({})))
-      assert.equal(error.field, 'callbacks')
-      assert.equal(error.message, 'account_kit: callbacks are already registered')
-    }
+    const registry = new AccountKitCallbackConfiguration()
+    registry.register(() => ({}))
+    const error = await rejection(async () => registry.register(() => ({})))
+    assert.equal(error.field, 'callbacks')
+    assert.equal(error.message, 'account_kit: callbacks are already registered')
   })
 
   test('refuses a registration after the service was first resolved', async ({ assert }) => {
@@ -135,20 +101,14 @@ test.group('callback registry', () => {
         'account_kit',
         defineConfig(makeConfig({ users: makeUsersAdapter(app.db, app.hash) }))
       )
-      app.app.config.set('admission', defineAdmissionConfig({ invitation: { required: true } }))
-      await app.app.container.make(AccountAdmission)
-      for (const [Registry, service] of [
-        [AccountKitCallbackConfiguration, 'account_kit'],
-        [AdmissionCallbackConfiguration, 'account_admission'],
-      ] as const) {
-        const registry = await app.app.container.make(Registry)
-        const error = await rejection(async () => registry.register(() => ({})))
-        assert.equal(error.field, 'callbacks')
-        assert.equal(
-          error.message,
-          `account_kit: callbacks must be registered before ${service} is first resolved`
-        )
-      }
+      await app.app.container.make(AccountKit)
+      const registry = await app.app.container.make(AccountKitCallbackConfiguration)
+      const error = await rejection(async () => registry.register(() => ({})))
+      assert.equal(error.field, 'callbacks')
+      assert.equal(
+        error.message,
+        'account_kit: callbacks must be registered before account_kit is first resolved'
+      )
     })
   })
 
@@ -180,35 +140,6 @@ test.group('callback registry', () => {
     }
   })
 
-  test('refuses an admission field set in both places, naming it', async ({ assert }) => {
-    for (const [field, registered] of [
-      ['approval.authorize', { approvalAuthorize: allowDecisions }],
-      ['onAdmissionNotification', { onAdmissionNotification: async () => {} }],
-    ] as const) {
-      await withApp(async (app) => {
-        app.app.config.set(
-          'account_kit',
-          defineConfig(makeConfig({ users: makeUsersAdapter(app.db, app.hash) }))
-        )
-        app.app.config.set(
-          'admission',
-          defineAdmissionConfig({
-            approval: { required: true, authorize: allowDecisions },
-            onAdmissionNotification: async () => {},
-          })
-        )
-        const registry = await app.app.container.make(AdmissionCallbackConfiguration)
-        registry.register(() => registered)
-        const error = await rejection(() => app.app.container.make(AccountAdmission))
-        assert.equal(error.field, `admission.${field}`)
-        assert.equal(
-          error.message,
-          `account_kit: admission ${field} is set in both config/admission.ts and the registered callbacks`
-        )
-      })
-    }
-  })
-
   test('a required field missing from both places throws the same error as before', async ({
     assert,
   }) => {
@@ -226,16 +157,6 @@ test.group('callback registry', () => {
       assert.equal(error.field, 'authorize.invite')
       assert.equal(error.message, 'account_kit: authorize.invite must be a function')
     })
-    await withApp(async (app) => {
-      app.app.config.set(
-        'account_kit',
-        defineConfig(makeConfig({ users: makeUsersAdapter(app.db, app.hash) }))
-      )
-      app.app.config.set('admission', defineAdmissionConfig({ approval: { required: true } }))
-      const error = await rejection(() => app.app.container.make(AccountAdmission))
-      assert.equal(error.field, 'admission.approval.authorize')
-      assert.equal(error.message, 'account_kit: admission approval.authorize must be an object')
-    })
   })
 
   test('refuses registered callbacks that are not an object', async ({ assert }) => {
@@ -246,17 +167,6 @@ test.group('callback registry', () => {
       const error = await rejection(() => app.app.container.make(AccountKit))
       assert.equal(error.field, 'callbacks')
     })
-    await withApp(async (app) => {
-      app.app.config.set(
-        'account_kit',
-        defineConfig(makeConfig({ users: makeUsersAdapter(app.db, app.hash) }))
-      )
-      app.app.config.set('admission', defineAdmissionConfig({ invitation: { required: true } }))
-      const registry = await app.app.container.make(AdmissionCallbackConfiguration)
-      registry.register(() => 'callbacks' as never)
-      const error = await rejection(() => app.app.container.make(AccountAdmission))
-      assert.equal(error.field, 'callbacks')
-    })
   })
 
   test('a config that passes everything keeps working with nothing registered', async ({
@@ -264,11 +174,9 @@ test.group('callback registry', () => {
   }) => {
     await withApp(async (app) => {
       const config = defineConfig(makeConfig({ users: makeUsersAdapter(app.db, app.hash) }))
-      const admission: AdmissionConfig = { approval: { required: true, authorize: allowDecisions } }
       app.app.config.set('account_kit', config)
-      app.app.config.set('admission', defineAdmissionConfig(admission))
-      const service = await app.app.container.make(AccountAdmission)
-      assert.equal(service.kit, await app.app.container.make('account_kit.manager'))
+      const service = await app.app.container.make(AccountKit)
+      assert.equal(service, await app.app.container.make('account_kit.manager'))
       assert.equal(await resolveAccountKitConfig(app.app), await resolveAccountKitConfig(app.app))
     })
   })

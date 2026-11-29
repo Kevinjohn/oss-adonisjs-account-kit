@@ -31,7 +31,6 @@ browser form.
 - [Google and GitHub sign-in with Ally](social-login.md)
 - [Magic-link sign-in](../guide/magic-link.md)
 - [Signed-in devices](../guide/signed-in-devices.md)
-- [Admission](../guide/admission.md)
 
 ## Users and account data
 

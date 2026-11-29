@@ -1,4 +1,4 @@
-// Encodes and decodes the opaque `[createdAt, id]` cursor for paging admission and invitation listings.
+// Encodes and decodes the opaque `[createdAt, id]` cursor for paging invitation listings.
 import { DateTime } from 'luxon'
 import { E_ACCOUNT_KIT_INVALID_INPUT } from './errors.ts'
 

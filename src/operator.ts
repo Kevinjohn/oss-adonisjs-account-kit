@@ -17,7 +17,6 @@ import {
 } from './errors.ts'
 import { transaction } from './db.ts'
 import { replaceBootstrapInvitation } from './bootstrap_invitation.ts'
-import type { Invitation, Trx } from './types.ts'
 import { storeInvitation } from './invitations.ts'
 import { normalizeScope } from './invitation_scope.ts'
 import { issueResetToken } from './password_reset.ts'
@@ -59,34 +58,26 @@ async function followUps(
 /**
  * Issue an invitation without actor authorization or throttles. Any existing invitation for the
  * address and scope is replaced, so a rerun after a lost link is never blocked by the pending one.
- *
- * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
- */
-export async function issueStandaloneOperatorInvitation(
-  deps: Pick<ServiceDependencies, 'config' | 'db'>,
-  input: OperatorInviteInput
-): Promise<OperatorInviteResult> {
-  return issueOperatorInvitation(deps, input)
-}
-
-/**
- * Internal composition for the admission approval written in the invitation transaction.
+ * If a transaction hook is supplied, it writes alongside the unscoped replacement.
  *
  * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
  */
 export async function issueOperatorInvitation(
   deps: Pick<ServiceDependencies, 'config' | 'db'>,
-  input: OperatorInviteInput,
-  bind?: (invitation: Invitation, trx: Trx) => Promise<void>
+  input: OperatorInviteInput
 ): Promise<OperatorInviteResult> {
   requireDelivery(input.deliver)
   const email = requireEmail(input.email)
   if (!isInvitationRole(input.role)) throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid role')
+  const { onIssuedTransaction } = input
+  const scope = normalizeScope(input.scope)
+  if (onIssuedTransaction && scope !== null)
+    throw new E_ACCOUNT_KIT_INVALID_INPUT('onIssuedTransaction requires an unscoped invitation')
   if (await deps.config.users.findByEmail(email)) throw new E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED()
 
   const token = generateToken(deps.config.tokenSecretLength)
   const url = deps.config.urls.invitation(token)
-  const { invitation, fault } = bind
+  const { invitation, fault } = onIssuedTransaction
     ? await settleCommitted(
         transaction(deps.db, async (trx) => {
           const replacement = await replaceBootstrapInvitation(deps.config, trx, {
@@ -94,14 +85,14 @@ export async function issueOperatorInvitation(
             role: input.role,
             token,
           })
-          await bind(replacement, trx)
+          await onIssuedTransaction(replacement, trx)
           return replacement
         })
       ).then(({ value, fault: committedFault }) => ({ invitation: value, fault: committedFault }))
     : await storeInvitation(deps, {
         email,
         role: input.role,
-        scope: normalizeScope(input.scope),
+        scope,
         inviterId: null,
         token,
         replacePending: true,

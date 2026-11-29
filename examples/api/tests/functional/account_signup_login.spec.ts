@@ -70,6 +70,15 @@ test.group('Account signup login', (group) => {
     const registered = await User.findByOrFail('email', 'registration@example.test')
     assert.equal(registered.unverifiedEmail, registered.email)
     assert.isNull(registered.emailVerifiedAt)
+    assert.equal((await client.get('/api/v1/reports')).status(), 401)
+    const limitedReports = await client
+      .get('/api/v1/reports')
+      .bearerToken(registrationBody.data.token)
+    assert.equal(limitedReports.status(), 403)
+    assert.equal(
+      responseBody<{ errors: [{ code: string }] }>(limitedReports).errors[0].code,
+      'E_ACCOUNT_KIT_UNVERIFIED_EMAIL'
+    )
     assert.lengthOf(
       notifications.events.filter((event) => event.kind === 'verification'),
       1
@@ -110,6 +119,10 @@ test.group('Account signup login', (group) => {
       password: 'ClaimantPass123!',
     })
     assert.equal(normalizedLogin.status(), 200)
+    const { data } = responseBody<{ data: { token: string } }>(normalizedLogin)
+    const reports = await client.get('/api/v1/reports').bearerToken(data.token)
+    assert.equal(reports.status(), 200)
+    assert.deepEqual(reports.body(), { reports: [] })
   })
 
   test('signup is rate limited per client before it creates accounts', async ({

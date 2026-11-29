@@ -288,12 +288,6 @@ test.group('managed HTTP error wording docs', () => {
     const documented = JSON.parse(block![1])
     const actual: Record<string, string> = {}
     for (const ErrorClass of Object.values(errors)) {
-      // The managed HTTP routes do not mount the admission service.
-      if (
-        ErrorClass === errors.E_ACCOUNT_KIT_ADMISSION_REQUIRED ||
-        ErrorClass === errors.E_ACCOUNT_KIT_ADMISSION_DECISION
-      )
-        continue
       if (
         ErrorClass !== errors.E_ACCOUNT_KIT &&
         !(ErrorClass.prototype instanceof errors.E_ACCOUNT_KIT)

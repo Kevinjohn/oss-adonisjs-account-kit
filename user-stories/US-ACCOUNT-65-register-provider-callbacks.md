@@ -2,20 +2,20 @@
 
 As an application integrator, I want to register callbacks from an application provider so that my config files can hold options without importing application services.
 
-**Status:** Current with the provider for the service being configured
-**Access:** Application boot code, before the target registry first resolves (service startup or Account Kit diagnostics). The admission registry requires the optional admission provider.
-**Entry:** In the application provider's `boot()`, resolve `AccountKitCallbackConfiguration` or `AdmissionCallbackConfiguration` by class and call `register(factory)`.
+**Status:** Current with the Account Kit provider
+**Access:** Application boot code, before the first Account Kit configuration resolution.
+**Entry:** In the application provider's `boot()`, resolve `AccountKitCallbackConfiguration` by class and call `register(factory)`.
 **Documentation:** [Registering callbacks from a provider](../README.md#registering-callbacks-from-a-provider)
-**Source:** [Account Kit registry](../src/account_kit_callback_configuration.ts), [admission registry](../src/admission/callback_configuration.ts)
+**Source:** [Account Kit registry](../src/account_kit_callback_configuration.ts)
 **Coverage:** [Registry and service resolution tests](../tests/callback_registry.spec.ts)
 
 ## Acceptance criteria
 
-- Resolve the registries by class; the package no longer registers `account_kit.callbacks` or `account_admission.callbacks` string aliases. Register one factory per registry. It can return the callback object directly or through a promise. The factory is resolved lazily and the registry caches the result. Resolving Account Kit or running `account-kit:doctor` can trigger Account Kit config resolution.
+- Register one factory. It can return the callback object directly or through a promise. The registry resolves the factory lazily and caches the result. Resolving Account Kit or running `account-kit:doctor` can trigger configuration resolution.
 - The [supported callback keys](../README.md#registering-callbacks-from-a-provider) may be supplied inline or by the registry. Defining the same field in both places fails with `E_ACCOUNT_KIT_INVALID_CONFIGURATION` during resolution. A second registration or a registration after resolution starts fails when called.
-- The Account Kit and admission `defineConfig` helpers check inline options first. Service resolution checks the final required callbacks, including the `users` adapter, invitation callbacks for enabled invitations and `approval.authorize` for enabled approval. The admission registry can supply the authoriser but enabling approval remains a config choice. An inline-only configuration still works with an empty registry.
-- The Account Kit `defineConfig` provider merges registered callbacks during resolution. A plain Account Kit config object is not a config provider: resolution returns `undefined`, so service construction refuses it and the diagnostic reports missing configuration. A custom AdonisJS config provider runs its own resolver without automatically merging callbacks. Missing Account Kit config returns before its registry resolves. Admission instead accepts pre-resolved config unchanged and merges callbacks only when its config was built by the admission `defineConfig`.
-- The factory runs while the package service is being built, so application services that depend on `AccountKit` or `AccountAdmission` are resolved inside the callbacks, not in the factory body.
+- `defineConfig` checks inline options first. During resolution, its config provider merges registered callbacks and checks the final required callbacks, including the `users` adapter and authorisation callbacks for enabled invitations. You can supply every callback inline and leave the registry empty.
+- Missing configuration or a plain config object causes service construction to fail and the diagnostic to report missing configuration. A custom AdonisJS config provider runs its own resolver without automatically merging callbacks.
+- The factory runs while the package service is being built. Resolve application services that depend on `AccountKit` inside the callbacks.
 
 ## User flow
 
@@ -34,15 +34,12 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["Host provider boot resolves AccountKitCallbackConfiguration or AdmissionCallbackConfiguration by class and calls register(factory)"] --> B{"Factory already registered or resolution started?"}
+    A["Host provider boot resolves AccountKitCallbackConfiguration and calls register(factory)"] --> B{"Factory already registered or resolution started?"}
     B -->|Yes| X["Throw E_ACCOUNT_KIT_INVALID_CONFIGURATION"]
     B -->|No| C["Store factory for lazy resolution"]
-    C --> D{"Which entry resolves the configuration?"}
-    D -->|Account Kit service or doctor| E["resolveAccountKitConfig reads supplied config"]
-    D -->|Admission| F["AdmissionProvider resolves AccountKit and admission config, then admission factory"]
+    C --> E["Account Kit service or doctor calls resolveAccountKitConfig"]
     E -->|Missing config| M["Return undefined; service refuses or doctor reports missing config"]
     E -->|Resolution fails| I["Reject configuration resolution"]
-    F -->|Resolution fails| I
     E -->|Present| Q{"Which Account Kit config value?"}
     Q -->|Plain object, not a config provider| M
     Q -->|Custom AdonisJS config provider| R["Run its own resolver; no automatic callback merge"]
@@ -52,15 +49,10 @@ flowchart TD
     G -->|Failure| I
     G -->|Success| J{"Caller?"}
     R -->|Config returned| J
-    F -->|Factory resolves| T{"Admission config made by defineConfig?"}
-    T -->|No| I
-    T -->|Yes| V["mergeAdmissionCallbacks merges callbacks and validates"]
-    V -->|Failure| I
-    V -->|Success| H
     J -->|Service provider| H["Construct service with resolved configuration"]
     J -->|Doctor| K["AccountKitDoctor passes resolved config to runDoctor"]
 ```
 
 For the diagnostic checks after config resolution, see [US-ACCOUNT-32](US-ACCOUNT-32-diagnose-account-kit.md).
 
-**Code references:** [CallbackConfiguration](../src/callback_configuration.ts), [Account Kit provider](../providers/account_kit_provider.ts), [doctor command](../commands/doctor.ts), [resolveAccountKitConfig](../src/config_resolution.ts), [resolveConfig](../src/config.ts), [admission provider](../providers/account_admission_provider.ts), [mergeAdmissionCallbacks](../src/admission/config.ts)
+**Code references:** [CallbackConfiguration](../src/callback_configuration.ts), [Account Kit provider](../providers/account_kit_provider.ts), [doctor command](../commands/doctor.ts), [resolveAccountKitConfig](../src/config_resolution.ts), [resolveConfig](../src/config.ts).

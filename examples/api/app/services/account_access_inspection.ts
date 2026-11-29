@@ -1,17 +1,13 @@
 import { inject } from '@adonisjs/core'
 import { E_ACCOUNT_KIT_ACCOUNT_ACCESS_DENIED, AccountKit } from '@kevinjohn/adonisjs-account-kit'
-import { AccountAdmission } from '@kevinjohn/adonisjs-account-kit/admission'
-import { isAdmittedOwner } from '#services/account_kit_authorization'
+import { isOwner } from '#services/account_kit_authorization'
 
 @inject()
 export class AccountAccessInspection {
-  constructor(
-    private readonly accountKit: AccountKit,
-    private readonly admission: AccountAdmission
-  ) {}
+  constructor(private readonly accountKit: AccountKit) {}
 
   canInspect(actorId: number | string) {
-    return isAdmittedOwner(this.admission, actorId)
+    return isOwner(actorId)
   }
 
   /** Inspect an account only after the authenticated application actor passes its owner policy. */

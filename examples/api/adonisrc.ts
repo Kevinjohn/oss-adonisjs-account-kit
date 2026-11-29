@@ -57,7 +57,6 @@ export default defineConfig({
     () => import('#providers/api_provider'),
     () => import('@adonisjs/limiter/limiter_provider'),
     () => import('@kevinjohn/adonisjs-account-kit/account_kit_provider'),
-    () => import('@kevinjohn/adonisjs-account-kit/admission/provider'),
   ],
 
   /*

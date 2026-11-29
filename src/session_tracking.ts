@@ -69,7 +69,7 @@ export async function requireLiveSession(
 
 /**
  * Extend a sign-in after credential and canAccess checks pass, at most once per touch interval.
- * Later active-account or admission gates may still deny access after this transaction commits.
+ * Later active-account or application gates may still deny access after this transaction commits.
  */
 export async function touchSession(
   trx: Trx,

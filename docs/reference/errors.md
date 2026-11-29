@@ -146,8 +146,6 @@ messages for `resources/lang/<locale>/errors.json`:
   "E_ACCOUNT_KIT_IDENTITY_NOT_CONFIRMED": "Current identity proof could not be confirmed.",
   "E_INVALID_CREDENTIALS": "Authentication failed.",
   "E_ACCOUNT_KIT_INVALID_INPUT": "Account request rejected.",
-  "E_ACCOUNT_KIT_ADMISSION_REQUIRED": "Account request rejected.",
-  "E_ACCOUNT_KIT_ADMISSION_DECISION": "Account request rejected.",
   "E_ACCOUNT_KIT_INVALID_TOKEN": "This link is invalid or expired.",
   "E_ACCOUNT_KIT_INVITATION_NOT_FOUND": "Invitation not found.",
   "E_ACCOUNT_KIT_INVITATION_PENDING": "Account request rejected.",
@@ -175,7 +173,7 @@ managed routes keeps one `errors.json` for both.
 | Error                                                 | Code                                                  | Status | When                                                                                                                                                         | What to do                                                                                                                                                                 |
 | ----------------------------------------------------- | ----------------------------------------------------- | -----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `E_ACCOUNT_KIT`                                       | `E_ACCOUNT_KIT`                                       |    500 | Base class for package-defined account errors. Raw database and application callback errors may propagate unchanged.                                         | Catch it to handle package errors together; let unknown errors reach normal application reporting.                                                                         |
-| `E_ACCOUNT_KIT_INVALID_CONFIGURATION`                 | `E_ACCOUNT_KIT_INVALID_CONFIGURATION`                 |    500 | Thrown by configuration and admission validation, including static adapter definitions.                                                                      | Check `field` for the invalid configuration path.                                                                                                                          |
+| `E_ACCOUNT_KIT_INVALID_CONFIGURATION`                 | `E_ACCOUNT_KIT_INVALID_CONFIGURATION`                 |    500 | Thrown by configuration validation, including static adapter definitions.                                                                                    | Check `field` for the invalid configuration path.                                                                                                                          |
 | `E_ACCOUNT_KIT_ADAPTER_CONTRACT`                      | `E_ACCOUNT_KIT_ADAPTER_CONTRACT`                      |    500 | The token guard gave a managed route no token, identifier or bearer value.                                                                                   | Fix the callback or guard. Clients get `E_ACCOUNT_KIT_OPERATION_FAILED`. Managed routes and the AdonisJS exception handler log it; `accountErrorResponse` callers must.    |
 | `E_ACCOUNT_KIT_INVALID_ACCESS_DECISION`               | `E_ACCOUNT_KIT_INVALID_ACCESS_DECISION`               |    500 | The application canAccess callback returned a non-boolean value; clients receive the masked operation-failed response.                                       | Fix the callback to return a boolean. Clients receive `E_ACCOUNT_KIT_OPERATION_FAILED`; the raw cause stays in private logs.                                               |
 | `E_ACCOUNT_KIT_INVALID_INPUT`                         | `E_ACCOUNT_KIT_INVALID_INPUT`                         |    422 | Input fails a package rule, for example a password outside the policy or a malformed email.                                                                  | Validate with VineJS first so users see field errors; treat this as the last line of defence.                                                                              |
@@ -207,27 +205,6 @@ managed routes keeps one `errors.json` for both.
 | `E_ACCOUNT_KIT_SOCIAL_LINK_REFUSED`                   | `E_ACCOUNT_KIT_SOCIAL_LINK_REFUSED`                   |    403 | `socialAuthentication.acceptLink` refused to link this provider account.                                                                                     | Explain the application rule the provider account must meet.                                                                                                               |
 | `E_ACCOUNT_KIT_SOCIAL_LAST_LOGIN_METHOD`              | `E_ACCOUNT_KIT_SOCIAL_LAST_LOGIN_METHOD`              |    409 | Unlinking would leave the account without any way to sign in.                                                                                                | Ask the user to set a password or link another provider first.                                                                                                             |
 
-## Admission errors
-
-The optional [admission module](../guide/admission.md) adds two errors. They extend `E_ACCOUNT_KIT`,
-so `accountErrorResponse` maps them, but they are exported only from
-`@kevinjohn/adonisjs-account-kit/admission`:
-
-```ts
-import {
-  E_ACCOUNT_KIT_ADMISSION_DECISION,
-  E_ACCOUNT_KIT_ADMISSION_REQUIRED,
-} from '@kevinjohn/adonisjs-account-kit/admission'
-```
-
-| Error                              | Code                               | Status | When                                                                         | What to do                                                                                     |
-| ---------------------------------- | ---------------------------------- | -----: | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `E_ACCOUNT_KIT_ADMISSION_REQUIRED` | `E_ACCOUNT_KIT_ADMISSION_REQUIRED` |    403 | The admission gate refused a person who is not admitted. Carries `decision`. | Add `decision` to the body and show what is missing; keep the admission status page reachable. |
-| `E_ACCOUNT_KIT_ADMISSION_DECISION` | `E_ACCOUNT_KIT_ADMISSION_DECISION` |    409 | An approve, reject or revoke that the current approval state does not allow. | Reload the admission list and show the current state.                                          |
-
-Their translation keys are `errors.E_ACCOUNT_KIT_ADMISSION_REQUIRED` and
-`errors.E_ACCOUNT_KIT_ADMISSION_DECISION`, with the English message `Account request rejected.`.
-
 ## Stability
 
 Error `code` values are public API from the first public release. This covers the codes in the
@@ -255,14 +232,13 @@ Related: the [security model](../guide/security.md) explains why several of thes
 These constructors are available through the same imports. Their original messages and causes are
 for operators. See [setup guidance](../guide/setup.md) for recovery.
 
-| Constructor                                         | Code                                                | Status | Cause                                                                                             |
-| --------------------------------------------------- | --------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------- |
-| `E_ACCOUNT_KIT_UNSUPPORTED_PROVIDERS_CONFIGURATION` | `E_ACCOUNT_KIT_UNSUPPORTED_PROVIDERS_CONFIGURATION` | 500    | The application's provider configuration cannot be inspected safely.                              |
-| `E_ACCOUNT_KIT_UNSUPPORTED_CONFIG_SHAPE`            | `E_ACCOUNT_KIT_UNSUPPORTED_CONFIG_SHAPE`            | 500    | The application configuration is not statically inspectable.                                      |
-| `E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG`              | `E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG`              | 500    | The retirement command received an unsupported or repeated provider.                              |
-| `E_ACCOUNT_KIT_MIGRATION_DIRECTORY`                 | `E_ACCOUNT_KIT_MIGRATION_DIRECTORY`                 | 500    | Setup cannot use the selected migration directory.                                                |
-| `E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED`             | `E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED`             | 500    | Setup failed after publishing some files. The exception carries the written paths.                |
-| `E_ACCOUNT_KIT_INVALID_SETUP_SOURCE`                | `E_ACCOUNT_KIT_INVALID_SETUP_SOURCE`                | 500    | Setup cannot inspect invalid TypeScript.                                                          |
-| `E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE`          | `E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE`          | 500    | A selected environment value cannot be read safely.                                               |
-| `E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE`          | `E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE`          | 500    | Reading a selected environment value would require evaluation.                                    |
-| `E_ACCOUNT_KIT_BOOTSTRAP_APPROVAL_CHANGED`          | `E_ACCOUNT_KIT_INVALID_INPUT`                       | 422    | The invitation committed and its waiting approval was replaced or cancelled. Run bootstrap again. |
+| Constructor                                         | Code                                                | Status | Cause                                                                              |
+| --------------------------------------------------- | --------------------------------------------------- | ------ | ---------------------------------------------------------------------------------- |
+| `E_ACCOUNT_KIT_UNSUPPORTED_PROVIDERS_CONFIGURATION` | `E_ACCOUNT_KIT_UNSUPPORTED_PROVIDERS_CONFIGURATION` | 500    | The application's provider configuration cannot be inspected safely.               |
+| `E_ACCOUNT_KIT_UNSUPPORTED_CONFIG_SHAPE`            | `E_ACCOUNT_KIT_UNSUPPORTED_CONFIG_SHAPE`            | 500    | The application configuration is not statically inspectable.                       |
+| `E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG`              | `E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG`              | 500    | The retirement command received an unsupported or repeated provider.               |
+| `E_ACCOUNT_KIT_MIGRATION_DIRECTORY`                 | `E_ACCOUNT_KIT_MIGRATION_DIRECTORY`                 | 500    | Setup cannot use the selected migration directory.                                 |
+| `E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED`             | `E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED`             | 500    | Setup failed after publishing some files. The exception carries the written paths. |
+| `E_ACCOUNT_KIT_INVALID_SETUP_SOURCE`                | `E_ACCOUNT_KIT_INVALID_SETUP_SOURCE`                | 500    | Setup cannot inspect invalid TypeScript.                                           |
+| `E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE`          | `E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE`          | 500    | A selected environment value cannot be read safely.                                |
+| `E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE`          | `E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE`          | 500    | Reading a selected environment value would require evaluation.                     |

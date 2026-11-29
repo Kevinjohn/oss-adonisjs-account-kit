@@ -6,6 +6,8 @@ import {
   E_ACCOUNT_KIT_USER_NOT_FOUND,
 } from '../src/errors.ts'
 import { test } from '@japa/runner'
+import { replaceBootstrapInvitation } from '../src/bootstrap_invitation.ts'
+import { transaction } from '../src/db.ts'
 import type { LifecycleNotification } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { denyAll, insertUser, makeService, tokenFrom } from './helpers/fakes.ts'
@@ -123,6 +125,34 @@ test.group('operator services', (group) => {
       () => account.invitations.accept({ token: tokenFrom(url), password: 'another-password' }),
       E_ACCOUNT_KIT_INVALID_TOKEN
     )
+  })
+
+  test('a conflicting token cannot reserve another invitation address', async ({ assert }) => {
+    const { config } = makeService(kit)
+    const token = 'a'.repeat(64)
+    const original = await transaction(kit.db, (trx) =>
+      replaceBootstrapInvitation(config, trx, {
+        email: 'first@example.test',
+        role: 'owner',
+        token,
+      })
+    )
+    await assert.rejects(
+      () =>
+        transaction(kit.db, (trx) =>
+          replaceBootstrapInvitation(config, trx, {
+            email: 'second@example.test',
+            role: 'admin',
+            token,
+          })
+        ),
+      /(?:unique|duplicate).*token_hash/i
+    )
+    const rows = await kit.db.from('account_invitations')
+    assert.lengthOf(rows, 1)
+    assert.equal(rows[0].id, original.id)
+    assert.equal(rows[0].email, 'first@example.test')
+    assert.equal(rows[0].role, 'owner')
   })
 
   test('operator invite rejects existing accounts, bad input and a disabled capability', async ({

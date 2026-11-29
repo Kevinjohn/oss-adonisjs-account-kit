@@ -112,10 +112,9 @@ expired handle is rejected as an invalid session. Once `current` accepts the cre
 its credential revision and `authentication.canAccess` checks, it extends `last_seen_at` and
 `expires_at` at most once every five minutes. A rejected credential does not refresh activity.
 
-Later account gates are separate: `authentication.requireActive` can reject an unverified account,
-and `admission.require` can deny admission, after the credential’s activity refresh has committed.
-Those denials can therefore extend idle lifetime. This lets a valid sign-in remain usable on a
-limited surface while the account awaits email verification or admission.
+`authentication.requireActive` can reject an unverified account after the credential's activity
+refresh has committed. This lets a valid sign-in remain usable on limited routes while the
+account awaits email verification.
 
 Revoking deletes the row. The browser that held it is rejected on its next request.
 

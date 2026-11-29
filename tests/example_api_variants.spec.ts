@@ -18,12 +18,11 @@ const stubsRoot = fileURLToPath(new URL('../stubs', import.meta.url))
 const exampleMigrations = join(exampleRoot, 'database/migrations')
 
 /** The package migrations the example commits, by filename suffix, and the stub each one came from. */
-const packageMigrations = new Map<string, string>([
-  ...migrationNames.map((name) => [`_account_kit_${name}.ts`, name] as const),
-  ['_account_kit_admission_create_account_admissions.ts', 'create_account_admissions'] as const,
-])
+const packageMigrations = new Map<string, string>(
+  migrationNames.map((name) => [`_account_kit_${name}.ts`, name])
+)
 
-/** Render a migration stub the way configure and the admission install do. */
+/** Render a migration stub the way configure does. */
 async function renderPackageMigration(
   kit: TestApp,
   name: string,
@@ -58,7 +57,6 @@ test('the committed API example is the default rendering of its app-owned files'
     [...rendered.keys()],
     [
       'app/models/user.ts',
-      'app/validators/admission.ts',
       'database/migrations/1761885935168_create_users_table.ts',
       'database/migrations/1768620764696_create_access_tokens_table.ts',
       'database/migrations/1791906000000_create_role_assignments.ts',
@@ -120,10 +118,6 @@ test('non-default variants change the users table, the ID columns and the model'
   assert.include(model, "statictable='account_users'")
   assert.include(model, 'staticselfAssignPrimaryKey=true')
   assert.include(model, 'Object.assign(user,{id:randomUUID()})')
-  const admissionValidator = flat(strings, 'app/validators/admission.ts')
-  assert.include(admissionValidator, 'exportfunctionuserIdParam(value:unknown):string')
-  assert.include(admissionValidator, 'value.length>64')
-  assert.notInclude(admissionValidator, 'Number.isSafeInteger')
 
   const uuids = await renderApiVariant('users', 'uuid')
   assert.include(
@@ -141,16 +135,6 @@ test('non-default variants change the users table, the ID columns and the model'
   const uuidModel = flat(uuids, 'app/models/user.ts')
   assert.notInclude(uuidModel, 'statictable=')
   assert.include(uuidModel, 'staticselfAssignPrimaryKey=true')
-  const uuidAdmissionValidator = flat(uuids, 'app/validators/admission.ts')
-  assert.include(uuidAdmissionValidator, 'exportfunctionuserIdParam(value:unknown):string')
-  assert.include(uuidAdmissionValidator, '[0-9a-f]{12}$/i.test(value)')
-  assert.include(uuidAdmissionValidator, 'returnvalue.toLowerCase()')
-
-  const integer = await renderApiVariant('users', 'integer')
-  const defaultValidator = flat(integer, 'app/validators/admission.ts')
-  const listValidator = /exportconstadmissionListValidator=.*?(?=\/\*\*)/.exec(defaultValidator)![0]
-  assert.include(admissionValidator, listValidator)
-  assert.include(uuidAdmissionValidator, listValidator)
 
   await assert.rejects(() => renderApiVariant('Account Users', 'integer'), /Invalid users table/)
 })
@@ -232,10 +216,6 @@ test('a rendered variant schema keeps the foreign keys of the default cell', asy
         },
       ],
       [
-        'account_admissions',
-        { user_id: userId, approval_actor_id: actorId, created_at: now, updated_at: now },
-      ],
-      [
         'account_invitations',
         {
           email: 'i@example.test',
@@ -263,8 +243,6 @@ test('a rendered variant schema keeps the foreign keys of the default cell', asy
     await kit.db.from(usersTable).where('id', actorId).delete()
     const invitation = await kit.db.from('account_invitations').where('token_hash', 'i').first()
     assert.isNull(invitation?.inviter_id)
-    const admission = await kit.db.from('account_admissions').where('user_id', userId).first()
-    assert.isNull(admission?.approval_actor_id)
     // Snapshot the dependent rows by primary key: a SET NULL on a nullable column would also
     // empty a lookup by the deleted user's id.
     const cascading = dependents.filter(([table]) => table !== 'account_invitations')
@@ -289,7 +267,6 @@ test('a rendered variant schema keeps the foreign keys of the default cell', asy
         'sessions',
         'account_kit_outbox',
         'rate_limits',
-        'account_admissions',
         'account_sessions',
         'login_link_tokens',
         'social_handoff_codes',

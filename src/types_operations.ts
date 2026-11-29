@@ -1,4 +1,4 @@
-import type { UserId, AccountUser, Invitation } from './types.ts'
+import type { UserId, AccountUser, Invitation, Trx } from './types.ts'
 
 /**
  * Input for `registration.register`. `registrationData` is untrusted and goes through
@@ -23,6 +23,8 @@ export interface OperatorInviteInput {
   scope?: string | null
   /** `send` notifies the invitee; `print` returns the acceptance URL instead. */
   deliver: OperatorDelivery
+  /** Writes companion state before commit. Requires `scope` to be omitted or null. */
+  onIssuedTransaction?: (invitation: Invitation, trx: Trx) => Promise<void>
 }
 
 /** Input for `operator.resetLink`. */

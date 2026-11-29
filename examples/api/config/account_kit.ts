@@ -7,18 +7,13 @@ import type {
 import app from '@adonisjs/core/services/app'
 import env from '#start/env'
 import { createLucidAdapter, defineConfig } from '@kevinjohn/adonisjs-account-kit'
-import {
-  AccountAdmission,
-  withAdmissionCleanup,
-  withInvitationEvidence,
-} from '@kevinjohn/adonisjs-account-kit/admission'
 import { notifications } from '#services/account_kit_notifications'
 import { createNotify } from '#config/account_kit_notifications'
 import { onCredentialsChangedTransaction } from '#config/account_kit_credential_notice'
 import {
   canAccess,
   invitableRoles,
-  isAdmittedOwner,
+  isOwner,
   onInvitationAccepted,
 } from '#services/account_kit_authorization'
 import { exportAccountData } from '#services/account_kit_export'
@@ -57,17 +52,12 @@ const notify = Object.fromEntries(
   ])
 ) as unknown as NotificationCallbacks
 
-// Admission also depends on Account Kit. Resolve it only when these callbacks run.
-const admission = () => app.container.make(AccountAdmission)
-
-// Invitation routes accept any valid credential. The callback checks admission and the owner role.
+// Verified invitation routes defer the role check to these callbacks.
 const authorize: AuthorizationCallbacks = {
   invite: async (actor, role, context) =>
-    invitableRoles.includes(role) && isAdmittedOwner(await admission(), actor.id, context?.trx),
-  manageInvitation: async (actor, _invitation, context) =>
-    isAdmittedOwner(await admission(), actor.id, context?.trx),
-  listInvitations: async (actor, context) =>
-    isAdmittedOwner(await admission(), actor.id, context?.trx),
+    invitableRoles.includes(role) && isOwner(actor.id, context?.trx),
+  manageInvitation: (actor, _invitation, context) => isOwner(actor.id, context?.trx),
+  listInvitations: (actor, context) => isOwner(actor.id, context?.trx),
 }
 
 const loadUser = async () => (await import('#models/user')).default
@@ -119,11 +109,9 @@ export default defineConfig({
     emailChange: (token) => accountUrl('email-change', token),
   },
   notify,
-  // Records invitation evidence for admission, then grants the role, in the acceptance transaction.
-  onInvitationAccepted: withInvitationEvidence(onInvitationAccepted),
-  // Inactive here: they run only when `accountDeletion` and `dataExport` are enabled.
-  onAccountDeletingTransaction: withAdmissionCleanup(),
-  exportAccountData: async (user, trx) => exportAccountData(await admission(), user, trx),
+  onInvitationAccepted,
+  // Runs when `dataExport` is enabled.
+  exportAccountData,
   onCredentialsChangedTransaction,
   onLifecycleNotification: async (event) => notifications.recordLifecycle(event),
 })

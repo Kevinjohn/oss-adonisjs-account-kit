@@ -14,13 +14,16 @@ function isErrorClass(value: unknown): value is typeof errors.E_ACCOUNT_KIT {
 
 const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 'utf8')
 
-test('the error reference lists every exported error with its code and status', async ({
+test('the error reference lists only exported errors, with their codes and statuses', async ({
   assert,
 }) => {
   const reference = await read('docs/reference/errors.md')
+  const documented = [...reference.matchAll(/^\| `(E_[A-Z0-9_]+)`\s+\|/gm)].map(([, name]) => name)
+  const exported: string[] = []
   const missing: string[] = []
   for (const [name, value] of Object.entries(errors)) {
     if (!isErrorClass(value)) continue
+    exported.push(name)
     const row = `| \`${name}\``
     const line = reference.split('\n').find((candidate) => candidate.startsWith(`${row} `))
     if (
@@ -31,6 +34,7 @@ test('the error reference lists every exported error with its code and status', 
       missing.push(`${name} ${value.code} ${value.status}`)
   }
   assert.deepEqual(missing, [])
+  assert.sameMembers(documented, exported)
 })
 
 test('committed-failure errors tell the reader to report the committed outcome', async ({
