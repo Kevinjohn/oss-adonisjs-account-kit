@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `fakeAccountKit` from `/testing` to temporarily replace selected service methods in application tests and restore them on scope exit. The fake applies to the default service import and to managed routes that resolve the service from the container.
+
 ## 0.11.0 - 2026-11-29
 
 - **Breaking:** Move admission to [`@kevinjohn/adonisjs-account-admission`](https://github.com/Kevinjohn/oss-adonisjs-account-admission). Update admission imports and provider registration, and use the companion package's `admission:*` commands. Keep existing `account_admissions` data and migrations.

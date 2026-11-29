@@ -23,6 +23,8 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
     const sql = await import('@kevinjohn/adonisjs-account-kit/adapters/sql')
     const drizzle = await import('@kevinjohn/adonisjs-account-kit/adapters/drizzle')
     const prisma = await import('@kevinjohn/adonisjs-account-kit/adapters/prisma')
+    const testingPath = '@kevinjohn/adonisjs-account-kit/testing'
+    const testing: typeof import('../src/testing/main.ts') = await import(testingPath)
     const contract = await import('@kevinjohn/adonisjs-account-kit/testing/adapter_contract')
     const commands = await import('@kevinjohn/adonisjs-account-kit/commands')
     const defineCommands = await import('@kevinjohn/adonisjs-account-kit/define_commands')
@@ -148,6 +150,13 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
       )
       const service = await import('@kevinjohn/adonisjs-account-kit/services/main')
       assert.equal(service.default, first)
+      {
+        using fake = await testing.fakeAccountKit(built.app, {
+          emailVerification: { inspect: async () => true },
+        })
+        assert.isTrue(await service.default.emailVerification.inspect({ token: 'unissued-token' }))
+      }
+      assert.isFalse(await service.default.emailVerification.inspect({ token: 'unissued-token' }))
 
       const managedRoutes = await import('@kevinjohn/adonisjs-account-kit/services/managed_routes')
       assert.equal(

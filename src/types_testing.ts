@@ -1,3 +1,4 @@
+import type { AccountKit } from './account_kit.ts'
 import type { Trx, UsersAdapter, NotificationCallbacks } from './types_foundation.ts'
 
 /**
@@ -47,4 +48,9 @@ export interface CapturedNotification {
   token?: string
   /** The raw callback arguments, for assertions on users, invitations and contexts. */
   args: unknown[]
+}
+
+/** Partial capability namespaces used by the Account Kit service fake. */
+export type AccountKitOverrides = {
+  [Capability in Exclude<keyof AccountKit, 'managedHttp'>]?: Partial<AccountKit[Capability]>
 }
