@@ -235,8 +235,7 @@ class RegistrationEmailAlreadyRegisteredException extends EmailAlreadyRegistered
 export const E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED =
   RegistrationEmailAlreadyRegisteredException
 /**
- * An operator command found no account for the address. Operator paths only; public flows never
- * reveal this.
+ * A server-side operation found no matching account. Managed routes never expose this error.
  */
 class UserNotFoundException extends AccountKitException {
   static code = 'E_ACCOUNT_KIT_USER_NOT_FOUND'
