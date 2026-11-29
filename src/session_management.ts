@@ -1,20 +1,25 @@
 // Lists and revokes the places a user is signed in, for session and access-token guards.
 import { randomUUID } from 'node:crypto'
+import { RuntimeException } from '@adonisjs/core/exceptions'
 import { requireCurrentAccountInTransaction } from './authentication.ts'
-import { invalidateChangedCredentials } from './credential_revision.ts'
+import { invalidateChangedCredentials, writeCredentialRevision } from './credential_revision.ts'
 import { requireAuthentication } from './authentication_config.ts'
 import { deleteReturning } from './consume_rows.ts'
-import { transaction } from './db.ts'
+import { lockUser, transaction } from './db.ts'
 import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } from './effects.ts'
 import {
   E_ACCOUNT_KIT_CAPABILITY_DISABLED,
   E_ACCOUNT_KIT_INVALID_SESSION,
   E_ACCOUNT_KIT_SESSION_NOT_FOUND,
+  E_ACCOUNT_KIT_USER_NOT_FOUND,
 } from './errors.ts'
 import { sessionTable } from './session_tracking.ts'
 import { readIsoTimestamp } from './timestamps.ts'
 import { hashToken } from './tokens.ts'
+import { afterTransactionCommit, assertSQLiteWriterLock } from './transaction.ts'
 import type {
+  AccountUser,
+  CredentialChangeContext,
   CurrentAccountInput,
   ResolvedAuthenticationConfig,
   SignIn,
@@ -75,7 +80,7 @@ async function requireSignInStorage(
 const isSameId = (left: unknown, right: unknown) => String(left) === String(right)
 
 /**
- * Delete the user's sign-in rows whose id is (`only`) or is not (`except`) `id`, and return the ids
+ * Delete the user's sign-in rows, optionally selecting or excluding one id, and return the ids
  * actually deleted. PostgreSQL and SQLite use `delete ... returning`, so a row another statement
  * removed first is never reported. MySQL has no RETURNING; it locks the rows, then deletes them.
  */
@@ -83,24 +88,19 @@ async function deleteSignIns(
   trx: Trx,
   target: { table: string; owner: string },
   userId: UserId,
-  match: 'only' | 'except',
-  id: unknown
+  filter?: { operator: '=' | '<>'; id: UserId }
 ): Promise<number[]> {
-  const operator = match === 'only' ? '=' : '<>'
   if (trx.dialect.name !== 'mysql') {
     const rows = await deleteReturning<{ id: unknown }>(
       trx,
-      `delete from ?? where ?? = ? and id ${operator} ? returning id`,
-      [target.table, target.owner, userId, id]
+      `delete from ?? where ?? = ?${filter ? ` and id ${filter.operator} ?` : ''} returning id`,
+      [target.table, target.owner, userId, ...(filter ? [filter.id] : [])]
     )
     return rows.map((row) => Number(row.id))
   }
-  const rows: Array<{ id: unknown }> = await trx
-    .from(target.table)
-    .select('id')
-    .where(target.owner, userId)
-    .where('id', operator, id as number)
-    .forUpdate()
+  const query = trx.from(target.table).select('id').where(target.owner, userId)
+  if (filter) query.where('id', filter.operator, filter.id)
+  const rows: Array<{ id: unknown }> = await query.forUpdate()
   const ids = rows.map((row) => Number(row.id))
   if (ids.length > 0) await trx.from(target.table).whereIn('id', ids).delete()
   return ids
@@ -149,6 +149,17 @@ export function createSignInRegistry(
       { userId, operationId, signInIds: Object.freeze(signInIds) },
       trx
     )
+  }
+
+  function announceSignOut(user: AccountUser, context: CredentialChangeContext): Promise<void> {
+    return postCommit('Signed out everywhere but a follow-up failed', [
+      { kind: 'observer', run: () => deps.config.onCredentialsChanged?.(user, context) },
+      createLifecycleEffect(deps.config, {
+        type: 'sessions.revoked_all',
+        userId: user.id,
+        operationId: context.operationId,
+      }),
+    ])
   }
 
   return {
@@ -201,7 +212,7 @@ export function createSignInRegistry(
       const operationId = randomUUID()
       const { value, fault } = await settleCommitted(
         withCurrentSession(input.current, async (trx, target, userId) => {
-          const ids = await deleteSignIns(trx, target, userId, 'only', id)
+          const ids = await deleteSignIns(trx, target, userId, { operator: '=', id })
           if (ids.length !== 1) throw new E_ACCOUNT_KIT_SESSION_NOT_FOUND()
           await notifySessionsRevoked(trx, userId, operationId, ids)
           return { userId, current: isSameId(id, target.currentId) }
@@ -230,7 +241,10 @@ export function createSignInRegistry(
       const operationId = randomUUID()
       const { value, fault } = await settleCommitted(
         withCurrentSession(input.current, async (trx, target, userId) => {
-          const ids = await deleteSignIns(trx, target, userId, 'except', target.currentId)
+          const ids = await deleteSignIns(trx, target, userId, {
+            operator: '<>',
+            id: target.currentId,
+          })
           if (ids.length > 0) await notifySessionsRevoked(trx, userId, operationId, ids)
           return { userId, count: ids.length }
         })
@@ -262,18 +276,62 @@ export function createSignInRegistry(
         })
       )
       await finishCommitted(fault, 'Signed out everywhere but follow-ups failed', () =>
-        postCommit('Signed out everywhere but a follow-up failed', [
-          {
-            kind: 'observer',
-            run: () => deps.config.onCredentialsChanged?.(value.user, value.context),
-          },
-          createLifecycleEffect(deps.config, {
-            type: 'sessions.revoked_all',
-            userId: value.user.id,
-            operationId,
-          }),
-        ])
+        announceSignOut(value.user, value.context)
       )
+    },
+
+    /**
+     * Revoke every sign-in for the target user after the application authorises the operation.
+     * Returns the number of deleted rows in the active strategy's sign-in table. With a
+     * supplied top-level transaction, the count is provisional and observers wait for commit.
+     *
+     * @example
+     * ```ts
+     * const { revokedCount } = await kit.authentication.sessions.revokeAllForUser({ userId })
+     * ```
+     *
+     * @throws {E_ACCOUNT_KIT_USER_NOT_FOUND} If the target account does not exist.
+     * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+     */
+    async revokeAllForUser(input: {
+      userId: UserId
+      trx?: Trx
+    }): Promise<{ revokedCount: number }> {
+      const auth = requireSessionManagement(deps)
+      const target =
+        auth.strategy === 'access_tokens'
+          ? { table: auth.tokenTable, owner: 'tokenable_id' }
+          : { table: sessionTable, owner: 'user_id' }
+      const operationId = randomUUID()
+
+      async function revoke(trx: Trx) {
+        await lockUser(trx, deps.config, input.userId)
+        const user = await deps.config.users.findById(input.userId, trx)
+        if (!user) throw new E_ACCOUNT_KIT_USER_NOT_FOUND('No account uses that user ID')
+        const context = { operation: 'sign_out_everywhere' as const, operationId, userId: user.id }
+        await writeCredentialRevision(trx, deps.config, user.id)
+        const ids = await deleteSignIns(trx, target, user.id)
+        await deps.config.onCredentialsChangedTransaction?.(user, context, trx)
+        return { user, context, revokedCount: ids.length }
+      }
+
+      if (input.trx) {
+        const trx = input.trx
+        assertSQLiteWriterLock(trx)
+        if (trx.getWriteClient().parentTransaction)
+          throw new RuntimeException(
+            'Account Kit session revocation requires a top-level transaction'
+          )
+        const { user, context, revokedCount } = await revoke(trx)
+        afterTransactionCommit(trx, () => announceSignOut(user, context))
+        return { revokedCount }
+      }
+
+      const { value, fault } = await settleCommitted(transaction(deps.db, revoke))
+      await finishCommitted(fault, 'Signed out everywhere but follow-ups failed', () =>
+        announceSignOut(value.user, value.context)
+      )
+      return { revokedCount: value.revokedCount }
     },
   }
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `authentication.sessions.revokeAllForUser({ userId, trx? })` for application-authorised revocation of another account’s sessions or access tokens.
+
 ## 0.11.0 - 2026-11-29
 
 - **Breaking:** Move admission to [`@kevinjohn/adonisjs-account-admission`](https://github.com/Kevinjohn/oss-adonisjs-account-admission). Update admission imports and provider registration, and use the companion package's `admission:*` commands. Keep existing `account_admissions` data and migrations.

@@ -395,6 +395,7 @@ test.group('sign-in management with sessions', (group) => {
       () => account.authentication.sessions.revoke({ current, id: 1 }),
       () => account.authentication.sessions.revokeOthers({ current }),
       () => account.authentication.sessions.revokeAll({ current }),
+      () => account.authentication.sessions.revokeAllForUser({ userId: user.id }),
     ]) {
       // A refusal is a rejected promise, never a synchronous throw.
       let pending: Promise<unknown> | undefined
