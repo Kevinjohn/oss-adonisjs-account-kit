@@ -1,5 +1,5 @@
 import { pruneExpired, type PruneInput } from './maintenance.ts'
-import { E_ACCOUNT_KIT_CAPABILITY_DISABLED } from './errors.ts'
+import { E_ACCOUNT_KIT_CAPABILITY_DISABLED, E_ACCOUNT_KIT_INVALID_CONFIGURATION } from './errors.ts'
 import type { Database } from '@adonisjs/lucid/database'
 import type { LimiterService } from '@adonisjs/limiter/types'
 import {
@@ -125,24 +125,40 @@ export class AccountKit {
   readonly users = {
     /**
      * Find an account by id. Pass the caller's transaction to read its uncommitted state.
+     * Rejects when the adapter does not implement `findById`.
      *
      * @example
      * ```ts
      * const user = await kit.users.findById(userId, trx)
      * ```
      */
-    findById: (id: UserId, trx?: Trx): Promise<AccountUser | null> =>
-      this.#deps.config.users.findById(id, trx),
+    findById: async (id: UserId, trx?: Trx): Promise<AccountUser | null> => {
+      const { users } = this.#deps.config
+      if (typeof users.findById !== 'function')
+        throw new E_ACCOUNT_KIT_INVALID_CONFIGURATION(
+          'users.findById',
+          'account_kit: users.findById must be a function'
+        )
+      return users.findById(id, trx)
+    },
     /**
      * Find an account by its normalised email address.
+     * Rejects when the adapter does not implement `findByEmail`.
      *
      * @example
      * ```ts
      * const user = await kit.users.findByEmail('sam@example.test', trx)
      * ```
      */
-    findByEmail: (email: string, trx?: Trx): Promise<AccountUser | null> =>
-      this.#deps.config.users.findByEmail(email, trx),
+    findByEmail: async (email: string, trx?: Trx): Promise<AccountUser | null> => {
+      const { users } = this.#deps.config
+      if (typeof users.findByEmail !== 'function')
+        throw new E_ACCOUNT_KIT_INVALID_CONFIGURATION(
+          'users.findByEmail',
+          'account_kit: users.findByEmail must be a function'
+        )
+      return users.findByEmail(email, trx)
+    },
     /**
      * Lock the configured adapter's user row for the lifetime of the supplied transaction.
      * On SQLite, pass the transaction from `TransactionManager.run` or an Account Kit hook.

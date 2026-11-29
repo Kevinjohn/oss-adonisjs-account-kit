@@ -16,7 +16,7 @@ As a package consumer, I want to use Account Kit’s transaction helpers so that
 
 ## Acceptance criteria
 
-- Construct `new TransactionManager(db)` and call `manager.run(callback)` with the supplied client for database operations. `manager.lockRow(trx, table, id)` uses a row lock on PostgreSQL and MySQL. On SQLite the transaction already holds the writer lock. Successful commit returns the callback result.
+- Construct `new TransactionManager(db)` and call `manager.run(callback)` with the supplied client for database operations. `manager.lockRow(trx, table, id)` uses a row lock on PostgreSQL and MySQL. On SQLite it requires the writer-locked transaction from `manager.run` or an Account Kit hook and rejects an ordinary Lucid transaction. Successful commit returns the callback result.
 - Write timestamps with `sqlTimestamp(trx, at)` and pass an explicit Luxon `DateTime`. Read the stored value as a UTC Luxon `DateTime` with `readTimestamp(value)` or as an ISO 8601 UTC string with `readIsoTimestamp(value)`.
 - SQLite requires its migrated singleton lock row. Missing table or row aborts the transaction. A retryable SQLite busy failure before commit can rerun the database-only callback. A post-commit fault reports the committed write, so the caller must avoid replaying it.
 
