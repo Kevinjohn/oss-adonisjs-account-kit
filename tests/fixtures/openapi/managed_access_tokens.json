@@ -59,7 +59,7 @@
           "registration"
         ],
         "summary": "Register with email and password, then sign in",
-        "description": "The new password must also satisfy the configured password policy (422 `passwordPolicy`). An email that is already registered is reported as a 422 `unique` error on `email`.",
+        "description": "The new password must satisfy the configured password policy. Screening can return a 422 common, context or breached password error. An email that is already registered is reported as a 422 `unique` error on `email`.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -241,6 +241,29 @@
           },
           "500": {
             "description": "The operation failed.",
+            "headers": {
+              "Vary": {
+                "$ref": "#/components/headers/VaryAccept"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedErrorBody"
+                }
+              },
+              "application/vnd.api+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonApiErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required password screening is temporarily unavailable.",
             "headers": {
               "Vary": {
                 "$ref": "#/components/headers/VaryAccept"
@@ -778,7 +801,7 @@
           "passwordReset"
         ],
         "summary": "Set a new password from a reset link",
-        "description": "The new password must also satisfy the configured password policy (422 `passwordPolicy`).",
+        "description": "The new password must satisfy the configured password policy. Screening can return a 422 common, context or breached password error.",
         "security": [],
         "parameters": [
           {
@@ -953,6 +976,32 @@
           },
           "500": {
             "description": "The operation failed.",
+            "headers": {
+              "Vary": {
+                "$ref": "#/components/headers/VaryAccept"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "Referrer-Policy": {
+                "$ref": "#/components/headers/NoReferrer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedErrorBody"
+                }
+              },
+              "application/vnd.api+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonApiErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required password screening is temporarily unavailable.",
             "headers": {
               "Vary": {
                 "$ref": "#/components/headers/VaryAccept"
@@ -1713,7 +1762,7 @@
           "emailVerification"
         ],
         "summary": "Verify the email address and set a password",
-        "description": "The new password must also satisfy the configured password policy (422 `passwordPolicy`).",
+        "description": "The new password must satisfy the configured password policy. Screening can return a 422 common, context or breached password error.",
         "security": [],
         "parameters": [
           {
@@ -1888,6 +1937,32 @@
           },
           "500": {
             "description": "The operation failed.",
+            "headers": {
+              "Vary": {
+                "$ref": "#/components/headers/VaryAccept"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "Referrer-Policy": {
+                "$ref": "#/components/headers/NoReferrer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedErrorBody"
+                }
+              },
+              "application/vnd.api+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonApiErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required password screening is temporarily unavailable.",
             "headers": {
               "Vary": {
                 "$ref": "#/components/headers/VaryAccept"
@@ -2089,7 +2164,7 @@
           "invitations"
         ],
         "summary": "Accept an invitation and create the account",
-        "description": "The new password must also satisfy the configured password policy (422 `passwordPolicy`).",
+        "description": "The new password must satisfy the configured password policy. Screening can return a 422 common, context or breached password error.",
         "security": [],
         "parameters": [
           {
@@ -2294,6 +2369,32 @@
           },
           "500": {
             "description": "The operation failed.",
+            "headers": {
+              "Vary": {
+                "$ref": "#/components/headers/VaryAccept"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              },
+              "Referrer-Policy": {
+                "$ref": "#/components/headers/NoReferrer"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedErrorBody"
+                }
+              },
+              "application/vnd.api+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonApiErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required password screening is temporarily unavailable.",
             "headers": {
               "Vary": {
                 "$ref": "#/components/headers/VaryAccept"
@@ -3176,7 +3277,7 @@
           "emailPasswordManagement"
         ],
         "summary": "Change the password",
-        "description": "Requires `currentPassword` or a `recentProof` for `password_change`. The new password must also satisfy the configured password policy (422 `passwordPolicy`).",
+        "description": "Requires `currentPassword` or a `recentProof` for `password_change`. The new password must satisfy the configured password policy. Screening can return a 422 common, context or breached password error.",
         "security": [
           {
             "bearerToken": []
@@ -3349,6 +3450,29 @@
           },
           "500": {
             "description": "The operation failed.",
+            "headers": {
+              "Vary": {
+                "$ref": "#/components/headers/VaryAccept"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedErrorBody"
+                }
+              },
+              "application/vnd.api+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonApiErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Required password screening is temporarily unavailable.",
             "headers": {
               "Vary": {
                 "$ref": "#/components/headers/VaryAccept"
