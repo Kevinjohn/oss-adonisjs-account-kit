@@ -232,14 +232,13 @@ Related: the [security model](../guide/security.md) explains why several of thes
 These constructors are available through the same imports. Their original messages and causes are
 for operators. See [setup guidance](../guide/setup.md) for recovery.
 
-| Constructor                                         | Code                                                | Status | Cause                                                                                             |
-| --------------------------------------------------- | --------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------- |
-| `E_ACCOUNT_KIT_UNSUPPORTED_PROVIDERS_CONFIGURATION` | `E_ACCOUNT_KIT_UNSUPPORTED_PROVIDERS_CONFIGURATION` | 500    | The application's provider configuration cannot be inspected safely.                              |
-| `E_ACCOUNT_KIT_UNSUPPORTED_CONFIG_SHAPE`            | `E_ACCOUNT_KIT_UNSUPPORTED_CONFIG_SHAPE`            | 500    | The application configuration is not statically inspectable.                                      |
-| `E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG`              | `E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG`              | 500    | The retirement command received an unsupported or repeated provider.                              |
-| `E_ACCOUNT_KIT_MIGRATION_DIRECTORY`                 | `E_ACCOUNT_KIT_MIGRATION_DIRECTORY`                 | 500    | Setup cannot use the selected migration directory.                                                |
-| `E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED`             | `E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED`             | 500    | Setup failed after publishing some files. The exception carries the written paths.                |
-| `E_ACCOUNT_KIT_INVALID_SETUP_SOURCE`                | `E_ACCOUNT_KIT_INVALID_SETUP_SOURCE`                | 500    | Setup cannot inspect invalid TypeScript.                                                          |
-| `E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE`          | `E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE`          | 500    | A selected environment value cannot be read safely.                                               |
-| `E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE`          | `E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE`          | 500    | Reading a selected environment value would require evaluation.                                    |
-| `E_ACCOUNT_KIT_BOOTSTRAP_APPROVAL_CHANGED`          | `E_ACCOUNT_KIT_INVALID_INPUT`                       | 422    | The invitation committed and its waiting approval was replaced or cancelled. Run bootstrap again. |
+| Constructor                                         | Code                                                | Status | Cause                                                                              |
+| --------------------------------------------------- | --------------------------------------------------- | ------ | ---------------------------------------------------------------------------------- |
+| `E_ACCOUNT_KIT_UNSUPPORTED_PROVIDERS_CONFIGURATION` | `E_ACCOUNT_KIT_UNSUPPORTED_PROVIDERS_CONFIGURATION` | 500    | The application's provider configuration cannot be inspected safely.               |
+| `E_ACCOUNT_KIT_UNSUPPORTED_CONFIG_SHAPE`            | `E_ACCOUNT_KIT_UNSUPPORTED_CONFIG_SHAPE`            | 500    | The application configuration is not statically inspectable.                       |
+| `E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG`              | `E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG`              | 500    | The retirement command received an unsupported or repeated provider.               |
+| `E_ACCOUNT_KIT_MIGRATION_DIRECTORY`                 | `E_ACCOUNT_KIT_MIGRATION_DIRECTORY`                 | 500    | Setup cannot use the selected migration directory.                                 |
+| `E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED`             | `E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED`             | 500    | Setup failed after publishing some files. The exception carries the written paths. |
+| `E_ACCOUNT_KIT_INVALID_SETUP_SOURCE`                | `E_ACCOUNT_KIT_INVALID_SETUP_SOURCE`                | 500    | Setup cannot inspect invalid TypeScript.                                           |
+| `E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE`          | `E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE`          | 500    | A selected environment value cannot be read safely.                                |
+| `E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE`          | `E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE`          | 500    | Reading a selected environment value would require evaluation.                     |

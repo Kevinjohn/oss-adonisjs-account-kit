@@ -63,6 +63,20 @@ verification, login, and account API flows over HTTP. The suites expect the loop
 in-memory limiter that `test:consumer` sets, so the development `.env` values alone fail the login
 throttling test.
 
+### Updating from the bundled admission example
+
+If you ran the admission migration in the v0.10.0 example, start this version of the example
+with a fresh database. The old database records a migration file that this example no longer
+ships, so use a v0.10.0 checkout of the example if you need to inspect or roll back that database.
+
+Stop the example before switching databases. For SQLite, move `tmp/db.sqlite3` and any accompanying
+`db.sqlite3-wal`, `db.sqlite3-shm` or `db.sqlite3-journal` files into a separate backup directory.
+For PostgreSQL, create a new empty database and set `DB_DATABASE` in the example's `.env` to its
+name. Run `node ace migration:run` against the fresh database.
+
+These steps apply to this disposable example. In your own application, keep your existing
+migration files and admission data when you move to the companion package.
+
 ### Schema
 
 The example uses integer user IDs and a `users` table, the defaults `node ace configure

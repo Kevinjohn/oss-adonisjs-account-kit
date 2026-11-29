@@ -33,6 +33,18 @@ test('API example README runs its suite with the host and limiter store the test
   )
 })
 
+test('API example README identifies the databases to preserve when moving off bundled admission', async ({
+  assert,
+}) => {
+  const readme = await readFile(`${exampleRoot}README.md`, 'utf8')
+  const upgrade = readme
+    .split('### Updating from the bundled admission example\n')[1]
+    ?.split('\n### ')[0]
+  assert.include(upgrade ?? '', 'v0.10.0')
+  assert.include(upgrade ?? '', 'tmp/db.sqlite3')
+  assert.include(upgrade ?? '', 'DB_DATABASE')
+})
+
 test('example env templates are in the form generate:key writes back', async ({ assert }) => {
   // EnvEditor joins lines with "\n" and adds no final newline; a committed one shows as a diff
   // after the README setup.
