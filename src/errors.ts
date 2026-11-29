@@ -105,16 +105,6 @@ class InvalidInputException extends AccountKitException {
 /** @reexport */
 export const E_ACCOUNT_KIT_INVALID_INPUT = InvalidInputException
 
-class CommonPasswordException extends AccountKitException {
-  static code = 'E_ACCOUNT_KIT_COMMON_PASSWORD'
-  static status = 422
-  static message = 'Choose a less common password.'
-
-  constructor(readonly field: 'password' | 'newPassword') {
-    super()
-  }
-}
-
 /**
  * The new password matches the bundled list of common passwords.
  *
@@ -125,17 +115,18 @@ class CommonPasswordException extends AccountKitException {
  * throw new E_ACCOUNT_KIT_COMMON_PASSWORD('password')
  * ```
  */
-export const E_ACCOUNT_KIT_COMMON_PASSWORD = CommonPasswordException
-
-class ContextPasswordException extends AccountKitException {
-  static code = 'E_ACCOUNT_KIT_CONTEXT_PASSWORD'
+class CommonPasswordException extends AccountKitException {
+  static code = 'E_ACCOUNT_KIT_COMMON_PASSWORD'
   static status = 422
-  static message = 'Choose a password that does not contain account or application terms.'
+  static message = 'Choose a less common password.'
 
   constructor(readonly field: 'password' | 'newPassword') {
     super()
   }
 }
+
+/** @reexport */
+export const E_ACCOUNT_KIT_COMMON_PASSWORD = CommonPasswordException
 
 /**
  * The new password contains a configured account or application term.
@@ -147,17 +138,18 @@ class ContextPasswordException extends AccountKitException {
  * throw new E_ACCOUNT_KIT_CONTEXT_PASSWORD('password')
  * ```
  */
-export const E_ACCOUNT_KIT_CONTEXT_PASSWORD = ContextPasswordException
-
-class BreachedPasswordException extends AccountKitException {
-  static code = 'E_ACCOUNT_KIT_BREACHED_PASSWORD'
+class ContextPasswordException extends AccountKitException {
+  static code = 'E_ACCOUNT_KIT_CONTEXT_PASSWORD'
   static status = 422
-  static message = 'Choose a password that has not appeared in a data breach.'
+  static message = 'Choose a password that does not contain account or application terms.'
 
   constructor(readonly field: 'password' | 'newPassword') {
     super()
   }
 }
+
+/** @reexport */
+export const E_ACCOUNT_KIT_CONTEXT_PASSWORD = ContextPasswordException
 
 /**
  * The new password was found in Have I Been Pwned.
@@ -169,13 +161,18 @@ class BreachedPasswordException extends AccountKitException {
  * throw new E_ACCOUNT_KIT_BREACHED_PASSWORD('password')
  * ```
  */
-export const E_ACCOUNT_KIT_BREACHED_PASSWORD = BreachedPasswordException
+class BreachedPasswordException extends AccountKitException {
+  static code = 'E_ACCOUNT_KIT_BREACHED_PASSWORD'
+  static status = 422
+  static message = 'Choose a password that has not appeared in a data breach.'
 
-class PasswordScreeningUnavailableException extends AccountKitException {
-  static code = 'E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE'
-  static status = 503
-  static message = 'Password screening is temporarily unavailable. Try again.'
+  constructor(readonly field: 'password' | 'newPassword') {
+    super()
+  }
 }
+
+/** @reexport */
+export const E_ACCOUNT_KIT_BREACHED_PASSWORD = BreachedPasswordException
 
 /**
  * The application requires a breach check and the service could not complete it.
@@ -187,6 +184,13 @@ class PasswordScreeningUnavailableException extends AccountKitException {
  * throw new E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE()
  * ```
  */
+class PasswordScreeningUnavailableException extends AccountKitException {
+  static code = 'E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE'
+  static status = 503
+  static message = 'Password screening is temporarily unavailable. Try again.'
+}
+
+/** @reexport */
 export const E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE = PasswordScreeningUnavailableException
 
 /**
