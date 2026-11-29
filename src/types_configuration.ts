@@ -132,16 +132,7 @@ export interface AccountKitConfig {
   passwordPolicy?: Partial<PasswordRules>
   /** Google and GitHub providers, for `socialAuthentication`. */
   socialAuthentication?: SocialAuthenticationConfig
-  /**
-   * Expiry rules for tracked browser sessions.
-   *
-   * @example
-   * ```ts
-   * import type { SessionManagementConfig } from '@kevinjohn/adonisjs-account-kit/types'
- *
- * const sessionManagement: SessionManagementConfig = { idleExpiry: '30d', absoluteExpiry: '90d' }
-   * ```
-   */
+  /** Options for `sessionManagement`. */
   sessionManagement?: SessionManagementConfig
   /**
    * Application data for the account export. Runs inside the export transaction; return a
@@ -164,7 +155,16 @@ export interface AccountDeletionConfig {
   invitations?: 'keep' | 'revoke'
 }
 
-/** Options for `sessionManagement`. */
+/**
+ * Expiry rules for tracked browser sessions.
+ *
+ * @example
+ * ```ts
+ * import type { SessionManagementConfig } from '@kevinjohn/adonisjs-account-kit/types'
+ *
+ * const sessionManagement: SessionManagementConfig = { idleExpiry: '30d', absoluteExpiry: '90d' }
+ * ```
+ */
 export interface SessionManagementConfig {
   /** A sign-in unused for this long is signed out. Default `30d`; must exceed five minutes. */
   idleExpiry?: string | number
