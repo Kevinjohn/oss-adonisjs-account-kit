@@ -96,7 +96,8 @@ the rows and revision change. On commit, the post-commit credential observer run
 provisional until the outer transaction commits. If revocation rejects, roll back the transaction.
 Observer failures throw `E_ACCOUNT_KIT_POST_COMMIT` from the revocation call when it owns the
 transaction, or from `TransactionManager.run` when you use its transaction. For a transaction
-created directly by Lucid, its after-commit runner handles observer failures.
+created directly by Lucid, enable `NODE_DEBUG=account-kit:transaction` to see a diagnostic
+when a revocation observer fails. Remaining after-commit callbacks still run.
 
 ### Rows bound to a sign-in
 

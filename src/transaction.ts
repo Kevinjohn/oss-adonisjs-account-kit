@@ -3,6 +3,7 @@ import { RuntimeException } from '@adonisjs/core/exceptions'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { performance } from 'node:perf_hooks'
 import type { Database } from '@adonisjs/lucid/database'
+import { debugTransaction } from './debug.ts'
 import { E_ACCOUNT_KIT_POST_COMMIT } from './errors.ts'
 import type { Trx } from './types.ts'
 
@@ -337,8 +338,18 @@ export function afterTransactionCommit(trx: Trx, followUp: CommitFollowUp): void
 
   trx.after('commit', async () => {
     // Lucid's commit query can resolve before Knex reports a deferred constraint failure.
-    await trx.getWriteClient().executionPromise
-    await followUp()
+    const committed = await trx.getWriteClient().executionPromise.then(
+      () => true,
+      () => false
+    )
+    if (!committed) return
+
+    try {
+      await followUp()
+    } catch {
+      // Lucid stops running after-commit hooks on the first rejection.
+      debugTransaction('Account change committed but a follow-up failed')
+    }
   })
 }
 

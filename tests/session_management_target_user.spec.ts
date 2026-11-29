@@ -228,6 +228,42 @@ for (const strategy of ['session', 'access_tokens'] as const) {
       }
     }).skip(testEngine !== 'pg', 'PostgreSQL only')
 
+    test('a native PostgreSQL observer failure leaves subsequent commit callbacks intact', async ({
+      assert,
+    }) => {
+      const first = await insertUser(kit)
+      const second = await insertUser(kit, { email: 'second@example.test' })
+      const seen: UserId[] = []
+      const account = service({
+        onLifecycleNotification: async (event) => {
+          if (event.type !== 'sessions.revoked_all') return
+          seen.push(event.userId)
+          if (event.userId === first.id) throw new Error('observer failed')
+        },
+      })
+      const firstCurrent = await signIn(account, first.id, first.email, 'First')
+      const secondCurrent = await signIn(account, second.id, second.email, 'Second')
+      const revoke = account.authentication.sessions.revokeAllForUser
+      let applicationObservedCommit = false
+
+      await kit.db.transaction(async (trx) => {
+        assert.deepEqual(await revoke({ userId: first.id, trx }), { revokedCount: 1 })
+        assert.deepEqual(await revoke({ userId: second.id, trx }), { revokedCount: 1 })
+        trx.after('commit', () => {
+          applicationObservedCommit = true
+        })
+        assert.deepEqual(seen, [])
+      })
+
+      assert.deepEqual(seen, [first.id, second.id])
+      assert.isTrue(applicationObservedCommit)
+      for (const current of [firstCurrent, secondCurrent])
+        await assert.rejects(
+          () => account.authentication.current(current),
+          E_ACCOUNT_KIT_INVALID_SESSION
+        )
+    }).skip(testEngine !== 'pg', 'PostgreSQL only')
+
     test('requires the SQLite writer lock for caller-owned transactions', async ({ assert }) => {
       const user = await insertUser(kit)
       const account = service()
