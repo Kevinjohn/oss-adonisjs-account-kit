@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.0 - 2026-11-29
+
 - **Breaking:** Move admission to [`@kevinjohn/adonisjs-account-admission`](https://github.com/Kevinjohn/oss-adonisjs-account-admission). Update admission imports and provider registration, and use the companion package's `admission:*` commands. Keep existing `account_admissions` data and migrations.
 - Expose `kit.users.findById`, `kit.users.findByEmail` and `kit.users.lock` for companion packages to use the configured adapter and user table. On SQLite, locking requires the transaction from `TransactionManager.run` or an Account Kit hook.
 - Expose `kit.authentication.assertGuard` for guard compatibility checks and `readIsoTimestamp` from `/transaction` for UTC timestamp serialization.
