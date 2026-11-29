@@ -1,4 +1,5 @@
 // Lists and revokes the places a user is signed in, for session and access-token guards.
+import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import { requireCurrentAccountInTransaction } from './authentication.ts'
@@ -13,8 +14,8 @@ import {
   E_ACCOUNT_KIT_SESSION_NOT_FOUND,
   E_ACCOUNT_KIT_USER_NOT_FOUND,
 } from './errors.ts'
-import { sessionTable } from './session_tracking.ts'
-import { readIsoTimestamp } from './timestamps.ts'
+import { clampSessionExpiry, sessionTable } from './session_tracking.ts'
+import { readIsoTimestamp, readTimestamp } from './timestamps.ts'
 import { hashToken } from './tokens.ts'
 import { afterTransactionCommit, assertSQLiteWriterLock } from './transaction.ts'
 import type {
@@ -180,14 +181,25 @@ export function createSignInRegistry(
           .select('id', target.label, 'created_at', target.lastSeen, 'expires_at')
           .where(target.owner, userId)
           .orderBy('id', 'desc')
-        const now = Date.now()
+        const now = DateTime.utc().toMillis()
+        const absoluteExpiry =
+          deps.config.authentication?.strategy === 'session'
+            ? deps.config.sessionManagement.absoluteExpiry
+            : undefined
         return rows
           .map((row) => ({
             id: Number(row.id),
             label: (row.label as string | null) ?? null,
             createdAt: readIsoTimestamp(row.created_at),
             lastSeenAt: readIsoTimestamp(row.last_seen_at),
-            expiresAt: readIsoTimestamp(row.expires_at),
+            expiresAt:
+              absoluteExpiry === undefined
+                ? readIsoTimestamp(row.expires_at)
+                : clampSessionExpiry(
+                    readTimestamp(row.expires_at)!,
+                    readTimestamp(row.created_at)!,
+                    absoluteExpiry
+                  ).toISO(),
             current: isSameId(row.id, target.currentId),
           }))
           .filter((row) => row.expiresAt === null || Date.parse(row.expiresAt) > now) as SignIn[]
