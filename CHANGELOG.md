@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in local screening for common passwords and account or application terms, plus optional Have I Been Pwned screening for new passwords.
+
 ## 0.11.0 - 2026-11-29
 
 - **Breaking:** Move admission to [`@kevinjohn/adonisjs-account-admission`](https://github.com/Kevinjohn/oss-adonisjs-account-admission). Update admission imports and provider registration, and use the companion package's `admission:*` commands. Keep existing `account_admissions` data and migrations.

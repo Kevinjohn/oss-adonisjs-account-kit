@@ -5,6 +5,8 @@ import { transaction } from './db.ts'
 import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } from './effects.ts'
 import { E_ACCOUNT_KIT_INVALID_INPUT } from './errors.ts'
 import { isPasswordAllowed } from './password.ts'
+import { screenAccountEmail, screenPasswordLocally } from './password_screening.ts'
+import { screenBreachedPassword } from './breached_password.ts'
 import { rememberPasswordChangeRevision } from './password_change_revision.ts'
 import { preparePassword, storePassword } from './password_hashing.ts'
 import { clearRecoveryTokens } from './credential_cleanup.ts'
@@ -17,12 +19,17 @@ export async function changePassword(
   deps: ServiceDependencies,
   input: ChangePasswordInput
 ): Promise<{ revision: string | null }> {
-  if (!isPasswordAllowed(input.newPassword, deps.config.passwordPolicy))
+  const newPassword = input.newPassword
+  const policy = deps.config.passwordPolicy
+  if (!isPasswordAllowed(newPassword, policy))
     throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid new password')
 
+  screenPasswordLocally(newPassword, policy, input.contextWords, 'newPassword')
+
   await deps.throttler.consume('identity:user', String(input.actorId), deps.config.throttle)
+  await screenBreachedPassword(newPassword, policy.breached, 'newPassword')
   const operationId = randomUUID()
-  const password = await preparePassword(deps.config.users, input.newPassword)
+  const password = await preparePassword(deps.config.users, newPassword)
   const { value: changed, fault } = await settleCommitted(
     transaction(deps.db, async (trx) => {
       const actor = await confirmActor(deps.config, trx, {
@@ -31,6 +38,7 @@ export async function changePassword(
         recentProof: input.recentProof,
         purpose: 'password_change',
       })
+      screenAccountEmail(newPassword, actor.email, policy, 'newPassword')
       await storePassword(deps.config.users, actor.id, password, trx)
       if (actor.unverifiedEmail !== null && actor.unverifiedEmail !== actor.email)
         await deps.config.users.setUnverifiedEmail(actor.id, null, trx)

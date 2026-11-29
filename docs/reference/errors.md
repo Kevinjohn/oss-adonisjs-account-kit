@@ -55,7 +55,7 @@ JSON entry adds `field` when the error names one:
 never carries `field`. The headers include `Vary: Accept`; append it with `ctx.response.vary` so an
 existing `Vary` value is kept. The entry
 adds `committed: true` for `E_ACCOUNT_KIT_POST_COMMIT`; `E_ACCOUNT_KIT_DELIVERY` is a committed delivery-only failure
-without that marker. Every 5xx error returns `E_ACCOUNT_KIT_OPERATION_FAILED`. `E_ACCOUNT_KIT.handle`
+without that marker. Internal 5xx errors return `E_ACCOUNT_KIT_OPERATION_FAILED`. A required password screening outage has its own 503 code. `E_ACCOUNT_KIT.handle`
 renders the same masked envelope when a package error reaches the AdonisJS exception handler from
 your own routes, and that handler reports 5xx errors to the application log. Managed routes log a
 masked 5xx error with the route name through the request logger; when you call
@@ -131,8 +131,8 @@ credentials, or callback causes in the response.
 When the application uses [`@adonisjs/i18n`](https://docs.adonisjs.com/guides/digging-deeper/i18n),
 pass the request's `ctx.i18n` as `i18n`. The message for code `X` is looked up as `errors.X`, with
 the English message as the fallback, the same keys the [managed routes](../guide/managed-http.md) use.
-The key is the public `code` the response carries. That is the error's own code, except that every
-5xx returns `E_ACCOUNT_KIT_OPERATION_FAILED`, `E_ACCOUNT_KIT_AUTHORIZATION` returns `E_ACCOUNT_KIT_FORBIDDEN`,
+The key is the public `code` the response carries. That is the error's own code, except that internal
+5xx failures return `E_ACCOUNT_KIT_OPERATION_FAILED`, `E_ACCOUNT_KIT_AUTHORIZATION` returns `E_ACCOUNT_KIT_FORBIDDEN`,
 and `E_ACCOUNT_KIT_INVALID_SESSION` returns `E_INVALID_CREDENTIALS`. These are the keys and their English
 messages for `resources/lang/<locale>/errors.json`:
 
@@ -145,6 +145,10 @@ messages for `resources/lang/<locale>/errors.json`:
   "E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED": "The account request conflicts with an existing account.",
   "E_ACCOUNT_KIT_IDENTITY_NOT_CONFIRMED": "Current identity proof could not be confirmed.",
   "E_INVALID_CREDENTIALS": "Authentication failed.",
+  "E_ACCOUNT_KIT_COMMON_PASSWORD": "Choose a less common password.",
+  "E_ACCOUNT_KIT_CONTEXT_PASSWORD": "Choose a password that does not contain account or application terms.",
+  "E_ACCOUNT_KIT_BREACHED_PASSWORD": "Choose a password that has not appeared in a data breach.",
+  "E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE": "Password screening is temporarily unavailable. Try again.",
   "E_ACCOUNT_KIT_INVALID_INPUT": "Account request rejected.",
   "E_ACCOUNT_KIT_INVALID_TOKEN": "This link is invalid or expired.",
   "E_ACCOUNT_KIT_INVITATION_NOT_FOUND": "Invitation not found.",
@@ -177,6 +181,10 @@ managed routes keeps one `errors.json` for both.
 | `E_ACCOUNT_KIT_ADAPTER_CONTRACT`                      | `E_ACCOUNT_KIT_ADAPTER_CONTRACT`                      |    500 | The token guard gave a managed route no token, identifier or bearer value.                                                                                   | Fix the callback or guard. Clients get `E_ACCOUNT_KIT_OPERATION_FAILED`. Managed routes and the AdonisJS exception handler log it; `accountErrorResponse` callers must.    |
 | `E_ACCOUNT_KIT_INVALID_ACCESS_DECISION`               | `E_ACCOUNT_KIT_INVALID_ACCESS_DECISION`               |    500 | The application canAccess callback returned a non-boolean value; clients receive the masked operation-failed response.                                       | Fix the callback to return a boolean. Clients receive `E_ACCOUNT_KIT_OPERATION_FAILED`; the raw cause stays in private logs.                                               |
 | `E_ACCOUNT_KIT_INVALID_INPUT`                         | `E_ACCOUNT_KIT_INVALID_INPUT`                         |    422 | Input fails a package rule, for example a password outside the policy or a malformed email.                                                                  | Validate with VineJS first so users see field errors; treat this as the last line of defence.                                                                              |
+| `E_ACCOUNT_KIT_COMMON_PASSWORD`                       | `E_ACCOUNT_KIT_COMMON_PASSWORD`                       |    422 | The password matches a bundled common password.                                                                                                              | Choose a less common password.                                                                                                                                             |
+| `E_ACCOUNT_KIT_CONTEXT_PASSWORD`                      | `E_ACCOUNT_KIT_CONTEXT_PASSWORD`                      |    422 | The password contains an account or application term.                                                                                                        | Choose a password that does not contain account or application terms.                                                                                                      |
+| `E_ACCOUNT_KIT_BREACHED_PASSWORD`                     | `E_ACCOUNT_KIT_BREACHED_PASSWORD`                     |    422 | The password appears in the breach corpus.                                                                                                                   | Choose a password that has not appeared in a data breach.                                                                                                                  |
+| `E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE`        | `E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE`        |    503 | A required breach check could not complete.                                                                                                                  | Password screening is temporarily unavailable. Try again.                                                                                                                  |
 | `E_ACCOUNT_KIT_INVALID_TOKEN`                         | `E_ACCOUNT_KIT_INVALID_TOKEN`                         |    400 | A proof token is malformed, unknown, used or expired.                                                                                                        | Show "this link is invalid or has expired" and offer to send a new one.                                                                                                    |
 | `E_ACCOUNT_KIT_THROTTLED`                             | `E_ACCOUNT_KIT_THROTTLED`                             |    429 | A rate limit is spent. `retryAfterSeconds` says when to retry.                                                                                               | Return 429 with `Retry-After`. Tune budgets with `throttle` and `invitationThrottle`.                                                                                      |
 | `E_ACCOUNT_KIT_AUTHORIZATION`                         | `E_ACCOUNT_KIT_AUTHORIZATION`                         |    403 | An `authorize` callback denied the action, or public registration is closed.                                                                                 | Check the actor's role in your `authorize` callbacks, or the `registration.availability` setting.                                                                          |

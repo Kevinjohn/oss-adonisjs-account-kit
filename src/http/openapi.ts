@@ -116,6 +116,8 @@ function buildErrorResponses(route: ManagedRoute, hasInput: boolean, conflict: b
     'Retry-After': { $ref: '#/components/headers/RetryAfter' },
   })
   responses[500] = error('The operation failed.')
+  if (schemas.setsPassword)
+    responses[503] = error('Required password screening is temporarily unavailable.')
   return responses
 }
 

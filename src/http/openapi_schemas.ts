@@ -36,6 +36,8 @@ export interface EndpointSchemas {
   success: (strategy: Strategy) => Record<number, EndpointResponse>
   /** The endpoint can report a conflict with existing account state (409). */
   conflict?: true
+  /** A new password can require a successful breach check (503 when unavailable). */
+  setsPassword?: true
   /** A public endpoint that authenticates its caller: a failed sign-in is a 401 or 403. */
   authenticates?: true
   /** A public endpoint that can refuse the caller (403) without authenticating them. */
@@ -79,6 +81,7 @@ type Strategy = 'session' | 'access_tokens'
 
 export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas> = {
   'auth.signup': {
+    setsPassword: true,
     summary: 'Register with email and password, then sign in',
     description: `${policyNote} An email that is already registered is reported as a 422 \`unique\` error on \`email\`.`,
     requestBody: () =>
@@ -137,6 +140,7 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
     success: valid,
   },
   'auth.passwordReset.complete': {
+    setsPassword: true,
     summary: 'Set a new password from a reset link',
     description: policyNote,
     requestBody: () =>
@@ -151,6 +155,7 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
     success: valid,
   },
   'auth.emailVerification.complete': {
+    setsPassword: true,
     summary: 'Verify the email address and set a password',
     description: policyNote,
     requestBody: () =>
@@ -165,6 +170,7 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
     success: ok('The invitation is valid.', closed({ email: string(), role: string() })),
   },
   'auth.invitation.accept': {
+    setsPassword: true,
     summary: 'Accept an invitation and create the account',
     description: policyNote,
     requestBody: () =>
@@ -226,6 +232,7 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
     conflict: true,
   },
   'account.password.change': {
+    setsPassword: true,
     summary: 'Change the password',
     description: `Requires \`currentPassword\` or a \`recentProof\` for \`password_change\`. ${policyNote}`,
     requestBody: () =>

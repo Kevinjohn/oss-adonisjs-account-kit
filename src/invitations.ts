@@ -21,6 +21,8 @@ import {
   type E_ACCOUNT_KIT_POST_COMMIT,
 } from './errors.ts'
 import { isPasswordAllowed } from './password.ts'
+import { screenAccountEmail, screenPasswordLocally } from './password_screening.ts'
+import { screenBreachedPassword } from './breached_password.ts'
 import { buildPasswordAttributes, preparePassword } from './password_hashing.ts'
 import { mapRegistrationFields } from './registration_fields.ts'
 import { toInvitation, type InvitationDatabaseRow } from './invitation_rows.ts'
@@ -47,12 +49,16 @@ export async function acceptInvitation(
   deps: Pick<ServiceDependencies, 'config' | 'db'>,
   input: InvitationsAcceptInput
 ): Promise<AccountUser> {
-  if (!isPasswordAllowed(input.password, deps.config.passwordPolicy))
+  const newPassword = input.password
+  const policy = deps.config.passwordPolicy
+  if (!isPasswordAllowed(newPassword, policy))
     throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid password')
   if (!isTokenShaped(input.token)) throw new E_ACCOUNT_KIT_INVALID_TOKEN()
+  screenPasswordLocally(newPassword, policy, input.contextWords, 'password')
+  await screenBreachedPassword(newPassword, policy.breached, 'password')
   const registrationData = await mapRegistrationFields(deps.config, input.registrationData)
   const operationId = randomUUID()
-  const password = await preparePassword(deps.config.users, input.password)
+  const password = await preparePassword(deps.config.users, newPassword)
 
   let result: { user: AccountUser; invitationIds: number[] }
   let fault: InstanceType<typeof E_ACCOUNT_KIT_POST_COMMIT> | undefined
@@ -67,6 +73,7 @@ export async function acceptInvitation(
           .select('email')
           .first()
         if (!candidate) throw new E_ACCOUNT_KIT_INVALID_TOKEN()
+        screenAccountEmail(newPassword, candidate.email, policy, 'password')
         if (await deps.config.users.findByEmail(candidate.email, trx))
           throw new E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED()
         // Claim the unique user email before consuming invitation rows, matching automatic

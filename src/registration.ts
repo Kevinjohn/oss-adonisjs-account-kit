@@ -10,6 +10,8 @@ import {
   E_ACCOUNT_KIT_INVALID_INPUT,
 } from './errors.ts'
 import { isPasswordAllowed } from './password.ts'
+import { screenAccountEmail, screenPasswordLocally } from './password_screening.ts'
+import { screenBreachedPassword } from './breached_password.ts'
 import { buildPasswordAttributes, preparePassword } from './password_hashing.ts'
 import { mapRegistrationFields } from './registration_fields.ts'
 import { generateToken, hashToken } from './tokens.ts'
@@ -31,14 +33,19 @@ export async function register(
     throw new E_ACCOUNT_KIT_AUTHORIZATION('Registration is closed')
   if (!isEmailShaped(input.email)) throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid email')
   const email = normalizeEmail(input.email)
-  if (!isPasswordAllowed(input.password, deps.config.passwordPolicy))
+  const newPassword = input.password
+  const policy = deps.config.passwordPolicy
+  if (!isPasswordAllowed(newPassword, policy))
     throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid password')
 
+  screenPasswordLocally(newPassword, policy, input.contextWords, 'password')
+  screenAccountEmail(newPassword, email, policy, 'password')
+  await screenBreachedPassword(newPassword, policy.breached, 'password')
   const registrationData = await mapRegistrationFields(deps.config, input.registrationData)
 
   const token = generateToken(deps.config.tokenSecretLength)
   const operationId = randomUUID()
-  const password = await preparePassword(deps.config.users, input.password)
+  const password = await preparePassword(deps.config.users, newPassword)
   let created: AccountUser
   let fault: InstanceType<typeof E_ACCOUNT_KIT_POST_COMMIT> | undefined
   try {
