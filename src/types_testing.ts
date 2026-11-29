@@ -54,3 +54,26 @@ export interface CapturedNotification {
 export type AccountKitOverrides = {
   [Capability in Exclude<keyof AccountKit, 'managedHttp'>]?: Partial<AccountKit[Capability]>
 }
+
+/** A test scope that restores the original Account Kit service when disposed. */
+export interface AccountKitFake extends Disposable {
+  /**
+   * Restore the original methods early. Subsequent calls have no effect.
+   *
+   * @example
+   * ```ts
+   * fake.restore()
+   * ```
+   */
+  restore(): void
+
+  /**
+   * Restores the service when a `using` binding leaves scope.
+   *
+   * @example
+   * ```ts
+   * fake[Symbol.dispose]()
+   * ```
+   */
+  [Symbol.dispose](): void
+}

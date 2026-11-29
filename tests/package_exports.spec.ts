@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { Kernel } from '@adonisjs/core/ace'
 import { test } from '@japa/runner'
+import type { VerificationInspectInput } from '../src/types.ts'
 import type { AccountKitCommandsLoader } from '../src/types_commands.ts'
 import { bootTestApp } from './helpers/app.ts'
 import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
@@ -152,7 +153,12 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
       assert.equal(service.default, first)
       {
         using fake = await testing.fakeAccountKit(built.app, {
-          emailVerification: { inspect: async () => true },
+          emailVerification: {
+            inspect: async (input) => {
+              expectTypeOf(input).toEqualTypeOf<VerificationInspectInput>()
+              return true
+            },
+          },
         })
         assert.isFunction(fake.restore)
         assert.isTrue(await service.default.emailVerification.inspect({ token: 'unissued-token' }))

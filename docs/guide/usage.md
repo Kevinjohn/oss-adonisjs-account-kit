@@ -314,22 +314,21 @@ Methods you leave out still call the original implementation.
 ```ts
 import app from '@adonisjs/core/services/app'
 import { test } from '@japa/runner'
-import { errors } from '@kevinjohn/adonisjs-account-kit'
 import { fakeAccountKit } from '@kevinjohn/adonisjs-account-kit/testing'
 
-test('rejects an expired email verification link', async ({ client }) => {
+test('reports a valid email verification link', async ({ client }) => {
   using fake = await fakeAccountKit(app, {
     emailVerification: {
-      complete: async () => {
-        throw new errors.E_ACCOUNT_KIT_INVALID_TOKEN()
-      },
+      inspect: async ({ token }) => token === 'verification-test-token',
     },
   })
+  void fake
 
   const response = await client
-    .visit('accountKit.auth.emailVerification.complete', { token: 'expired-test-token' })
-    .json({ password: 'test-password-903' })
-  response.assertStatus(400)
+    .visit('accountKit.auth.emailVerification.inspect', { token: 'verification-test-token' })
+    .send()
+  response.assertStatus(200)
+  response.assertBody({ valid: true })
 })
 ```
 

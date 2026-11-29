@@ -1,7 +1,7 @@
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import type { ApplicationService } from '@adonisjs/core/types'
 import { AccountKitFakes } from '../account_kit_fakes.ts'
-import type { AccountKitOverrides } from '../types_testing.ts'
+import type { AccountKitFake, AccountKitOverrides } from '../types_testing.ts'
 
 /**
  * Temporarily replace selected methods on the app's Account Kit service. Use `await` to
@@ -15,9 +15,13 @@ import type { AccountKitOverrides } from '../types_testing.ts'
  * using fake = await fakeAccountKit(app, {
  *   emailVerification: { complete: async () => 'verified' },
  * })
+ * void fake
  * ```
  */
-export async function fakeAccountKit(app: ApplicationService, overrides: AccountKitOverrides) {
+export async function fakeAccountKit(
+  app: ApplicationService,
+  overrides: AccountKitOverrides
+): Promise<AccountKitFake> {
   if (!app.container.hasBinding(AccountKitFakes)) {
     throw new RuntimeException('Register the Account Kit provider before installing a test fake')
   }
@@ -25,4 +29,4 @@ export async function fakeAccountKit(app: ApplicationService, overrides: Account
   return fakes.install(overrides)
 }
 
-export type { AccountKitOverrides } from '../types_testing.ts'
+export type { AccountKitFake, AccountKitOverrides } from '../types_testing.ts'
