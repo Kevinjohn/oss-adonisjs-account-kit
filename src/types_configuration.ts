@@ -198,6 +198,8 @@ export interface PasswordRules {
  *
  * @example
  * ```ts
+ * import type { BreachedPasswordPolicy } from '@kevinjohn/adonisjs-account-kit/types'
+ *
  * const breached: BreachedPasswordPolicy = { failureMode: 'closed', timeoutMs: 1000 }
  * ```
  */

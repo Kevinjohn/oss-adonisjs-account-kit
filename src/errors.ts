@@ -120,6 +120,8 @@ class CommonPasswordException extends AccountKitException {
  *
  * @example
  * ```ts
+ * import { E_ACCOUNT_KIT_COMMON_PASSWORD } from '@kevinjohn/adonisjs-account-kit'
+ *
  * throw new E_ACCOUNT_KIT_COMMON_PASSWORD('password')
  * ```
  */
@@ -140,6 +142,8 @@ class ContextPasswordException extends AccountKitException {
  *
  * @example
  * ```ts
+ * import { E_ACCOUNT_KIT_CONTEXT_PASSWORD } from '@kevinjohn/adonisjs-account-kit'
+ *
  * throw new E_ACCOUNT_KIT_CONTEXT_PASSWORD('password')
  * ```
  */
@@ -160,6 +164,8 @@ class BreachedPasswordException extends AccountKitException {
  *
  * @example
  * ```ts
+ * import { E_ACCOUNT_KIT_BREACHED_PASSWORD } from '@kevinjohn/adonisjs-account-kit'
+ *
  * throw new E_ACCOUNT_KIT_BREACHED_PASSWORD('password')
  * ```
  */
@@ -176,6 +182,8 @@ class PasswordScreeningUnavailableException extends AccountKitException {
  *
  * @example
  * ```ts
+ * import { E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE } from '@kevinjohn/adonisjs-account-kit'
+ *
  * throw new E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE()
  * ```
  */

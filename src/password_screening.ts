@@ -6,22 +6,26 @@ import type { PasswordRules } from './types.ts'
 type PasswordField = 'password' | 'newPassword'
 
 const digestBytes = 16
-let commonDigests: Set<string> | undefined
+const commonDigests = Buffer.from(commonPasswordHashes, 'base64')
 
 function normalizeForComparison(value: string): string {
   return value.normalize('NFKC').toLowerCase()
 }
 
 function isCommonPassword(normalized: string): boolean {
-  if (!commonDigests) {
-    const packed = Buffer.from(commonPasswordHashes, 'base64')
-    commonDigests = new Set()
-    for (let offset = 0; offset < packed.length; offset += digestBytes) {
-      commonDigests.add(packed.toString('hex', offset, offset + digestBytes))
-    }
-  }
   const digest = createHash('sha256').update(normalized).digest().subarray(0, digestBytes)
-  return commonDigests.has(digest.toString('hex'))
+  // The packed table holds fixed-width digests sorted by byte value.
+  let first = 0
+  let last = commonDigests.length / digestBytes
+  while (first < last) {
+    const middle = Math.floor((first + last) / 2)
+    const offset = middle * digestBytes
+    const order = digest.compare(commonDigests, offset, offset + digestBytes)
+    if (order === 0) return true
+    if (order < 0) last = middle
+    else first = middle + 1
+  }
+  return false
 }
 
 function containsContextWord(normalized: string, words: readonly string[]): boolean {
