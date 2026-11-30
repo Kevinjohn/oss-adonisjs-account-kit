@@ -25,7 +25,7 @@ For example, `expiresIn: { passwordReset: 3600 }` has the same lifetime as `'1h'
 `users`, `authorize`, `registration.mapFields`, `onInvitationAccepted`,
 `onCredentialsChangedTransaction` and `onAccountDeletingTransaction` may come from the
 `AccountKitCallbackConfiguration` registry instead of the config file; see
-[registering callbacks from a provider](../../README.md#registering-callbacks-from-a-provider).
+[registering callbacks from a provider](#registering-callbacks-from-a-provider).
 Keep application password rules, throttle budgets, and notification delivery policy explicit.
 
 For maintained AdonisJS Mail callbacks, templates, trusted links and delivery classification,
@@ -44,6 +44,41 @@ The callback names distinguish a link provision from a completed-operation notic
 | Magic sign-in link        | `urls.magicLink`         | `notify.magicLinkProvision`         |
 | Password changed          | —                        | `notify.passwordChanged`            |
 | Account deleted           | —                        | `notify.accountDeleted`             |
+
+### Registering callbacks from a provider
+
+To keep application imports out of `config/account_kit.ts`, leave the fields you will register
+unset there. In `adonisrc.ts`, list your application provider before the Account Kit provider and
+before any provider that resolves Account Kit or its configuration during boot. Register once
+from `boot()`. The factory runs when Account Kit configuration first resolves.
+
+```ts
+// providers/package_callbacks_provider.ts
+import type { ApplicationService } from '@adonisjs/core/types'
+import { AccountKitCallbackConfiguration } from '@kevinjohn/adonisjs-account-kit'
+
+export default class PackageCallbacksProvider {
+  constructor(protected app: ApplicationService) {}
+
+  async boot() {
+    const registry = await this.app.container.make(AccountKitCallbackConfiguration)
+    registry.register(async () => {
+      const { users } = await import('#services/account_kit/users')
+      return { users }
+    })
+  }
+}
+```
+
+The factory may return `users`, `authorize`, `mapRegistrationFields` (the config's
+`registration.mapFields`), `onInvitationAccepted`, `onCredentialsChangedTransaction` and
+`onAccountDeletingTransaction`. Resolve services that depend on Account Kit inside the callback
+that uses them. The factory runs as part of building Account Kit, so resolving those services
+there can leave the build waiting on itself. The example imports a users adapter module that
+can load independently.
+
+A field supplied both by the config and the factory, a second registration, or a registration
+after the config first resolved raises `E_ACCOUNT_KIT_INVALID_CONFIGURATION`.
 
 ### Capabilities
 

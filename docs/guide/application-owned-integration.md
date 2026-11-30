@@ -15,6 +15,31 @@ shows a complete AdonisJS application. Its [route table](../../examples/api/star
 [access-token reference](../reference/token-reference.md) give the concrete paths, payloads, guard setup,
 and responses this guide summarises.
 
+## Dynamic providers
+
+If the configure hook cannot inspect `adonisrc.ts`, ensure your dynamic provider list includes
+`@kevinjohn/adonisjs-account-kit/account_kit_provider` exactly once. Keep existing entries.
+If `defineConfig` takes a variable, expose its settings, commands and providers in an object
+literal so the hook can preserve and extend the command list:
+
+```ts
+export default defineConfig({
+  ...applicationConfig,
+  commands: [...(applicationConfig.commands ?? [])],
+  providers: applicationConfig.providers,
+})
+```
+
+After confirming the provider is already registered, rerun:
+
+```sh
+node ace configure @kevinjohn/adonisjs-account-kit --provider-registered
+```
+
+This flag leaves the provider expression as it is while configure completes the remaining
+setup. Then continue with the migrations and doctor command in the
+[manual configure steps](../../README.md#configure-manually).
+
 ## Configuration
 
 Configure the user adapter, enabled capabilities, registration availability, password policy,
