@@ -44,6 +44,23 @@ maximum over 256, or a minimum over the maximum, is rejected. Login still verifi
 password even when a newer policy would reject it. The strength score estimates entropy from
 length and character variety; a long passphrase can score higher without mixed case or symbols.
 
+## Keep account existence private on managed signup
+
+Set `extensions.registration.hideAccountExistence: true` in the
+`ManagedRoutes.register(router, options)` call for public signup. Keep any existing admission
+callback or replacement validator on the same `registration` object.
+
+Eligible new and duplicate requests return HTTP 202 with a generic `message`. Managed signup
+does not sign in or issue a credential in this mode. New accounts still get activation delivery.
+After signup, send users to an inbox prompt and let them sign in separately. The application
+can translate `account_kit.registration.accepted` through its request i18n instance.
+
+Validation, throttling and admission still apply. Admission and validation callbacks must use
+the same policy response for eligible addresses, regardless of account existence. The option
+covers HTTP status, body and headers. Activation delivery still runs after commit and can affect
+response time. Trusted callers of `kit.registration.register` still receive the distinct
+duplicate-email exception.
+
 ## Screen new passwords
 
 The same screening options apply to registration, invitation acceptance, password change, password

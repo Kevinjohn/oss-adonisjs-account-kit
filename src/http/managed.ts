@@ -81,6 +81,9 @@ export function mountManagedRoutes<Credential>(
         profile: Boolean(options.extensions?.profile),
         representAccount: Boolean(options.extensions?.representAccount),
       },
+      ...(options.extensions?.registration?.hideAccountExistence === true
+        ? { signupHidesAccountExistence: true }
+        : {}),
       openapi: options.openapi,
     },
   }

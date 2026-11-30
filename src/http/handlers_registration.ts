@@ -10,6 +10,7 @@ import {
   reportCommittedFailure,
   sendRuleViolationResponse,
   signInLabel,
+  translate,
 } from './response_helpers.ts'
 import { signupValidator } from './validators.ts'
 
@@ -26,6 +27,7 @@ async function signUp<Credential>({
   response.header('Cache-Control', 'no-store')
   const registration = options.extensions?.registration
   const admit = registration?.admit
+  const hideAccountExistence = registration?.hideAccountExistence === true
   kit.managedHttp.assertPublicRegistration(typeof admit === 'function')
   await kit.managedHttp.consume({ endpoint: route.name, clientKey: request.ip() })
   const input = registration?.validate
@@ -45,15 +47,28 @@ async function signUp<Credential>({
       )
     else await kit.registration.register(signup)
   } catch (error) {
-    if (error instanceof E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED)
-      return sendRuleViolationResponse(
-        context,
-        'email',
-        'unique',
-        'The email has already been taken.'
+    if (error instanceof E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED) {
+      if (!hideAccountExistence)
+        return sendRuleViolationResponse(
+          context,
+          'email',
+          'unique',
+          'The email has already been taken.'
+        )
+      context.logger?.info(
+        { operation: route.name, outcome: 'already_registered' },
+        'Managed signup did not create an account'
       )
-    if (!reportCommittedFailure(context, route.name, error)) throw error
+    } else if (!reportCommittedFailure(context, route.name, error)) throw error
   }
+  if (hideAccountExistence)
+    return response.accepted({
+      message: translate(
+        context,
+        'account_kit.registration.accepted',
+        'If a new account can be created, check your email for an activation link.'
+      ),
+    })
   let result: { account: CurrentAccount; credential: Credential }
   try {
     result = await kit.authentication.login(

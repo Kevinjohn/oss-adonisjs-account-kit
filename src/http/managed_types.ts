@@ -58,14 +58,31 @@ export interface ManagedGuard<Credential> {
 /**
  * Optional overrides for the managed routes: wording, social sign-in, replacement validators and
  * the account representation.
+ *
+ * @example
+ * ```ts
+ * const extensions: ManagedExtensions = {
+ *   registration: { hideAccountExistence: true },
+ * }
+ * ```
  */
 export interface ManagedExtensions {
   /** Public wording only; the stable status and machine code cannot be changed. */
   message?: ManagedMessage
   /** Social sign-in routes. Required when `socialAuthentication` is mounted. */
   social?: ManagedSocialExtension
-  /** Overrides signup admission and request validation. */
+  /** Overrides signup admission, request validation and the public response. */
   registration?: {
+    /**
+     * Answer eligible new and duplicate signups with the same 202 response without signing in.
+     * Keep activation delivery for accounts that are created.
+     *
+     * @example
+     * ```ts
+     * registration: { hideAccountExistence: true }
+     * ```
+     */
+    hideAccountExistence?: boolean
     /**
      * Application creation policy, required for managed signup in application mode. The email
      * is normalized from validated input. Resolve to admit, or throw to reject. Any writes made
