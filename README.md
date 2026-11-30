@@ -94,7 +94,11 @@ Requesting a password reset from a controller while preserving anti-enumeration 
 ```ts
 import app from '@adonisjs/core/services/app'
 import type { HttpContext } from '@adonisjs/core/http'
-import { AccountKit, errors } from '@kevinjohn/adonisjs-account-kit'
+import {
+  AccountKit,
+  E_ACCOUNT_KIT_DELIVERY,
+  E_ACCOUNT_KIT_POST_COMMIT,
+} from '@kevinjohn/adonisjs-account-kit'
 
 export default class PasswordResetsController {
   async request({ request, response, logger }: HttpContext) {
@@ -105,12 +109,8 @@ export default class PasswordResetsController {
         clientKey: request.ip(),
       })
     } catch (error) {
-      if (!(
-        error instanceof errors.E_ACCOUNT_KIT_DELIVERY ||
-        error instanceof errors.E_ACCOUNT_KIT_POST_COMMIT
-      )) {
+      if (!(error instanceof E_ACCOUNT_KIT_DELIVERY || error instanceof E_ACCOUNT_KIT_POST_COMMIT))
         throw error
-      }
       logger.error({ code: error.code }, 'password reset follow-up failed')
     }
 
@@ -122,6 +122,15 @@ export default class PasswordResetsController {
 Use `accountKitSessionGuard` (`@kevinjohn/adonisjs-account-kit/auth`) in `config/auth.ts` for
 session auth with Japa `loginAs(user)`. Package exceptions are exported under `errors` with stable
 `E_*` codes and HTTP statuses; see the [error reference](docs/reference/errors.md).
+
+### Registering callbacks from a provider
+
+To avoid importing application services from `config/account_kit.ts`, register callbacks such as
+`users`, `authorize` or `onInvitationAccepted` from an application provider's `boot()` via
+`AccountKitCallbackConfiguration` (listed before
+`@kevinjohn/adonisjs-account-kit/account_kit_provider` in `adonisrc.ts`). Resolve application
+services inside the callbacks rather than the factory body so container resolution cannot cycle. See
+the [usage guide](docs/guide/usage.md) for the full pattern.
 
 ## Ecosystem
 
