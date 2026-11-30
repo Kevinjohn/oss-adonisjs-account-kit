@@ -100,12 +100,9 @@ function assertAuthenticationChoices(input: unknown): void {
     assertBoolean(token.revocation, 'authentication.token.revocation')
     assertString(token.lifetime, 'authentication.token.lifetime')
     assertStringArray(token.abilities, 'authentication.token.abilities')
-    if (
-      !(token.abilities as string[]).length ||
-      (token.abilities as string[]).some((value) => !value.trim())
-    )
+    if ((token.abilities as string[]).some((value) => !value.trim()))
       throw new InvalidArgumentsException(
-        'authentication.token.abilities: provide non-empty abilities'
+        'authentication.token.abilities: ability names cannot be blank'
       )
     try {
       expiresAt(DateTime.utc(), token.lifetime as string)

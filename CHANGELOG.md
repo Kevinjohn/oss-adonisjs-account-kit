@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking:** Managed bearer tokens now default to a one-hour lifetime and no abilities. Set `tokenAbilities: ['*']` to explicitly grant all abilities, or `tokenExpiresIn: 'provider'` to delegate expiry to the host provider. Existing tokens retain their issued abilities and expiry.
+
 ## 0.13.0 - 2026-11-30
 
 ### Added

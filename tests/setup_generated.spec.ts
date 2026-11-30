@@ -372,7 +372,7 @@ test.group('setup generated sources', (group) => {
     choices.authentication = {
       strategy: 'access_tokens',
       guard: 'api',
-      token: { revocation: true, lifetime: '7d', abilities: ['*'] },
+      token: { revocation: true, lifetime: '1h', abilities: [] },
       applicationRouteRevocation: true,
     }
     const plan = await planSetup(choices, await inspectSetup(root), { timestamp: 1234 })
@@ -380,8 +380,11 @@ test.group('setup generated sources', (group) => {
       path.endsWith('create_password_reset_tokens.ts')
     )!
     const guard = plan.changes.find(({ path }) => path === 'app/services/account_kit_guard.ts')!
+    const config = plan.changes.find(({ path }) => path === 'config/account_kit.ts')!
     assert.include(migration.content, "table.string('tokenable_id', 254)")
     assert.include(guard.content, '"access_tokens"')
+    assert.include(config.content, 'tokenExpiresIn: "1h"')
+    assert.include(config.content, 'tokenAbilities: []')
     assert.notInclude(plan.endpoints, 'auth.csrf')
     assert.notInclude(
       plan.changes.find(({ path }) => path === 'adonisrc.ts')!.content,

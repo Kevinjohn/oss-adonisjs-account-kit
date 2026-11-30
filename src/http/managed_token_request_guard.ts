@@ -34,6 +34,7 @@ export class ManagedTokenRequestGuard<User> implements ManagedTokenRequestGuardC
   ) => {
     const model = await this.#options.loadUser()
     const user = await model.findOrFail(userId)
+    // Resolved configuration passes null only when expiry belongs to the provider.
     const createOptions = {
       ...(expiresIn === null ? {} : { expiresIn }),
       ...(issue?.name ? { name: issue.name } : {}),

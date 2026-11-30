@@ -23,10 +23,32 @@ test.group('authentication configuration', () => {
       canAccess: config.authentication?.canAccess,
       clientLimit: { requests: 10, duration: '1m' },
       identityLimit: { requests: 5, duration: '1m', blockDuration: '20m' },
-      tokenAbilities: ['*'],
-      tokenExpiresIn: null,
+      tokenAbilities: [],
+      tokenExpiresIn: '1h',
       tokenTable: 'auth_access_tokens',
     })
+  })
+
+  test('preserves explicit abilities and allows deliberate provider expiry', ({ assert }) => {
+    for (const [abilities, expiry, resolvedExpiry] of [
+      [['profile:read'], '30m', '30m'],
+      [['*'], 'provider', null],
+    ] as const) {
+      const { authentication } = defineConfig(
+        makeConfig({
+          users,
+          enabled: [],
+          authentication: {
+            strategy: 'access_tokens',
+            guard: 'api',
+            tokenAbilities: [...abilities],
+            tokenExpiresIn: expiry,
+          },
+        })
+      )
+      assert.deepEqual(authentication?.tokenAbilities, [...abilities])
+      assert.equal(authentication?.tokenExpiresIn, resolvedExpiry)
+    }
   })
 
   test('rejects unsupported topology and malformed authentication options', ({ assert }) => {
@@ -52,7 +74,7 @@ test.group('authentication configuration', () => {
         { strategy: 'session', guard: 'web', identityLimit: { blockDuration: 'bad' } },
         'identityLimit.blockDuration',
       ],
-      [{ strategy: 'access_tokens', guard: 'api', tokenAbilities: [] }, 'tokenAbilities'],
+      [{ strategy: 'access_tokens', guard: 'api', tokenAbilities: [' '] }, 'tokenAbilities'],
       [{ strategy: 'access_tokens', guard: 'api', tokenExpiresIn: 'bad' }, 'TTL must'],
       [{ strategy: 'access_tokens', guard: 'api', tokenTable: 'bad-name' }, 'tokenTable'],
     ]
