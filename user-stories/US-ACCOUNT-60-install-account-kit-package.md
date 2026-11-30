@@ -5,7 +5,7 @@ As an application operator, I want to run the package's configure step so that a
 **Status:** Operator
 **Access:** Requires shell access to the application. Existing generated config and migration files are kept; codemods update application registration and environment declarations. The operator still runs the migrations and reviews the generated config.
 **Entry:** Install `@adonisjs/limiter` and add the current Account Kit GitHub release archive with `pnpm`. Then run `node ace configure @kevinjohn/adonisjs-account-kit [--users-table] [--user-id-type] [--provider-registered] [--migration-directory=path]` for application-owned integration. [US-ACCOUNT-31](US-ACCOUNT-31-configure-account-kit.md) covers guided setup.
-**Documentation:** [Install the v0.12.0 archive](../README.md#install), [Getting started](../docs/guide/getting-started.md#1-install), [Custom schema](../docs/guide/custom-schema.md)
+**Documentation:** [Install the v0.13.0 archive](../README.md#install), [Getting started](../docs/guide/getting-started.md#1-install), [Custom schema](../docs/guide/custom-schema.md)
 **Source:** [`configure.ts`](../configure.ts), exported as `configure` from [`index.ts`](../index.ts)
 **Coverage:** [`tests/configure.spec.ts`](../tests/configure.spec.ts), [`tests/configure_contract.spec.ts`](../tests/configure_contract.spec.ts)
 

@@ -39,7 +39,7 @@ The [managed HTTP guide](../docs/guide/managed-http.md#inspection-never-consumes
 
 The default managed JSON validators require confirmation fields alongside the service inputs: password change uses `newPasswordConfirmation` equal to `newPassword`; reset, activation and invitation acceptance use `passwordConfirmation` equal to `password`. These fields belong to the HTTP schemas, not the corresponding service method signatures. Managed signup (US-ACCOUNT-02) uses `passwordConfirmation` equal to `password` in its default validator. Invitation acceptance and signup may replace their validators through managed extensions. The `registration.register` service does not take a confirmation argument.
 
-For new passwords, see [configure password screening](US-ACCOUNT-70-configure-password-screening.md) for the opt-in checks, affected actions and failure policy.
+The default managed validators and OpenAPI schemas use bounds of 8 to 256 Unicode code points. The service applies its configured policy within those bounds. Existing-password proof and sign-in use separate rules. For new passwords, see [configure password screening](US-ACCOUNT-70-configure-password-screening.md) for the opt-in checks, affected actions and failure policy.
 
 ## Source map
 

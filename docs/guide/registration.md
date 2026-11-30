@@ -49,7 +49,7 @@ length and character variety; a long passphrase can score higher without mixed c
 The same screening options apply to registration, invitation acceptance, password change, password
 reset and activation. New `account-kit:setup` choices enable `rejectCommon` and
 `rejectAccountEmail`. When configuring Account Kit directly with `defineConfig`, both default to
-`false`. You can enable the offline checks independently of the optional breach service.
+`false`. Setup choices saved before these defaults omit both flags and keep that behaviour until you enable them. You can enable the offline checks independently of the optional breach service.
 
 ```ts
 passwordPolicy: {
@@ -61,7 +61,7 @@ passwordPolicy: {
 },
 ```
 
-- `rejectCommon` checks the whole password against 13,000 normalized entries from the bundled SecLists data,
+- `rejectCommon` checks the whole password against 13,000 normalised entries from the bundled SecLists data,
   including at least 3,000 entries of 15–128 Unicode code points. The package ships digests and needs no network access for this check.
 - `rejectAccountEmail` rejects passwords containing the full email address or its local part.
   Registration uses the submitted, validated address. Invitation acceptance uses the invitation

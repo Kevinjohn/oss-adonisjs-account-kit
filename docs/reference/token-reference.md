@@ -11,7 +11,7 @@ Invitation list, resend, and revoke use the configured invitation authorisation 
 
 Use HTTPS, a fixed public `APP_URL`, and trusted proxy configuration before using `request.ip()` for login limits. The configured registration-field policy and invitation authorisation callback remain application decisions.
 
-The shipped example config and Vine request validators share the 8–256 character policy for newly established passwords. If you change `passwordPolicy`, update the application's Vine rules to match; package service checks remain authoritative for registration, activation, invitation acceptance, password reset, and password change. Login accepts existing credentials separately and does not apply new-password rules.
+The default managed Vine validators and OpenAPI schemas use bounds of 8 to 256 Unicode code points for newly established passwords. Match the rules in application-owned validators to your configured `passwordPolicy`. Package service checks remain authoritative for registration, activation, invitation acceptance, password reset, and password change. Login accepts existing credentials separately and does not apply new-password rules.
 
 ## How it works
 
