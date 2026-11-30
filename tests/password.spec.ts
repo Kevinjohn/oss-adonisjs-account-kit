@@ -1,35 +1,36 @@
 import { test } from '@japa/runner'
-import {
-  isPasswordAllowed,
-  isPasswordShaped,
-  MAX_PASSWORD_LENGTH,
-  MIN_PASSWORD_LENGTH,
-} from '../src/password.ts'
+import { isPasswordAllowed, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../src/password.ts'
+
+const base = {
+  minLength: 8,
+  maxLength: null,
+  letters: false,
+  mixedCase: false,
+  numbers: false,
+  symbols: false,
+  minScore: 0 as const,
+}
 
 test.group('password helper', () => {
-  test('accepts only strings between 8 and 256 UTF-16 units', async ({ assert }) => {
+  test('enforces service and policy limits by Unicode code point', ({ assert }) => {
     assert.equal(MIN_PASSWORD_LENGTH, 8)
     assert.equal(MAX_PASSWORD_LENGTH, 256)
-    assert.isTrue(isPasswordShaped('x'.repeat(8)))
-    assert.isTrue(isPasswordShaped('x'.repeat(255)))
-    assert.isFalse(isPasswordShaped('x'.repeat(7)))
-    assert.isTrue(isPasswordShaped('x'.repeat(256)))
-    assert.isTrue(isPasswordShaped('😀'.repeat(128)))
-    assert.isFalse(isPasswordShaped('x'.repeat(257)))
-    assert.isFalse(isPasswordShaped(12345678))
-    assert.isFalse(isPasswordShaped(null))
+    assert.isFalse(isPasswordAllowed('😀'.repeat(7), base))
+    assert.isTrue(isPasswordAllowed('😀'.repeat(8), base))
+    assert.isTrue(isPasswordAllowed('😀'.repeat(256), base))
+    assert.isFalse(isPasswordAllowed('😀'.repeat(257), base))
+    assert.isFalse(isPasswordAllowed(12345678, base))
+    assert.isFalse(isPasswordAllowed(null, base))
+
+    const fixedLength = { ...base, minLength: 12, maxLength: 12 }
+    assert.isFalse(isPasswordAllowed('😀'.repeat(11), fixedLength))
+    assert.isTrue(isPasswordAllowed('😀'.repeat(12), fixedLength))
+    assert.isFalse(isPasswordAllowed('😀'.repeat(13), fixedLength))
+    assert.isFalse(isPasswordAllowed('😀'.repeat(8), { ...base, minScore: 2 }))
+    assert.isTrue(isPasswordAllowed('😀'.repeat(10), { ...base, minScore: 2 }))
   })
 
   test('password policy options and bounds are independently enforced', ({ assert }) => {
-    const base = {
-      minLength: 8,
-      maxLength: null,
-      letters: false,
-      mixedCase: false,
-      numbers: false,
-      symbols: false,
-      minScore: 0 as const,
-    }
     assert.isTrue(isPasswordAllowed('a'.repeat(256), base))
     assert.isFalse(isPasswordAllowed('a'.repeat(257), base))
     assert.isFalse(isPasswordAllowed('a'.repeat(7), base))

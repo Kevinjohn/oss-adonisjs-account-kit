@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { errors } from '@vinejs/vine'
 import {
   invitationAcceptValidator,
   invitationListValidator,
@@ -189,6 +190,35 @@ test.group('managed request schemas match the validators', () => {
       assert.equal(schema(input), vine, JSON.stringify(schema.errors))
     })
   }
+
+  test('signup enforces Unicode code-point password bounds with matching field errors', async ({
+    assert,
+  }) => {
+    const schema = compileEmbedded(session, requestSchema(session, 'auth.signup'))
+    for (const [length, expectedRule] of [
+      [7, 'minLength'],
+      [8, null],
+      [256, null],
+      [257, 'maxLength'],
+    ] as const) {
+      const password = '😀'.repeat(length)
+      const input = { email: 'a@example.test', password, passwordConfirmation: password }
+      assert.equal(schema(input), expectedRule === null, `${length} code points`)
+      if (expectedRule === null) {
+        const validated = await signupValidator.validate(input)
+        assert.equal(validated.password, password)
+      } else {
+        try {
+          await signupValidator.validate(input)
+          assert.fail('Expected a password length validation error')
+        } catch (error) {
+          if (!(error instanceof errors.E_VALIDATION_ERROR)) throw error
+          assert.equal(error.messages[0]?.field, 'password')
+          assert.equal(error.messages[0]?.rule, expectedRule)
+        }
+      }
+    }
+  })
 
   test('enumerated values are narrower in the schema than in the validator', async ({ assert }) => {
     // The validators accept any string for these and the handler rejects unknown values with 422.

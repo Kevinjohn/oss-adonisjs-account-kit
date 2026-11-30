@@ -86,6 +86,8 @@ export interface SetupChoices {
       numbers: boolean
       symbols: boolean
       minScore: number
+      rejectCommon?: boolean
+      rejectAccountEmail?: boolean
     }
     verificationRequired: boolean
     unverifiedActions: Array<(typeof unverifiedActionNames)[number]>

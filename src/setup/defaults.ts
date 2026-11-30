@@ -59,6 +59,8 @@ export function buildDefaultSetupChoices(): SetupChoices {
         numbers: false,
         symbols: false,
         minScore: 0,
+        rejectCommon: true,
+        rejectAccountEmail: true,
       },
       verificationRequired: true,
       unverifiedActions: ['logout', 'verificationResend', 'passwordReset'],

@@ -7,8 +7,9 @@ Every configuration must include availability explicitly, even when registration
 When `enabled` is omitted, both registration and invitations are disabled; applications must
 select either capability explicitly.
 Choose `open`, `closed`, or `application`. `open` is the recommended public default. `closed` rejects creation with `E_ACCOUNT_KIT_AUTHORIZATION` (403);
-`application` lets the application own the signup decision and call the service after its own
-checks. The package does not install a public registration route. Enable `emailVerification` and configure
+`application` lets the application own the signup decision. Call `kit.registration.register`
+after your checks, or mount managed signup with `extensions.registration.admit`. The setup
+command excludes managed signup in application mode. Enable `emailVerification` and configure
 `urls.emailVerification` and `notify.accountActivationProvision` to deliver activation proofs.
 
 Enabling `registration` without `emailVerification` is supported when the application owns
@@ -38,7 +39,7 @@ choose the form's error response. See [users adapters](adapters.md#registration-
 
 `passwordPolicy` governs newly established passwords. Its defaults are `minLength: 8`,
 `maxLength: null`, `letters: false`, `mixedCase: false`, `numbers: false`, `symbols: false`, and
-`minScore: 0` of 4. The service always caps passwords at 256 characters. A configured minimum or
+`minScore: 0` of 4. Lengths count Unicode code points, with a service ceiling of 256. A configured minimum or
 maximum over 256, or a minimum over the maximum, is rejected. Login still verifies an existing
 password even when a newer policy would reject it. The strength score estimates entropy from
 length and character variety; a long passphrase can score higher without mixed case or symbols.
@@ -46,7 +47,9 @@ length and character variety; a long passphrase can score higher without mixed c
 ## Screen new passwords
 
 The same screening options apply to registration, invitation acceptance, password change, password
-reset and activation. Enable the offline checks independently of the optional breach service:
+reset and activation. New `account-kit:setup` choices enable `rejectCommon` and
+`rejectAccountEmail`. When configuring Account Kit directly with `defineConfig`, both default to
+`false`. You can enable the offline checks independently of the optional breach service.
 
 ```ts
 passwordPolicy: {
@@ -58,8 +61,8 @@ passwordPolicy: {
 },
 ```
 
-- `rejectCommon` checks the whole password against 10,000 eligible entries from the bundled
-  SecLists data. The package ships digests and needs no network access for this check.
+- `rejectCommon` checks the whole password against 13,000 normalized entries from the bundled SecLists data,
+  including at least 3,000 entries of 15–128 Unicode code points. The package ships digests and needs no network access for this check.
 - `rejectAccountEmail` rejects passwords containing the full email address or its local part.
   Registration uses the submitted, validated address. Invitation acceptance uses the invitation
   address, and change, reset and activation use the account address associated with the proof.
@@ -80,7 +83,7 @@ passwordPolicy: {
   `breached` to keep screening offline. The common list, email check and any configured terms
   continue to apply in either mode.
 
-Screening is disabled by default. The [error reference](../reference/errors.md#catalog) lists the
+The [error reference](../reference/errors.md#catalog) lists the
 field errors for each rejection and the retry response for a required breach check. A rejected
 password leaves an invitation, activation or reset proof available for another attempt.
 

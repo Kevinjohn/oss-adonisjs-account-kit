@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { commonPasswordHashes } from './common_password_hashes.ts'
+import { commonPasswordHashes, longCommonPasswordHashes } from './common_password_hashes.ts'
 import { E_ACCOUNT_KIT_COMMON_PASSWORD, E_ACCOUNT_KIT_CONTEXT_PASSWORD } from './errors.ts'
 import type { PasswordRules } from './types.ts'
 
@@ -7,6 +7,7 @@ type PasswordField = 'password' | 'newPassword'
 
 const digestBytes = 16
 const commonDigests = Buffer.from(commonPasswordHashes, 'base64')
+const longCommonDigests = Buffer.from(longCommonPasswordHashes, 'base64')
 
 function normalizeForComparison(value: string): string {
   return value.normalize('NFKC').toLowerCase()
@@ -14,13 +15,17 @@ function normalizeForComparison(value: string): string {
 
 function isCommonPassword(normalized: string): boolean {
   const digest = createHash('sha256').update(normalized).digest().subarray(0, digestBytes)
-  // The packed table holds fixed-width digests sorted by byte value.
+  return containsDigest(commonDigests, digest) || containsDigest(longCommonDigests, digest)
+}
+
+function containsDigest(table: Buffer, digest: Buffer): boolean {
+  // Each packed table holds fixed-width digests sorted by byte value.
   let first = 0
-  let last = commonDigests.length / digestBytes
+  let last = table.length / digestBytes
   while (first < last) {
     const middle = Math.floor((first + last) / 2)
     const offset = middle * digestBytes
-    const order = digest.compare(commonDigests, offset, offset + digestBytes)
+    const order = digest.compare(table, offset, offset + digestBytes)
     if (order === 0) return true
     if (order < 0) last = middle
     else first = middle + 1

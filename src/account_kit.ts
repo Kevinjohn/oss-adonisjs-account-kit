@@ -202,7 +202,15 @@ export class AccountKit {
    * @internal
    */
   get managedHttp() {
-    return createManagedHttp(this.#deps)
+    return {
+      ...createManagedHttp(this.#deps),
+      /** @throws {AggregateError} If registration and transaction cleanup fail. */
+      registerWithAdmission: (
+        input: RegistrationInput,
+        admit: NonNullable<Parameters<typeof register>[2]>
+      ): Promise<AccountUser> =>
+        this.#runEnabledCapability('registration', () => register(this.#deps, input, admit)),
+    }
   }
 
   /**

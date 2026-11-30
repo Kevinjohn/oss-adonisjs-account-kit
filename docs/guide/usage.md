@@ -253,7 +253,7 @@ inviter-side records in an application table, or PostgreSQL and MySQL can deadlo
 against a concurrent resend or revoke.
 
 The shared new-password policy applies to registration, reset, invitation acceptance, activation,
-and password change. The service ceiling is 256 UTF-16 units. Login still checks an existing
+and password change. The service ceiling is 256 Unicode code points. Login still checks an existing
 password even when the new-password policy would reject it.
 
 Use `onCredentialsChangedTransaction(user, context, trx)` for token/session revocation that must

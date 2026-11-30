@@ -41,12 +41,12 @@ export function addAccountSettingsDiagnostics(
   if (
     choices.managed.includes('registration') &&
     !choices.managedExcept?.includes('auth.signup') &&
-    choices.policy.registration !== 'open'
+    choices.policy.registration === 'closed'
   )
     addSetupDiagnostic(
       diagnostics,
       'policy.registration',
-      'Managed public signup requires open registration; use an application-owned route for application admission or omit managed signup when closed'
+      'Omit managed signup when registration is closed'
     )
   // The runtime names, plus names setup refuses because its generated mapper copies client values.
   const protectedFields = new Set([

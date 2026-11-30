@@ -83,7 +83,7 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
   'auth.signup': {
     setsPassword: true,
     summary: 'Register with email and password, then sign in',
-    description: `${policyNote} An email that is already registered is reported as a 422 \`unique\` error on \`email\`.`,
+    description: `${policyNote} Application-mode signup requires an admission callback. Closed registration returns 403. An email that is already registered is reported as a 422 \`unique\` error on \`email\`.`,
     requestBody: () =>
       buildRequestBodySchema(
         {

@@ -64,10 +64,33 @@ export interface ManagedExtensions {
   message?: ManagedMessage
   /** Social sign-in routes. Required when `socialAuthentication` is mounted. */
   social?: ManagedSocialExtension
-  /** Replaces the signup body validator. */
+  /** Overrides signup admission and request validation. */
   registration?: {
-    /** HTTP schema; field mapping and domain rules remain in the public registration service. */
-    validate(context: HttpContext): Promise<{
+    /**
+     * Application creation policy, required for managed signup in application mode. The email
+     * is normalized from validated input. Resolve to admit, or throw to reject. Any writes made
+     * through `trx` commit with the account and its activation proof.
+     *
+     * @example
+     * ```ts
+     * async admit({ email }, trx, context) {
+     *   await admission.requireApproval(email, context, trx)
+     * }
+     * ```
+     */
+    admit?(input: { email: string }, trx: Trx, context: HttpContext): Promise<void>
+    /**
+     * Replaces the default HTTP schema. The registration service applies field mapping and domain
+     * rules to the result.
+     *
+     * @example
+     * ```ts
+     * async validate({ request }) {
+     *   return request.validateUsing(customSignupValidator)
+     * }
+     * ```
+     */
+    validate?(context: HttpContext): Promise<{
       email: string
       password: string
       registrationData?: unknown

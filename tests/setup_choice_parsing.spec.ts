@@ -11,6 +11,20 @@ test.group('setup choice parsing', () => {
     assert.equal(choices.mail.integration, 'adonisjs-mail')
   })
 
+  test('defaults enable offline screening and old setup choices remain valid', ({ assert }) => {
+    const choices = buildDefaultSetupChoices()
+    assert.isTrue(choices.policy.password.rejectCommon)
+    assert.isTrue(choices.policy.password.rejectAccountEmail)
+
+    choices.policy.password.rejectCommon = false
+    choices.policy.password.rejectAccountEmail = false
+    assert.deepEqual(requireSetupChoices(choices), choices)
+
+    delete choices.policy.password.rejectCommon
+    delete choices.policy.password.rejectAccountEmail
+    assert.deepEqual(requireSetupChoices(choices), choices)
+  })
+
   test('semantic setup choices reject invalid registration, duration and abilities', ({
     assert,
   }) => {
@@ -52,7 +66,14 @@ test.group('setup choice parsing', () => {
       () => requireSetupChoices(choices),
       'authentication.strategy: choose session or access_tokens'
     )
-    for (const key of ['letters', 'mixedCase', 'numbers', 'symbols'] as const) {
+    for (const key of [
+      'letters',
+      'mixedCase',
+      'numbers',
+      'symbols',
+      'rejectCommon',
+      'rejectAccountEmail',
+    ] as const) {
       const policy = buildDefaultSetupChoices()
       policy.policy.password[key] = 'yes' as never
       assert.throws(() => requireSetupChoices(policy), `policy.password.${key}: expected a boolean`)

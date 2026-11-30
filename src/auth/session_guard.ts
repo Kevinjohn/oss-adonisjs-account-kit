@@ -1,7 +1,7 @@
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import { resolveAccountKitConfig } from '../config_resolution.ts'
 // An `@adonisjs/auth` session guard that authenticates through Account Kit.
-import { errors, type symbols } from '@adonisjs/auth'
+import { symbols } from '@adonisjs/auth'
 import { SessionGuard } from '@adonisjs/auth/session'
 import type { AuthClientResponse, GuardConfigProvider } from '@adonisjs/auth/types'
 import type { SessionUserProviderContract } from '@adonisjs/auth/types/session'
@@ -44,6 +44,7 @@ export class AccountKitSessionGuard<
   readonly #ctx: HttpContext
   readonly #provider: UserProvider
   readonly #app: ApplicationService
+  #pendingAuthentication?: Promise<RealUser<UserProvider>>
 
   constructor(
     name: string,
@@ -52,7 +53,19 @@ export class AccountKitSessionGuard<
     provider: UserProvider,
     app: ApplicationService
   ) {
-    super(name, ctx, { useRememberMeTokens: false }, emitter, provider)
+    const verifiedProvider = {
+      [symbols.PROVIDER_REAL_USER]: provider[symbols.PROVIDER_REAL_USER],
+      createUserForGuard: (user: RealUser<UserProvider>) => provider.createUserForGuard(user),
+      /** @throws {AggregateError} If session verification and transaction cleanup fail. */
+      findById: async (id: Parameters<UserProvider['findById']>[0]) => {
+        const guardUser = await provider.findById(id)
+        if (!guardUser) return null
+        const user = guardUser.getOriginal()
+        if (!(await this.#verifySession((user as { id: UserId }).id))) return null
+        return { getId: () => guardUser.getId(), getOriginal: () => user }
+      },
+    }
+    super(name, ctx, { useRememberMeTokens: false }, emitter, verifiedProvider as UserProvider)
     this.#name = name
     this.#ctx = ctx
     this.#provider = provider
@@ -73,21 +86,9 @@ export class AccountKitSessionGuard<
     })
   }
 
-  /**
-   * Authenticates the session as `SessionGuard` does, then checks its credential revision and
-   * registry handle as `authentication.current` does. Fails with `E_UNAUTHORIZED_ACCESS`.
-   *
-   * @example
-   * ```ts
-   * const user = await guard.authenticate()
-   * ```
-   *
-   * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
-   */
-  async authenticate(): Promise<RealUser<UserProvider>> {
-    if (this.authenticationAttempted) return this.getUserOrFail()
-    const user = await super.authenticate()
-    // `SessionGuard.authenticate` has already required a session.
+  /** @throws {AggregateError} If verification and transaction cleanup fail. */
+  async #verifySession(userId: UserId): Promise<boolean> {
+    // The base guard verifies the session middleware before it calls the user provider.
     const { session } = this.#ctx as HttpContext & { session: { get(key: string): unknown } }
     const stored = session.get(revisionKey)
     const handle = session.get(handleKey)
@@ -98,20 +99,43 @@ export class AccountKitSessionGuard<
         throw new E_ACCOUNT_KIT_INVALID_SESSION()
       const kit = await this.#app.container.make('account_kit.manager')
       await kit.authentication.current({
-        userId: (user as { id: UserId }).id,
+        userId,
         ...(stored === undefined ? {} : { revision: stored === '' ? null : stored }),
         ...(handle ? { sessionHandle: handle } : {}),
       })
     } catch (error) {
-      // `SessionGuard.authenticate` marked the request authenticated before the kit check.
+      if (!(error instanceof E_ACCOUNT_KIT_INVALID_SESSION)) throw error
+      return false
+    }
+    return true
+  }
+
+  /**
+   * Authenticates the session after verifying its credential revision and registry handle.
+   * Concurrent callers share the same authentication attempt. Fails with `E_UNAUTHORIZED_ACCESS`.
+   *
+   * @example
+   * ```ts
+   * const user = await guard.authenticate()
+   * ```
+   *
+   * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+   */
+  async authenticate(): Promise<RealUser<UserProvider>> {
+    if (this.#pendingAuthentication) return this.#pendingAuthentication
+    if (this.authenticationAttempted) return this.getUserOrFail()
+
+    // Publish the pending attempt before the base guard emits its attempted event.
+    this.#pendingAuthentication = Promise.resolve().then(() => super.authenticate())
+    try {
+      return await this.#pendingAuthentication
+    } catch (error) {
       this.user = undefined
       this.isAuthenticated = false
-      if (!(error instanceof E_ACCOUNT_KIT_INVALID_SESSION)) throw error
-      throw new errors.E_UNAUTHORIZED_ACCESS('Invalid or expired user session', {
-        guardDriverName: this.driverName,
-      })
+      throw error
+    } finally {
+      this.#pendingAuthentication = undefined
     }
-    return user
   }
 
   /**
