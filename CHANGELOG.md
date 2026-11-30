@@ -2,10 +2,15 @@
 
 ## Unreleased
 
+## 0.13.0 - 2026-11-30
+
+### Added
+
+- Support an explicit admission callback for managed password signup in application mode. New setup plans leave that route out in application mode. Direct application-owned registration continues to use `kit.registration.register`.
+
 ### Changed
 
 - Share the native session guard's authentication decision across concurrent callers. Publish the user and emit the success event only after the Account Kit checks pass.
-- Support an explicit admission callback for managed password signup in application mode. New setup plans leave that route out in application mode. Direct application-owned registration continues to use `kit.registration.register`.
 - Count Unicode code points when checking new-password lengths. Existing passwords continue to work for sign-in.
 - Enable common-password and account email screening in new setup plans. Expand the offline list with 3,000 additional entries of 15 to 128 Unicode code points. Both checks are opt-in with direct `defineConfig`.
 

@@ -1,6 +1,6 @@
 # User story catalogue
 
-The catalogue contains 56 Account Kit stories, including three stories for testing helpers shipped by the package. This refresh traces the v0.12.0 package changes at `3f6802b2` and adds coverage for account lookups after the Admission extraction. Application-owned screens, routes and policies depend on the host integration.
+The catalogue contains 56 Account Kit stories, including three stories for testing helpers shipped by the package. This refresh traces the v0.12.0 package changes at `3f6802b2` and adds coverage for account lookups after the Admission extraction. The v0.13.0 update reconciles session authentication, managed signup admission, setup screening defaults and new-password lengths against `6e53ba80`. Application-owned screens, routes and policies depend on the host integration.
 
 [Find a story by managed HTTP path, public import or Ace command](PATHS.md).
 

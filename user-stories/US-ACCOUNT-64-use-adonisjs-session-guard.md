@@ -12,7 +12,7 @@ As an application developer, I want AdonisJS Auth middleware to use Account Kit'
 ## Acceptance criteria
 
 - `provider` is an AdonisJS session user provider or its configuration provider. Its original user model must expose a string or number `id` that matches the provider’s user ID and the Account Kit adapter’s account ID. The guard disables remember-me tokens. Use `auth.use(name).forRequest()` with Account Kit login and logout to establish and end Account Kit session data.
-- Auth middleware can expose the signed-in model as `auth.user` once the revision, tracked handle and expiry when enabled, and account access policy pass. This applies the [current-account deadline checks](US-ACCOUNT-39-current-account.md), including the configured absolute expiry for tracked sessions. A failed Account Kit session check clears the guard's authenticated state and exposes `E_UNAUTHORIZED_ACCESS` for `E_ACCOUNT_KIT_INVALID_SESSION`. Other failures propagate.
+- Concurrent calls to `authenticate()` and `check()` on the same request wait for one in-flight verification. Auth sets the signed-in model as `auth.user`, marks the guard authenticated and emits `session_auth:authentication_succeeded` after the revision, tracked handle and expiry when enabled, and account access policy pass. This applies the [current-account deadline checks](US-ACCOUNT-39-current-account.md), including the configured absolute expiry for tracked sessions. A failed Account Kit session check clears the guard's authenticated state and exposes `E_UNAUTHORIZED_ACCESS` for `E_ACCOUNT_KIT_INVALID_SESSION`. Other failures propagate.
 - `auth.use(name).current()` returns trusted `CurrentAccountInput` for `authentication.current` or `withCurrent`. It includes a live sign-in handle when session management is enabled. Use a separate active-account check when the route requires one.
 - With Japa's Auth and session client plugins, `loginAs(user)` uses `authenticateAsClient(user)` to create a new session sign-in. It checks account existence and `canAccess` before issuing session data, and creates a registry row when session management is enabled.
 
@@ -21,8 +21,9 @@ As an application developer, I want AdonisJS Auth middleware to use Account Kit'
 ```mermaid
 flowchart TD
  A["Configure the Account Kit session guard and apply Auth middleware"] --> B["Sign in through the application and request a protected route"]
- B --> C{"Is the session still valid and the account allowed?"}
- C -->|Yes| D["Route can use the signed-in user model"]
+ B --> P["Wait for the session checks, including when several parts of the application check sign-in"]
+ P --> C{"Is the session still valid and the account allowed?"}
+ C -->|Yes| D["Sign-in success is reported and the route can use the signed-in user model"]
  C -->|No| E["Route refuses the request; sign in again if eligible"]
  F["In a test, request sign-in with loginAs"] --> J{"Can the account sign in?"}
  J -->|No| K["Test client receives sign-in failure before sending the request"]
@@ -37,13 +38,24 @@ Scope: factory resolution, Auth integration, request adapters and test-client si
 ```mermaid
 flowchart TD
  A["accountKitSessionGuard resolver gets emitter and resolves provider"] --> B["Create AccountKitSessionGuard for request with remember-me disabled"]
- B --> C["Auth invokes authenticate; on first attempt SessionGuard loads signed-in model"]
- C -->|Base guard refuses| I["Auth refuses sign-in"]
- C -->|Already attempted| Q["Use cached getUserOrFail result for this request"]
- C --> K["Read user.id, revision and handle; authentication.current applies US-ACCOUNT-39 checks"]
- K -->|E_ACCOUNT_KIT_INVALID_SESSION, including an expired session| N["Clear guard identity and authenticated state; throw E_UNAUTHORIZED_ACCESS"]
+ B --> C{"Auth calls authenticate directly or through check"}
+ C -->|Attempt pending| P["Await the shared authentication promise"]
+ C -->|Attempt completed| Q["Use getUserOrFail for the settled guard state"]
+ C -->|First attempt| F["Start shared promise before SessionGuard emits authentication_attempted"]
+ F --> M["SessionGuard checks the session and calls the wrapped provider findById"]
+ M -->|No session identity or no provider user| I["SessionGuard refuses with E_UNAUTHORIZED_ACCESS"]
+ M -->|Provider finds user| K["Read user.id, revision and handle; authentication.current applies US-ACCOUNT-39 checks"]
+ K -->|Invalid or expired session| N["Wrapped provider returns null"]
+ N --> I
  K -->|Other fault| X["Clear guard identity and authenticated state; propagate fault"]
- K -->|Accepted| O["Return signed-in model to Auth"]
+ K -->|Accepted| O["SessionGuard sets user and isAuthenticated, emits authentication_succeeded and returns the model"]
+ I --> YR["Clear guard identity and authenticated state"]
+ O --> ZR["Resolve the shared attempt"]
+ P -->|Verified| ZR
+ P -->|Refused or other fault| AR
+ X --> AR["Reject the shared attempt"]
+ YR --> AR
+ AR -->|check catches E_UNAUTHORIZED_ACCESS| NR["Return false from check"]
  B --> H["current or forRequest delegates to createSessionGuard for this context"]
  H --> S["Adapter asserts protected session store"]
  S -->|Store unmarked| AA["Reject current or forRequest"]

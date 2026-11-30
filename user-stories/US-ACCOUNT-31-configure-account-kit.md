@@ -17,13 +17,14 @@ As an application operator, I want to configure package integration from reviewe
 - Setup uses the [shared migration destination and ordering rules](../docs/guide/setup.md#reconfigure-saved-choices). Destination errors are blocking diagnostics. The host supplies the generated configuration’s callbacks, either inline or through the [provider callback registry](US-ACCOUNT-65-register-provider-callbacks.md).
 
 - Repeat `--env=NAME=value` to supply explicit environment overrides; names must be valid and unique. Setup does not use ambient shell values for this inspection. Use `--env=NODE_ENV=production` to select production-mode dotenv files; `--production` adds deployment checks but does not select the dotenv mode. An explicit override takes precedence over files. Dotenv lookup then checks the mode-specific local file, the generic local file outside test/testing, the mode-specific file, and finally the base file. See [selected environment resolution](../src/setup/selected_environment_values.ts).
+- Fresh choices enable common-password and account-email screening. JSON choices can set either flag, and older choices can omit them. Generated managed routes exclude `auth.signup` when registration availability is `application`. See [setup policy settings](../docs/reference/setup-choices.md).
 - When saved choices are unchanged, a customised generated account config, environment example or existing migration is kept with an action diagnostic. Files reported as conflicts block apply.
 
 ## User flow
 
 ```mermaid
 flowchart TD
- A["Operator supplies setup choices"] --> B["Review preview and reported conflicts"]
+ A["Operator reviews fresh defaults or supplies existing choices"] --> B["Review preview and reported conflicts"]
  B --> C{"Does plan contain conflicts?"}
  C -->|Yes| D["Correct choices or owner-file conflicts; apply writes nothing"]
  C -->|No| R{"Setup diagnostics and any login-retirement checks accepted?"}
@@ -31,7 +32,7 @@ flowchart TD
  R -->|Yes| E{"Operator chose --apply?"}
  E -->|No| F["Keep preview/check read-only"]
  E -->|Yes| J{"Does apply complete?"}
- J -->|Yes| G["Review the generated files before running migrations or enabling routes"]
+ J -->|Yes| G["Review generated screening settings and route list before running migrations or enabling routes"]
  J -->|No| I["Review the reported failure and any files already written before retrying"]
 ```
 
@@ -41,10 +42,11 @@ Scope: this is the Account Kit service/command path. Host UI, route policy and e
 
 ```mermaid
 flowchart TD
- A["account-kit:setup"] --> B["Inspect project files and load interactive or JSON choices"]
+ A["account-kit:setup"] --> B["Inspect files and load interactive or JSON choices; buildDefaultSetupChoices enables offline screening for fresh defaults"]
  B --> C["With saved choices, run readRetirementInventory for the proposed retirement"]
  C --> R["planSetup validates choices and preserves customised generated files and migrations when saved choices are unchanged; log JSON report"]
- R --> D{"Check, preview or apply?"}
+ R --> T["Generated config passes through policy.password; listManagedExclusions omits auth.signup in application mode"]
+ T --> D{"Check, preview or apply?"}
  D -->|--check| E["Exit with configuration-validity result; no writes"]
  D -->|Preview| P["Exit nonzero on error diagnostics; no writes"]
  D -->|Apply| G{"Blocking diagnostics or apply conflict?"}
@@ -55,4 +57,4 @@ flowchart TD
  L -->|Interrupted after a write| I["Report files already written; review before rerunning"]
 ```
 
-**Code references:** [implementation](../commands/setup.ts), [planSetup](../src/setup/plan.ts), [validate and retirementDiagnostics](../src/setup/validate.ts), [applySetup](../src/setup/apply.ts), [`tests/setup_command.spec.ts`](../tests/setup_command.spec.ts)
+**Code references:** [setup defaults](../src/setup/defaults.ts), [generated configuration](../src/setup/generated_account_config.ts), [generated route exclusions](../src/setup/managed_routes.ts), [implementation](../commands/setup.ts), [planSetup](../src/setup/plan.ts), [validate and retirementDiagnostics](../src/setup/validate.ts), [applySetup](../src/setup/apply.ts), [`tests/setup_command.spec.ts`](../tests/setup_command.spec.ts)

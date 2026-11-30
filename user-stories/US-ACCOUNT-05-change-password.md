@@ -11,7 +11,7 @@ As a signed-in account holder, I want to replace my password so that I can prote
 
 ## Acceptance criteria
 
-- Service input requires `actorId` and `newPassword`; `currentPassword` is required for a password account, while a social-only account uses `recentProof`. `keepCurrent` is optional and identifies the caller's own session handle or token ID to preserve. The new password must be 8–256 characters and satisfy configured password policy.
+- Service input requires `actorId` and `newPassword`; `currentPassword` is required for a password account, while a social-only account uses `recentProof`. `keepCurrent` is optional and identifies the caller's own session handle or token ID to preserve. The new password must be 8–256 Unicode code points and satisfy configured password policy.
 - Direct callers may supply trusted `contextWords` in addition to the configured [new-password screening](US-ACCOUNT-70-configure-password-screening.md). The email check uses the actor's locked account record. An invalid proof, unknown actor, password refusal or required breach lookup outage leaves the existing password unchanged. An email-screening refusal rolls back consumption of a valid social proof.
 - An accepted change stores the new password, clears applicable recovery proofs, advances credential state, ends other credentials according to `keepCurrent`, and runs observers/notification callbacks after commit. For a preserved session, the caller must refresh the stored revision. The service returns the resulting revision; post-commit failure does not undo the change.
 - The social proof is bound to `password_change` and requires `socialAuthentication`. Managed password changes use an active account check by default, forward current credential evidence as `keepCurrent`, and return 200 with `{ changed: true }`. The managed session handler calls the guard's optional `refresh` on success or on a recognised committed follow-up error. If refresh fails, the password remains changed and the refresh error propagates.
@@ -21,7 +21,7 @@ As a signed-in account holder, I want to replace my password so that I can prote
 
 ```mermaid
 flowchart TD
-    A["Account holder submits current proof and new password"] --> B{"Proof valid and new password allowed?"}
+    A["Account holder submits current proof and new password"] --> B{"Proof valid and new password meets length and screening rules?"}
     B -->|Proof or password refused| C["Show refusal; existing password stays active"]
     B -->|Required screening unavailable| S["Retry when screening is available"]
     C --> A
@@ -34,9 +34,9 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  M["Managed handler resolves current account, validates new password and forwards current session handle or token ID"] --> A["emailPasswordManagement.changePassword"]
+  M["Managed handler resolves current account, validates new-password code-point bounds and forwards current session handle or token ID"] --> A["emailPasswordManagement.changePassword"]
   H0["Host calls with authorised actor ID and optional keepCurrent"] --> A
-  A --> B["Check capability, password rules and local screening; consume identity:user throttle before optional breach lookup"]
+  A --> B["Check capability, code-point password rules and local screening; consume identity:user throttle before optional breach lookup"]
   B -->|Refused| X["Return refusal without changing password"]
   B -->|Accepted| P["Prepare password"]
   P --> C["Transaction: confirmActor locks and verifies actor or consumes purpose-bound social proof"]
