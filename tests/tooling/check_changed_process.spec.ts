@@ -24,17 +24,37 @@ async function terminated(pid: number) {
     throw error
   }
   if (process.platform !== 'linux') return false
+  return linuxProcessHasExited(readFile(`/proc/${pid}/stat`, 'utf8'))
+}
+
+async function linuxProcessHasExited(status: Promise<string>) {
   // A killed orphan may remain a zombie until the host reaps it.
   try {
-    return /\) Z /.test(await readFile(`/proc/${pid}/stat`, 'utf8'))
+    return /\) Z /.test(await status)
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    const { code } = error as NodeJS.ErrnoException
+    if (code === 'ESRCH' || code === 'ENOENT') return true
     throw error
   }
 }
 
 test.group('check:changed process signals', (group) => {
   group.each.timeout(20_000)
+
+  for (const code of ['ESRCH', 'ENOENT']) {
+    test(`a process that disappears during the Linux status read (${code}) has exited`, async () => {
+      const failure = Object.assign(new Error(code), { code })
+      assert.equal(await linuxProcessHasExited(Promise.reject(failure)), true)
+    })
+  }
+
+  test('the Linux status check preserves other read errors', async () => {
+    const failure = Object.assign(new Error('permission denied'), { code: 'EACCES' })
+    await assert.rejects(
+      linuxProcessHasExited(Promise.reject(failure)),
+      (error) => error === failure
+    )
+  })
 
   for (const scenario of ['SIGINT', 'SIGTERM', 'startup failure'] as const) {
     test(`${scenario} terminates its owned step group`, async (t) => {
