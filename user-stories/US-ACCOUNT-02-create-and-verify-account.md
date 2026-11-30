@@ -11,7 +11,8 @@ As a prospective account holder, I want to register so that the application crea
 
 ## Acceptance criteria
 
-- **Inputs and result:** `registration.register({ email, password, registrationData? })` returns the created account when `registration` is enabled; a disabled capability throws `E_ACCOUNT_KIT_CAPABILITY_DISABLED`. A taken address throws `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED`. `registrationData` is untrusted and is passed through configured `registration.mapFields`; availability and password rules come from config.
+- **Inputs and result:** `registration.register({ email, password, contextWords?, registrationData? })` returns the created account when `registration` is enabled; a disabled capability throws `E_ACCOUNT_KIT_CAPABILITY_DISABLED`. A taken address throws `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` when the request reaches the account write. `registrationData` is untrusted and is passed through configured `registration.mapFields`; availability and password rules come from config.
+- Direct signup accepts optional trusted `contextWords`. Signup applies [new-password screening](US-ACCOUNT-70-configure-password-screening.md) using the validated, normalised email. A password refusal or required breach lookup outage prevents account and activation proof creation.
 - **Managed `auth.signup`:** after a successful `register`, or a reported committed registration follow-up failure, the handler attempts a login. When it succeeds the 201 response carries the represented account and, for an access-token guard, a bearer token; when the login fails the response is `registered: true, authenticated: false` and the account still exists. A direct service call may surface a delivery or observer error after creation commits.
 - Managed signup rate-limits by request IP before running the default email, [password fields](REFERENCE.md#managed-password-fields) and optional `registrationData` validator or the host replacement. The managed duplicate-email response is a 422 field error.
 
@@ -21,7 +22,10 @@ As a prospective account holder, I want to register so that the application crea
 flowchart TD
  A["Prospective account holder submits email, password and configured fields"] --> B{"Is registration enabled, and availability open or accepted by host application policy?"}
  B -->|No| C["Reject signup without creating an account"]
- B -->|Yes| D["Create inactive account and issue activation link"]
+ B -->|Yes| P{"Does the new password pass the configured checks?"}
+ P -->|Password refused| R["Choose another password and retry signup"]
+ P -->|Required screening unavailable| S["Retry when screening is available"]
+ P -->|Yes| D["Create inactive account and issue activation link"]
  D --> E["Managed signup attempts sign-in; receive signed-in state or confirmation of registration without authentication"]
 ```
 
@@ -31,8 +35,11 @@ flowchart TD
 flowchart TD
   A["Managed auth.signup asserts open signup, consumes IP budget, validates fields and checks password policy"] --> B["registration.register"]
   H["Host authorises application-mode signup and calls registration.register"] --> B
-  B --> C["Capability gate; check availability, email, password and mapped fields"]
-  C --> D["Transaction checks email uniqueness, creates inactive account and stores activation proof"]
+  B --> C["Check capability and availability; normalise valid email and check password rules"]
+  C --> S["Screen common passwords, context terms and submitted email as configured; then run optional breach lookup"]
+  S -->|Refused| R["Return screening error before mapping fields or creating the account"]
+  S -->|Accepted| P["Map registration fields and prepare password"]
+  P --> D["Transaction checks email uniqueness, creates inactive account and stores activation proof"]
   D --> E["Commit and run activation delivery and lifecycle event"]
   D -->|Duplicate email| DUP["Throw registration duplicate-email exception with E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED code; managed handler sends email field error"]
   E -->|Direct call| F["Return created account or propagate committed follow-up failure"]

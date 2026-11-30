@@ -16,6 +16,7 @@ As an existing account holder, I want to sign in with email and password so that
 - Access-token issuance requires a usable identifier and a releasable bearer value. A malformed result raises an adapter contract error. On release failure the guard attempts cleanup when it has an identifier. If cleanup also fails it preserves both causes in an AggregateError. See [guard contract cases](../tests/managed_guard.spec.ts).
 - If the `canAccess` decision or returned token violates its adapter contract, the managed route logs the mapped failure and returns a generic 500 with `E_ACCOUNT_KIT_OPERATION_FAILED`.
 - Managed login validates `email` and `password`, takes the client key from the request IP and the label from `User-Agent`, and returns 200 with the represented account. The access-token strategy also returns the bearer `token`. The session strategy establishes browser session state.
+- A new tracked browser session starts its [idle and optional absolute expiry](../docs/guide/signed-in-devices.md#configuration) at sign-in. Access-token issuance uses the configured token expiry.
 
 ## User flow
 
@@ -44,12 +45,19 @@ flowchart TD
   C -->|Invalid credentials| E["Keep failed-attempt budgets, block identity when exhausted and wait for timing floor"]
   C -->|Unexpected verification error| EE["Release both reservations and propagate"]
   C -->|Accepted| R["Release client reservation and clear identity failures"]
-  R --> S["establishCredential uses session revision and optional registry handle, or creates token with configured options"]
-  S --> F["Locked transaction rechecks revision, email and canAccess; records session when tracking is enabled and removes a replaced handle when supplied"]
-  F -->|Accepted| G["Return account and credential; managed handler returns strategy-specific 200"]
-  S -->|Issuance fails| I["Propagate failure; attempt termination when possible"]
+  R --> S{"establishCredential strategy?"}
+  S -->|Session| SS["guard.establish sets verified revision and a fresh handle when tracking is enabled"]
+  S -->|Access tokens| ST["guard.establish receives abilities, token expiry and optional label"]
+  SS --> F["Locked transaction rechecks revision, email and canAccess"]
+  ST --> F
+  F -->|Tracked session| FS["recordSession stores sign-in time and idle expiry capped by any absolute deadline; delete any replaced registry row"]
+  F -->|Untracked session or token| G["Return account and credential; managed handler returns strategy-specific 200"]
+  FS --> G
+  SS -->|Issuance fails| I["Propagate failure; attempt termination when possible"]
+  ST -->|Issuance fails| I
   F -->|Recheck fails| I
+  FS -->|Registry write fails| I
   I -->|Cleanup also fails| J["Aggregate issuance and cleanup errors"]
 ```
 
-**Code references:** [implementation](../src/authentication.ts), [`tests/authentication.spec.ts`](../tests/authentication.spec.ts), [`tests/authentication_throttle.spec.ts`](../tests/authentication_throttle.spec.ts), [managed login](../src/http/handlers_authentication.ts), [credential issuance](../src/credential_issuance.ts), [token guard](../src/http/managed_token_guard.ts), [session guard adapter](../src/auth/session_guard.ts), [access decision contract](../src/account_access_decision.ts), [managed error mapping](../src/http/managed.ts)
+**Code references:** [implementation](../src/authentication.ts), [`tests/authentication.spec.ts`](../tests/authentication.spec.ts), [`tests/authentication_throttle.spec.ts`](../tests/authentication_throttle.spec.ts), [managed login](../src/http/handlers_authentication.ts), [credential issuance](../src/credential_issuance.ts), [tracked session expiry](../src/session_tracking.ts), [token guard](../src/http/managed_token_guard.ts), [session guard adapter](../src/auth/session_guard.ts), [access decision contract](../src/account_access_decision.ts), [managed error mapping](../src/http/managed.ts)

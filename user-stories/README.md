@@ -1,6 +1,6 @@
 # User story catalogue
 
-The catalogue contains 52 Account Kit stories, including two stories for test helpers. The remaining package entries from the `c9389788` baseline were reconciled with the Account Admission extraction. Application-owned screens, routes and policies depend on the host integration.
+The catalogue contains 56 Account Kit stories, including three stories for testing helpers shipped by the package. This refresh traces the v0.12.0 package changes at `3f6802b2` and adds coverage for account lookups after the Admission extraction. Application-owned screens, routes and policies depend on the host integration.
 
 [Find a story by managed HTTP path, public import or Ace command](PATHS.md).
 
@@ -60,6 +60,10 @@ The catalogue contains 52 Account Kit stories, including two stories for test he
 | [US-ACCOUNT-65](US-ACCOUNT-65-register-provider-callbacks.md)     | Register configuration callbacks from a provider   | Current with the Account Kit provider                                                                   |
 | [US-ACCOUNT-66](US-ACCOUNT-66-select-account-kit-commands.md)     | Select which Account Kit commands Ace loads        | Operator                                                                                                |
 | [US-ACCOUNT-67](US-ACCOUNT-67-map-account-errors.md)              | Map an account error to a public response          | Current                                                                                                 |
+| [US-ACCOUNT-68](US-ACCOUNT-68-revoke-user-sign-ins.md)            | Revoke a target account's sign-ins                 | Current when `sessionManagement` is enabled and `authentication` is configured                          |
+| [US-ACCOUNT-69](US-ACCOUNT-69-fake-account-operation.md)          | Fake an Account Kit operation in a test            | Current for application tests                                                                           |
+| [US-ACCOUNT-70](US-ACCOUNT-70-configure-password-screening.md)    | Configure screening for new passwords              | Current when screening is configured                                                                    |
+| [US-ACCOUNT-71](US-ACCOUNT-71-read-extension-account.md)          | Read an account from an extension                  | Current for trusted server-side extensions                                                              |
 
 ## Stories moved to Account Admission
 
