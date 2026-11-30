@@ -4,6 +4,7 @@ import {
   E_ACCOUNT_KIT_AUTHORIZATION,
   E_ACCOUNT_KIT_DELIVERY,
   E_ACCOUNT_KIT_POST_COMMIT,
+  E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED,
   E_ACCOUNT_KIT_THROTTLED,
 } from '../src/errors.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
@@ -131,9 +132,12 @@ test.group('managed signup admission', (group) => {
     .run(async ({ assert }, ErrorClass) => {
       const { router, routes, context } = fakeManagedHttp()
       const { account, users } = makeService(db, {
+        enabled: ['registration'],
         authentication: { strategy: 'session', guard: 'web' },
         registration: { availability: 'application' },
       })
+      const callbackError = new ErrorClass('Admission dependency failed')
+      let loggedError: Error | undefined
       let loginAttempts = 0
       new ManagedRoutes().register(router, {
         prefix: '/api/v1',
@@ -154,12 +158,19 @@ test.group('managed signup admission', (group) => {
           registration: {
             async admit({ email }, trx) {
               await users.create({ email, unverifiedEmail: null, password: null }, trx)
-              throw new ErrorClass('Admission dependency failed')
+              throw callbackError
             },
           },
         },
       })
       const ctx = context()
+      Object.assign(ctx, {
+        logger: {
+          error({ err }: { err: Error }) {
+            loggedError = err
+          },
+        },
+      })
       Object.assign(ctx.request, {
         csrfToken: 'proof',
         validateUsing: async () => ({ email: 'a@example.test', password: 'password123' }),
@@ -174,6 +185,8 @@ test.group('managed signup admission', (group) => {
         },
       })
       assert.equal(loginAttempts, 0)
+      assert.instanceOf(loggedError, E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED)
+      assert.strictEqual(loggedError?.cause, callbackError)
       assert.lengthOf(await db.db.from('users'), 0)
       assert.lengthOf(await db.db.from('email_verification_tokens'), 0)
     })
