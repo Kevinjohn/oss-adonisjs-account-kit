@@ -235,13 +235,6 @@ class AuthorizationException extends AccountKitException {
 /** @reexport */
 export const E_ACCOUNT_KIT_AUTHORIZATION = AuthorizationException
 
-/** A managed signup route lacks the admission policy required in application mode. */
-class RegistrationAdmissionRequiredException extends AccountKitException {
-  static code = 'E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED'
-  static status = 403
-  static message = 'Registration is unavailable.'
-}
-
 /**
  * A managed signup route lacks the admission policy required in application mode.
  *
@@ -252,18 +245,14 @@ class RegistrationAdmissionRequiredException extends AccountKitException {
  * }
  * ```
  */
-export const E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED = RegistrationAdmissionRequiredException
-
-/** An admission callback propagated a committed outcome from another operation. */
-class RegistrationAdmissionFailedException extends AccountKitException {
-  static code = 'E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED'
-  static status = 500
-  static message = 'Registration admission failed.'
-
-  constructor(options?: ErrorOptions) {
-    super(undefined, options)
-  }
+class RegistrationAdmissionRequiredException extends AccountKitException {
+  static code = 'E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED'
+  static status = 403
+  static message = 'Registration is unavailable.'
 }
+
+/** @reexport */
+export const E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED = RegistrationAdmissionRequiredException
 
 /**
  * An admission callback propagated a committed outcome from another operation.
@@ -275,6 +264,17 @@ class RegistrationAdmissionFailedException extends AccountKitException {
  * }
  * ```
  */
+class RegistrationAdmissionFailedException extends AccountKitException {
+  static code = 'E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED'
+  static status = 500
+  static message = 'Registration admission failed.'
+
+  constructor(options?: ErrorOptions) {
+    super(undefined, options)
+  }
+}
+
+/** @reexport */
 export const E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED = RegistrationAdmissionFailedException
 
 /**
