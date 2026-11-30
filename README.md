@@ -42,22 +42,35 @@ leaving your `User` model, routes, policies and frontend in your application.
 
 ## Install
 
-Requires Node.js 24+, AdonisJS 7, Lucid 22 and `@adonisjs/limiter`. Because pre-releases ship as
-GitHub tarballs, install with `pnpm` and then run `node ace configure`
-([0.12.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.12.0)):
+Requires Node.js 24+, AdonisJS 7, Lucid 22 and `@adonisjs/limiter`. Install the GitHub release
+archive. [0.12.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.12.0)
 
 ```sh
 node ace add @adonisjs/limiter
 pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.12.0/kevinjohn-adonisjs-account-kit-0.12.0.tgz
+```
+
+Choose one path before configuring Account Kit or running its migrations.
+
+- **Guided setup** generates the integration files and can mount selected managed routes. Follow
+  the [guided setup guide](docs/guide/setup.md) now, while the Account Kit config and migrations
+  are still absent.
+- **Application-owned integration** uses the package service from routes you own. Start with
+  [Configure manually](#configure-manually), then wire the routes and policies in your app.
+
+### Configure manually
+
+```sh
 node ace configure @kevinjohn/adonisjs-account-kit
 node ace migration:run
 node ace account-kit:doctor
 ```
 
 `configure` writes `config/account_kit.ts`, publishes migrations, registers the provider and Ace
-commands in `adonisrc.ts`, and adds `APP_URL` / `ACCOUNT_KIT_FRONTEND_URL` to `start/env.ts`. For
-guided route scaffolding or dynamic `adonisrc.ts` provider lists, see the
-[setup guide](docs/guide/setup.md).
+commands in `adonisrc.ts`, and adds `APP_URL` and `ACCOUNT_KIT_FRONTEND_URL` to `start/env.ts`.
+If you build the provider list dynamically, follow
+[dynamic providers](docs/guide/application-owned-integration.md#dynamic-providers) before
+running the migrations.
 
 ## Usage
 
@@ -86,6 +99,11 @@ export default class AccountKitAccessMiddleware {
   }
 }
 ```
+
+### Registering callbacks from a provider
+
+Use the [provider callback guide](docs/guide/usage.md#registering-callbacks-from-a-provider)
+to load application-owned adapters and callbacks when Account Kit first resolves.
 
 ### Quick example
 
