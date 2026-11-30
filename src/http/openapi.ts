@@ -1,6 +1,7 @@
 /** Builds an OpenAPI 3.1 document for exactly the managed routes registered on one router. */
 import { managedEndpointSchemas, ref } from './openapi_schemas.ts'
 import { buildSharedSchemas } from './openapi_components.ts'
+import { closed, string } from './openapi_primitives.ts'
 import type {
   JsonSchema,
   ManagedOpenApiInput,
@@ -123,8 +124,18 @@ function buildErrorResponses(route: ManagedRoute, hasInput: boolean, conflict: b
 
 function buildSuccessResponses(
   route: ManagedRoute,
-  strategy: ManagedRouteRegistration['strategy']
+  strategy: ManagedRouteRegistration['strategy'],
+  hidesAccountExistence: boolean
 ): Record<string, JsonSchema> {
+  if (hidesAccountExistence)
+    return {
+      202: {
+        description: 'Signup request accepted without issuing credentials.',
+        headers: { 'Cache-Control': proofHeaders['Cache-Control'] },
+        content: { 'application/json': { schema: closed({ message: string() }) } },
+      },
+    }
+
   const schemas = managedEndpointSchemas[route.name]
   const declared = schemas.success(strategy)
   const headers = route.proof
@@ -193,6 +204,11 @@ export function generateManagedOpenApi(input: ManagedOpenApiInput): OpenApiDocum
 
   for (const route of registration.routes) {
     const schemas = managedEndpointSchemas[route.name]
+    const hidesAccountExistence =
+      route.name === 'auth.signup' && registration.signupHidesAccountExistence === true
+    const description = hidesAccountExistence
+      ? 'Application-mode signup requires an admission callback. Closed registration returns 403. Eligible new and duplicate addresses receive the same response.'
+      : schemas.description
     const body = buildRequestBodySchema(route, input, requestBodies)
     const parameters = [
       ...buildPathParameters(route, registration.socialProviders),
@@ -202,13 +218,15 @@ export function generateManagedOpenApi(input: ManagedOpenApiInput): OpenApiDocum
     const operation: JsonSchema = {
       operationId: route.name,
       tags: [route.capability],
-      summary: schemas.summary,
-      ...(schemas.description ? { description: schemas.description } : {}),
+      summary: hidesAccountExistence
+        ? 'Accept a signup request without signing in'
+        : schemas.summary,
+      ...(description ? { description } : {}),
       security: security(route, registration.strategy),
       ...(parameters.length ? { parameters } : {}),
       ...(body ? { requestBody: body } : {}),
       responses: {
-        ...buildSuccessResponses(route, registration.strategy),
+        ...buildSuccessResponses(route, registration.strategy, hidesAccountExistence),
         ...buildErrorResponses(
           route,
           Boolean(body || parameters.length),

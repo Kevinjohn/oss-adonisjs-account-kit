@@ -4,7 +4,7 @@ As a prospective account holder, I want to register so that the application crea
 
 **Status:** Current when `registration` is enabled and its availability allows signup
 **Access:** The `registration` capability must be enabled. Availability is `open`, `closed`, or `application`. In application mode the host authorises direct registration or provides `extensions.registration.admit` for managed signup. Setup-generated application-mode mounts exclude `auth.signup`.
-**Entry:** Host calls `registration.register`, or mounts the managed public `auth.signup` route (`POST auth/signup`), which attempts sign-in with the same credentials after registration commits; verification is the separate action in [US-ACCOUNT-38](US-ACCOUNT-38-complete-email-verification.md).
+**Entry:** Host calls `registration.register`, or mounts the managed public `auth.signup` route (`POST auth/signup`), which by default attempts sign-in with the same credentials after registration commits; verification is the separate action in [US-ACCOUNT-38](US-ACCOUNT-38-complete-email-verification.md).
 **Documentation:** [registration.md](../docs/guide/registration.md)
 **Source:** [`src/registration.ts`](../src/registration.ts)
 **Coverage:** [`tests/registration.spec.ts`](../tests/registration.spec.ts), [`tests/registration_claim.spec.ts`](../tests/registration_claim.spec.ts), [managed signup tests](../tests/managed_http_signup.spec.ts)
@@ -13,9 +13,11 @@ As a prospective account holder, I want to register so that the application crea
 
 - **Inputs and result:** `registration.register({ email, password, contextWords?, registrationData? })` returns the created account when `registration` is enabled; a disabled capability throws `E_ACCOUNT_KIT_CAPABILITY_DISABLED`. A taken address throws `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` when the request reaches the account write. `registrationData` is untrusted and is passed through configured `registration.mapFields`; availability and password rules come from config.
 - Direct signup accepts optional trusted `contextWords`. Signup applies [new-password screening](US-ACCOUNT-70-configure-password-screening.md) using the validated, normalised email. A password refusal or required breach lookup outage prevents account and activation proof creation.
-- **Managed `auth.signup`:** after a successful `register`, or a reported committed registration follow-up failure, the handler attempts a login. When it succeeds the 201 response carries the represented account and, for an access-token guard, a bearer token; when the login fails the response is `registered: true, authenticated: false` and the account still exists. A direct service call may surface a delivery or observer error after creation commits.
+- **Default managed `auth.signup`:** after a successful `register`, or a reported committed registration follow-up failure, the handler attempts a login. When it succeeds the 201 response carries the represented account and, for an access-token guard, a bearer token; when the login fails the response is `registered: true, authenticated: false` and the account still exists. A direct service call may surface a delivery or observer error after creation commits.
 - Managed signup rate-limits by request IP before running the default email, [password fields](REFERENCE.md#managed-password-fields) and optional `registrationData` validator or the host replacement. The managed duplicate-email response is a 422 field error.
 - Managed signup rejects `closed` with 403 and refuses application mode without an admission callback before throttling or validation. A configured `extensions.registration.admit({ email }, trx, context)` runs in either supported mode after password screening and field mapping, before checking for duplicate email and creating the account and activation proof. Resolve to admit, or throw `E_ACCOUNT_KIT_AUTHORIZATION` for a 403. Callback writes through `trx` roll back if registration fails. Direct registration leaves admission to its caller.
+
+- **Private managed signup:** `extensions.registration.hideAccountExistence` gives eligible new and duplicate addresses the same 202 response with a generic message, including after committed delivery or observer failures. The handler issues no credential. New accounts still get an activation delivery attempt.
 
 ## User flow
 
@@ -33,9 +35,12 @@ flowchart TD
  P -->|Passes on managed route| H{"Does the configured admission check permit signup?"}
  H -->|Denied| C
  H -->|Admitted or no admission check| T{"Can the account be created?"}
- T -->|Email taken| U["Show an email error on managed signup"]
+ T -->|Email taken, default managed route| U["Show an email error"]
+ T -->|Email taken, private managed route| A2["Show a generic inbox prompt"]
+ T -->|Email taken, application-owned route| F
  T -->|Yes| D["Create inactive account and issue activation link"]
- D -->|Managed route| E["Attempt sign-in, then show signed-in state or confirm registration without authentication"]
+ D -->|Default managed route| E["Attempt sign-in, then show signed-in state or confirm registration without authentication"]
+ D -->|Private managed route| A2
  D -->|Application-owned route| F["Application handles the registration result"]
 ```
 
@@ -61,9 +66,12 @@ flowchart TD
   Q -->|Resolves| D["Check email uniqueness, create inactive account and store activation proof"]
   T -->|No| D
   D --> E["Commit and run activation delivery and lifecycle event"]
-  D -->|Duplicate email| DUP["Throw registration duplicate-email exception with E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED code; managed handler sends email field error"]
+  D -->|Duplicate email| DUP["Throw E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED"]
+  DUP -->|Default managed route| DUP422["Return the email field error"]
+  DUP -->|Private managed route| P202["Return 202 with a generic message and no credential"]
   E -->|Direct call| F["Return created account or propagate committed follow-up failure"]
-  E -->|Managed; success or reported committed failure| G["Call authentication.login with same credentials"]
+  E -->|Private managed; success or reported committed failure| P202
+  E -->|Default managed; success or reported committed failure| G["Call authentication.login with same credentials"]
   G -->|Failure| NO["Return 201 with registered true and authenticated false"]
   G -->|Success| OK["Return 201 with represented account; access-token guard also supplies bearer token"]
 ```

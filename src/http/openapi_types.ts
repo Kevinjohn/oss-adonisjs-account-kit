@@ -19,12 +19,22 @@ export interface ManagedOpenApiOptions {
 /**
  * What `ManagedRoutes.register` mounted on a router. Read it with `ManagedRoutes.registration` to
  * build the OpenAPI document.
+ *
+ * @example
+ * ```ts
+ * const registration = managedRoutes.registration(router)
+ * if (registration?.signupHidesAccountExistence) {
+ *   // Signup responds with 202 without issuing credentials.
+ * }
+ * ```
  */
 export interface ManagedRouteRegistration {
   routes: readonly ManagedRoute[]
   strategy: 'session' | 'access_tokens'
   prefix: string
   socialProviders: readonly SocialProviderName[]
+  /** Whether eligible signup requests receive the same 202 response without logging in. */
+  signupHidesAccountExistence?: boolean
   /** Which application extensions replace a default schema. */
   replaced: {
     registration: boolean

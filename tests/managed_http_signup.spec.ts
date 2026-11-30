@@ -5,6 +5,7 @@ import {
   E_ACCOUNT_KIT_DELIVERY,
   E_ACCOUNT_KIT_POST_COMMIT,
   E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED,
+  E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED,
   E_ACCOUNT_KIT_THROTTLED,
 } from '../src/errors.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
@@ -14,6 +15,84 @@ import { fakeManagedHttp, stubGuard } from './helpers/managed_http_fakes.ts'
 
 test.group('managed signup admission', (group) => {
   const db = useTestApp(group)
+
+  test('private signup has one HTTP response for creation, duplicates and committed delivery failure', async ({
+    assert,
+  }) => {
+    const { router, routes, context } = fakeManagedHttp()
+    const { account, recorder } = makeService(db, {
+      enabled: ['registration'],
+      authentication: { strategy: 'session', guard: 'web' },
+      registration: { availability: 'open' },
+    })
+    let guardRequests = 0
+    const diagnostics: unknown[] = []
+    new ManagedRoutes().register(router, {
+      prefix: '/api/v1',
+      kit: async () => account,
+      guard: stubGuard({
+        forRequest() {
+          guardRequests++
+          return {
+            strategy: 'session',
+            name: 'web',
+            establish: async () => 'session',
+            terminate: async () => {},
+          }
+        },
+      }),
+      enabled: ['registration'],
+      extensions: { registration: { hideAccountExistence: true } },
+    })
+    const signup = routes.get('POST /api/v1/auth/signup')!
+
+    async function submit(email: string) {
+      const ctx = context()
+      Object.assign(ctx.request, {
+        csrfToken: 'proof',
+        validateUsing: async () => ({ email, password: 'password123' }),
+      })
+      Object.assign(ctx, {
+        logger: {
+          info: (data: unknown) => diagnostics.push(data),
+          warn: (data: unknown) => diagnostics.push(data),
+        },
+      })
+      return { result: await signup(ctx), headers: ctx.headers }
+    }
+
+    const created = await submit('a@example.test')
+    assert.deepEqual(created, {
+      result: {
+        status: 202,
+        body: {
+          message: 'If a new account can be created, check your email for an activation link.',
+        },
+      },
+      headers: { 'Cache-Control': 'no-store' },
+    })
+    assert.deepEqual(await submit('a@example.test'), created)
+    recorder.failOn('accountActivationProvision')
+    assert.deepEqual(await submit('delivery-failure@example.test'), created)
+    assert.deepEqual(await submit('delivery-failure@example.test'), created)
+
+    assert.equal(guardRequests, 0)
+    assert.lengthOf(await db.db.from('users'), 2)
+    assert.lengthOf(await db.db.from('email_verification_tokens'), 2)
+    assert.lengthOf(
+      recorder.calls.filter((call) => call.method === 'accountActivationProvision'),
+      2
+    )
+    assert.deepEqual(diagnostics, [
+      { operation: 'auth.signup', outcome: 'already_registered' },
+      { operation: 'auth.signup', outcome: 'delivery_failed' },
+      { operation: 'auth.signup', outcome: 'already_registered' },
+    ])
+    await assert.rejects(
+      () => account.registration.register({ email: 'a@example.test', password: 'password123' }),
+      E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED
+    )
+  })
 
   test('application mode requires an admission hook even with a replacement validator', async ({
     assert,

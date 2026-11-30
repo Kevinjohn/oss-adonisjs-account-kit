@@ -81,6 +81,25 @@ test.group('managed OpenAPI document', () => {
     assert.deepEqual(document.info, { title: 'Selected', version: '2.0.0' })
   })
 
+  test('private managed signup documents the accepted response without a credential', ({
+    assert,
+  }) => {
+    const document = generateManagedOpenApi({
+      registration: registered('access_tokens', {
+        enabled: ['registration'],
+        extensions: { registration: { hideAccountExistence: true } },
+      }),
+      info: { title: 'Private signup', version: '1.0.0' },
+    })
+    assert.deepEqual(documentErrors(document), [])
+    const responses = document.paths['/api/v1/auth/signup'].post.responses as Record<string, any>
+    assert.notProperty(responses, '201')
+    const accepts = compileEmbedded(document, responses[202].content['application/json'].schema)
+    assert.isTrue(accepts({ message: 'Check your email.' }))
+    assert.isFalse(accepts({ committed: true }))
+    assert.isFalse(accepts({ message: 'Check your email.', token: 'credential' }))
+  })
+
   test('strategy-specific routes, security and the token field follow the guard', ({ assert }) => {
     const session = documentFor('session')
     const tokens = documentFor('access_tokens')
