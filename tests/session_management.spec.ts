@@ -538,7 +538,15 @@ test.group('sign-in management with access tokens', (group) => {
 
   test('token login passes the sign-in label as the token name', async ({ assert }) => {
     await insertUser(kit)
-    const { account } = service()
+    const { account } = makeService(kit, {
+      authentication: {
+        strategy: 'access_tokens',
+        guard: 'api',
+        tokenAbilities: ['*'],
+        tokenExpiresIn: 'provider',
+      },
+      minRequestMs: 0,
+    })
     const calls: unknown[][] = []
     const guard = {
       strategy: 'access_tokens' as const,
