@@ -59,7 +59,35 @@ commands in `adonisrc.ts`, and adds `APP_URL` / `ACCOUNT_KIT_FRONTEND_URL` to `s
 guided route scaffolding or dynamic `adonisrc.ts` provider lists, see the
 [setup guide](docs/guide/setup.md).
 
-## Quick example
+## Usage
+
+### Middleware
+
+Build one instance of `ManagedAccountMiddleware` in an application middleware file and register it
+as named middleware in `start/kernel.ts` (for example `accountKitAccess`). Setup generates this
+file as `app/middleware/account_kit_access_middleware.ts`:
+
+```ts
+import type { HttpContext } from '@adonisjs/core/http'
+import app from '@adonisjs/core/services/app'
+import { AccountKit } from '@kevinjohn/adonisjs-account-kit'
+import ManagedAccountMiddleware from '@kevinjohn/adonisjs-account-kit/middleware/managed_account'
+import { accountKitGuard } from '#services/account_kit_guard'
+
+const checkAccess = new ManagedAccountMiddleware({
+  kit: () => app.container.make(AccountKit),
+  guard: accountKitGuard,
+  active: true,
+})
+
+export default class AccountKitAccessMiddleware {
+  handle(ctx: HttpContext, next: () => Promise<unknown>): Promise<unknown> {
+    return checkAccess.handle(ctx, next)
+  }
+}
+```
+
+### Quick example
 
 Requesting a password reset from a controller while preserving anti-enumeration behaviour:
 
@@ -92,10 +120,8 @@ export default class PasswordResetsController {
 ```
 
 Use `accountKitSessionGuard` (`@kevinjohn/adonisjs-account-kit/auth`) in `config/auth.ts` for
-session auth with Japa `loginAs(user)`, and `ManagedAccountMiddleware`
-(`@kevinjohn/adonisjs-account-kit/middleware/managed_account`) to enforce credential revisions and
-active-account checks on routes. Package exceptions are exported under `errors` with stable `E_*`
-codes and HTTP statuses; see the [error reference](docs/reference/errors.md).
+session auth with Japa `loginAs(user)`. Package exceptions are exported under `errors` with stable
+`E_*` codes and HTTP statuses; see the [error reference](docs/reference/errors.md).
 
 ## Ecosystem
 
