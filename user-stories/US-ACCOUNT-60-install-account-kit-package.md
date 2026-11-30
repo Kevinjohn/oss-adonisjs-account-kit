@@ -4,12 +4,14 @@ As an application operator, I want to run the package's configure step so that a
 
 **Status:** Operator
 **Access:** Requires shell access to the application. Existing generated config and migration files are kept; codemods update application registration and environment declarations. The operator still runs the migrations and reviews the generated config.
-**Entry:** Run `node ace configure @kevinjohn/adonisjs-account-kit [--users-table] [--user-id-type] [--provider-registered] [--migration-directory=path]` after installing the GitHub release archive ([root install section](../README.md#install)). `node ace add` is not a substitute: it installs the package from the npm registry first, and the package ships as a release archive. [US-ACCOUNT-31](US-ACCOUNT-31-configure-account-kit.md) covers the later `account-kit:setup` action.
-**Documentation:** [getting-started.md](../docs/guide/getting-started.md), [root install section](../README.md#install), [custom-schema.md](../docs/guide/custom-schema.md)
+**Entry:** Install `@adonisjs/limiter` and add the current Account Kit GitHub release archive with `pnpm`. Then run `node ace configure @kevinjohn/adonisjs-account-kit [--users-table] [--user-id-type] [--provider-registered] [--migration-directory=path]` for application-owned integration. [US-ACCOUNT-31](US-ACCOUNT-31-configure-account-kit.md) covers guided setup.
+**Documentation:** [Install the v0.12.0 archive](../README.md#install), [Getting started](../docs/guide/getting-started.md#1-install), [Custom schema](../docs/guide/custom-schema.md)
 **Source:** [`configure.ts`](../configure.ts), exported as `configure` from [`index.ts`](../index.ts)
 **Coverage:** [`tests/configure.spec.ts`](../tests/configure.spec.ts), [`tests/configure_contract.spec.ts`](../tests/configure_contract.spec.ts)
 
 ## Acceptance criteria
+
+- Use Node.js 24+ and an AdonisJS 7 application with Lucid. Follow the root install instructions for the GitHub archive, then choose guided setup or application-owned integration.
 
 | Field                   | Control      | Required/default/conditions                                                                                                                                                                        |
 | ----------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -29,7 +31,10 @@ As an application operator, I want to run the package's configure step so that a
 
 ```mermaid
 flowchart TD
-    A["Operator runs configure with optional flags"] --> B{"Are the flags valid?"}
+    I["Operator installs the limiter and the Account Kit release archive"] --> J{"Which integration path?"}
+    J -->|Guided setup| K["Continue with account-kit:setup (US-ACCOUNT-31)"]
+    J -->|Application-owned| A["Run configure with optional flags"]
+    A --> B{"Are the flags valid?"}
     B -->|No| C["See the error; nothing is written"]
     B -->|Yes| D{"Can adonisrc.ts be inspected?"}
     D -->|No| E["See the inspection error (restructuring guidance for an unsupported shape), fix adonisrc.ts, then rerun; nothing is written"]

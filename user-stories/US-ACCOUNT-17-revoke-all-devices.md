@@ -14,6 +14,7 @@ As a signed-in account holder, I want to revoke every recorded sign-in so that I
 - **Inputs and result:** `authentication.sessions.revokeAll({ current })` returns `void`. It changes credential revision so every existing session/token, including the current one, must authenticate again.
 - Managed success returns 204. The managed browser handler attempts session termination after commit, including when a post-commit follow-up fails.
 - If the managed write recognises a committed follow-up failure, it returns 202 with `{ committed: true }`.
+- For an authorised administrator revoking a target account's sign-ins, see [US-ACCOUNT-68](US-ACCOUNT-68-revoke-user-sign-ins.md).
 
 ## User flow
 

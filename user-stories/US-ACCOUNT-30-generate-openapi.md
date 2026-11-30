@@ -13,6 +13,8 @@ As an application operator, I want to write a contract for the managed endpoints
 
 - **Inputs and result:** `account-kit:openapi` accepts optional `--output`, `--title` and `--api-version`; title and version default to the host package name and version, with `Account API` and `0.0.0` as fallbacks. Without output it prints JSON to stdout. An output path is resolved from the application root. It commits/inspects the host router and refuses when no managed route registration exists.
 
+- For a mounted endpoint that sets a new password, its generated contract describes policy refusals and includes a 503 response for required password screening outages. See [screening configuration](US-ACCOUNT-70-configure-password-screening.md).
+
 ## User flow
 
 ```mermaid
@@ -36,7 +38,7 @@ flowchart TD
  C -->|No| D["Log error and set exitCode 1"]
  C -->|Yes| S["Resolve session cookie and host package defaults"]
  S -->|Session configuration fails| K0["Propagate configuration error"]
- S -->|Resolved| E["generateManagedOpenApi with optional title/version"]
+ S -->|Resolved| E["generateManagedOpenApi uses mounted endpoints and adds 503 for schemas marked setsPassword"]
  E --> V{"Generation succeeds?"}
  V -->|No| D
  V -->|Yes| F{"--output supplied?"}
@@ -47,4 +49,4 @@ flowchart TD
  I -->|No| K["Propagate file error"]
 ```
 
-**Code references:** [implementation](../commands/openapi.ts), [`tests/openapi_command.spec.ts`](../tests/openapi_command.spec.ts)
+**Code references:** [command](../commands/openapi.ts), [response generation](../src/http/openapi.ts), [endpoint schemas](../src/http/openapi_schemas.ts), [`tests/openapi_command.spec.ts`](../tests/openapi_command.spec.ts)
