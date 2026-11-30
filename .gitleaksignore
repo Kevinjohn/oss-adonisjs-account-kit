@@ -1,0 +1,3 @@
+# Reviewed historical fixture fingerprints. New occurrences are scanned.
+# Synthetic test input.
+2e70a76d4cb97d33023c49e9b0595c3e3ce7f807:tests/breached_password.spec.ts:generic-api-key:11
