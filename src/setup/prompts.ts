@@ -196,8 +196,8 @@ export async function collectSetupChoices(
       delete choices.authentication.session
       const token = choices.authentication.token ?? {
         revocation: false,
-        lifetime: '7d',
-        abilities: ['*'],
+        lifetime: '1h',
+        abilities: [],
       }
       choices.authentication.token = {
         revocation: await promptForConfirmation(
@@ -206,8 +206,9 @@ export async function collectSetupChoices(
         ),
         lifetime: (await ask(`Token lifetime (${token.lifetime})`)) || token.lifetime,
         abilities: list(
-          (await ask(`Token abilities, comma separated (${token.abilities.join(', ')})`)) ||
-            token.abilities.join(',')
+          (await ask(
+            `Token abilities, comma separated (${token.abilities.join(', ') || 'none'})`
+          )) || token.abilities.join(',')
         ),
       }
     }

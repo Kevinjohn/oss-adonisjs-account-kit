@@ -340,7 +340,7 @@ test.group('managed magic-link routes', (group) => {
     assert.equal(done.status, 200)
     assert.equal(done.body.token, `public:credential:${user.id}`)
     assert.equal(done.body.account.id, user.id)
-    assert.deepEqual(established, [[user.id, ['*'], null]])
+    assert.deepEqual(established, [[user.id, [], '1h']])
     const again = await call('POST /api/v1/auth/magic-link/:token', { verifier }, { token })
     assert.equal(again.status, 400)
   })

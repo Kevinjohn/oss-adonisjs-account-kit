@@ -30,7 +30,7 @@ allows every account through Account Kit authentication calls. The unchanged sta
 `tokenExpiresIn` and `tokenAbilities` configure Account Kit token issuance, not the starter's
 direct token issuance.
 
-`tokenAbilities: ['*']` is the starter-compatible default: it makes
+The example explicitly sets `tokenAbilities: ['*']`, which makes
 `currentAccessToken.allows(...)` true for every ability. A narrower ability list can limit which
 operations a token is intended to call, but abilities alone do not authorise access to a workspace,
 record, or role. Keep the application's resource and role policy check on the route as well.

@@ -165,6 +165,11 @@ test.group('setup prompt values', () => {
     }
     const choices = await interactive(answers)
     assert.equal(choices.authentication?.strategy, 'access_tokens')
+    assert.deepEqual(choices.authentication?.token, {
+      revocation: true,
+      lifetime: '1h',
+      abilities: [],
+    })
     assert.deepEqual(choices.managedExcept, ['auth.invitation.inspect'])
     assert.isFalse(Object.hasOwn(choices.authentication!, 'session'))
     assert.equal(choices.mail.destinations.invitation, 'invites/accept')

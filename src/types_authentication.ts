@@ -1,6 +1,18 @@
 import type { Trx, UserId, AccountUser, ThrottleBudget } from './types.ts'
 
-/** Signs people in through an existing AdonisJS Auth guard. */
+/**
+ * Signs people in through an existing AdonisJS Auth guard.
+ *
+ * @example
+ * ```ts
+ * const authentication: AuthenticationConfig = {
+ *   strategy: 'access_tokens',
+ *   guard: 'api',
+ *   tokenAbilities: ['profile:read'],
+ *   tokenExpiresIn: '30m',
+ * }
+ * ```
+ */
 export interface AuthenticationConfig {
   /** The guard type: `session` or `access_tokens`. */
   strategy: 'session' | 'access_tokens'
@@ -14,9 +26,9 @@ export interface AuthenticationConfig {
    * Failed logins allowed per client and email. Default 5 per minute, then blocked for 20 minutes.
    */
   identityLimit?: ThrottleBudget & { blockDuration?: string }
-  /** Abilities on issued access tokens. Default `['*']`. */
+  /** Abilities on issued access tokens. Defaults to an empty list. Use `['*']` for wildcard access. */
   tokenAbilities?: string[]
-  /** Access-token lifetime. Omitted means tokens do not expire. */
+  /** Defaults to one hour. Use `'provider'` to delegate expiry to the host token provider. */
   tokenExpiresIn?: string | number
   /** The access-token table. Default `auth_access_tokens`. */
   tokenTable?: string

@@ -330,7 +330,7 @@ test.group('managed sign-in management routes', (group) => {
       userAgent: 'Phone/1.0',
     })
     assert.equal(login.status, 200)
-    assert.deepEqual(established, [[user.id, ['*'], null, { name: 'Phone/1.0' }]])
+    assert.deepEqual(established, [[user.id, [], '1h', { name: 'Phone/1.0' }]])
 
     const insert = async (name: string) => {
       const [row] = await kit.db

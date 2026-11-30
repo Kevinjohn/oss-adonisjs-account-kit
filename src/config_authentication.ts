@@ -32,14 +32,14 @@ export function resolveAuthentication(
   if (
     auth.tokenAbilities !== undefined &&
     (!Array.isArray(auth.tokenAbilities) ||
-      auth.tokenAbilities.length === 0 ||
       auth.tokenAbilities.some((ability) => typeof ability !== 'string' || ability.trim() === ''))
   )
     throw new E_ACCOUNT_KIT_INVALID_CONFIGURATION(
       'authentication.tokenAbilities',
       'account_kit: authentication.tokenAbilities must be non-empty strings'
     )
-  if (auth.tokenExpiresIn !== undefined)
+  const tokenExpiresIn = auth.tokenExpiresIn ?? '1h'
+  if (auth.tokenExpiresIn !== undefined && auth.tokenExpiresIn !== 'provider')
     computeConfiguredExpiry('authentication.tokenExpiresIn', DateTime.utc(), auth.tokenExpiresIn)
   const tokenTable = auth.tokenTable ?? 'auth_access_tokens'
   if (typeof tokenTable !== 'string' || !isSqlIdentifier(tokenTable))
@@ -70,8 +70,8 @@ export function resolveAuthentication(
     canAccess: auth.canAccess?.bind(auth) ?? (async () => true),
     clientLimit,
     identityLimit: freezeResolved({ ...identityLimit, blockDuration }),
-    tokenAbilities: freezeResolved([...(auth.tokenAbilities ?? ['*'])]),
-    tokenExpiresIn: auth.tokenExpiresIn ?? null,
+    tokenAbilities: freezeResolved([...(auth.tokenAbilities ?? [])]),
+    tokenExpiresIn: tokenExpiresIn === 'provider' ? null : tokenExpiresIn,
     tokenTable,
   }
   return freezeResolved(authentication)

@@ -18,7 +18,7 @@ authentication: {
   clientLimit: { requests: 10, duration: '1m' },
   identityLimit: { requests: 5, duration: '1m', blockDuration: '20m' },
   tokenAbilities: ['*'],          // token guard only
-  tokenExpiresIn: '1d',          // token guard only; omitted means no expiry
+  tokenExpiresIn: '1d',          // token guard only
   tokenTable: 'auth_access_tokens', // token guard only
 }
 ```
@@ -90,8 +90,9 @@ export default defineConfig({
 ### Token guard requirements
 
 - AdonisJS Auth's opaque access-token provider and its token table.
-- An explicit `tokenExpiresIn` for a finite lifetime, and narrow `tokenAbilities` for privileged
-  APIs.
+- Managed tokens default to a one-hour lifetime and an empty ability list. Set `tokenExpiresIn`
+  to control the lifetime or use `'provider'` to delegate expiry to the configured provider.
+  Set `tokenAbilities` to the required abilities, or explicitly use `['*']` for unrestricted abilities.
 - The selected guard authenticates the token and checks expiry. Privileged routes must explicitly
   check `user.currentAccessToken.allows('required:ability')` before acting; the example checks
   `invitations:create` before sending an invitation.
