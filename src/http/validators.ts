@@ -4,10 +4,40 @@ import {
   invitationRoleLength,
   invitationScopeLength,
 } from '../invitation_input.ts'
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../password.ts'
+import { countPasswordCodePoints, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../password.ts'
 
 const email = () => vine.string().trim().toLowerCase().email().maxLength(254)
-const password = () => vine.string().minLength(MIN_PASSWORD_LENGTH).maxLength(MAX_PASSWORD_LENGTH)
+const passwordLength = vine.createRule(
+  (value, _, field) => {
+    if (typeof value !== 'string') return
+    const length = countPasswordCodePoints(value)
+    if (length < MIN_PASSWORD_LENGTH)
+      field.report(
+        'The {{ field }} field must have at least {{ min }} characters',
+        'minLength',
+        field,
+        {
+          min: MIN_PASSWORD_LENGTH,
+        }
+      )
+    if (length > MAX_PASSWORD_LENGTH)
+      field.report(
+        'The {{ field }} field must not be greater than {{ max }} characters',
+        'maxLength',
+        field,
+        {
+          max: MAX_PASSWORD_LENGTH,
+        }
+      )
+  },
+  {
+    toJSONSchema(schema) {
+      schema.minLength = MIN_PASSWORD_LENGTH
+      schema.maxLength = MAX_PASSWORD_LENGTH
+    },
+  }
+)
+const password = () => vine.string().use(passwordLength())
 const registrationData = () => vine.record(vine.any()).optional()
 const proofFields = () => ({
   currentPassword: vine.string().minLength(1).optional(),

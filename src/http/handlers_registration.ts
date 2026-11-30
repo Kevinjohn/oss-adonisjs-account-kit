@@ -24,19 +24,26 @@ async function signUp<Credential>({
   const { request, response } = context
   // The body can carry a bearer token; no cache may keep it.
   response.header('Cache-Control', 'no-store')
-  kit.managedHttp.assertPublicRegistration()
+  const registration = options.extensions?.registration
+  const admit = registration?.admit
+  kit.managedHttp.assertPublicRegistration(typeof admit === 'function')
   await kit.managedHttp.consume({ endpoint: route.name, clientKey: request.ip() })
-  const input = options.extensions?.registration
-    ? await options.extensions.registration.validate(context)
+  const input = registration?.validate
+    ? await registration.validate(context)
     : await request.validateUsing(signupValidator)
   if (!kit.managedHttp.passwordAllowed(input.password))
     return sendPasswordRulesErrorResponse(context, 'password')
   try {
-    await kit.registration.register({
+    const signup = {
       email: input.email,
       password: input.password,
       registrationData: 'registrationData' in input ? input.registrationData : undefined,
-    })
+    }
+    if (registration && admit)
+      await kit.managedHttp.registerWithAdmission(signup, (candidate, trx) =>
+        admit.call(registration, candidate, trx, context)
+      )
+    else await kit.registration.register(signup)
   } catch (error) {
     if (error instanceof E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED)
       return sendRuleViolationResponse(

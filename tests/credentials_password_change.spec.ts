@@ -274,9 +274,9 @@ test.group('emailPasswordManagement', (group) => {
     assert.isTrue(await kit.hash.verify(row.password, 'newPassword123'))
   })
 
-  test('accepts 256 UTF-16 units for a password change', async ({ assert }) => {
+  test('accepts 256 Unicode code points for a password change', async ({ assert }) => {
     const user = await createUser()
-    const password = '😀'.repeat(128)
+    const password = '😀'.repeat(256)
     await service().emailPasswordManagement.changePassword({
       actorId: user.id,
       currentPassword: 'oldPassword123',

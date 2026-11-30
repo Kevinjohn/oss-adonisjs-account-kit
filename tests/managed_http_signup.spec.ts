@@ -1,54 +1,198 @@
 import { test } from '@japa/runner'
 import { AccountKit } from '../src/account_kit.ts'
-import { E_ACCOUNT_KIT_DELIVERY, E_ACCOUNT_KIT_THROTTLED } from '../src/errors.ts'
+import {
+  E_ACCOUNT_KIT_AUTHORIZATION,
+  E_ACCOUNT_KIT_DELIVERY,
+  E_ACCOUNT_KIT_POST_COMMIT,
+  E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED,
+  E_ACCOUNT_KIT_THROTTLED,
+} from '../src/errors.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
+import { useTestApp } from './helpers/app.ts'
+import { makeService } from './helpers/fakes.ts'
 import { fakeManagedHttp, stubGuard } from './helpers/managed_http_fakes.ts'
 
-test.group('managed HTTP dispatch', () => {
-  test('public registration is allowed only by shared open availability', ({ assert }) => {
-    for (const availability of ['closed', 'application'] as const) {
-      const kit = new AccountKit({ config: { registration: { availability } } } as never)
-      assert.throws(
-        () => kit.managedHttp.assertPublicRegistration(),
-        /Public registration is unavailable/
-      )
-    }
-    const open = new AccountKit({ config: { registration: { availability: 'open' } } } as never)
-    assert.doesNotThrow(() => open.managedHttp.assertPublicRegistration())
-  })
+test.group('managed signup admission', (group) => {
+  const db = useTestApp(group)
 
-  test('application-owned registration never reaches the managed signup service', async ({
+  test('application mode requires an admission hook even with a replacement validator', async ({
     assert,
   }) => {
     const { router, routes, context } = fakeManagedHttp()
-    let created = false
-    const kit = new AccountKit({
-      config: {
-        registration: { availability: 'application' },
-        authentication: { guard: 'web', strategy: 'session' },
-      },
-    } as never)
+    const { account } = makeService(db, {
+      registration: { availability: 'application' },
+      authentication: { strategy: 'session', guard: 'web' },
+    })
+    let validated = false
     new ManagedRoutes().register(router, {
       prefix: '/api/v1',
-      kit: async () =>
-        ({
-          managedHttp: { ...kit.managedHttp, consume: async () => {} },
-          registration: {
-            register: async () => {
-              created = true
-            },
-          },
-        }) as unknown as AccountKit,
+      kit: async () => account,
       guard: stubGuard(),
       enabled: ['registration'],
+      extensions: {
+        registration: {
+          async validate() {
+            validated = true
+            return { email: 'a@example.test', password: 'password123' }
+          },
+        },
+      },
     })
     const ctx = context()
     Object.assign(ctx.request, { csrfToken: 'proof' })
-    const output = await routes.get('POST /api/v1/auth/signup')!(ctx)
-    assert.equal((output as { status: number }).status, 403)
-    assert.isFalse(created)
+    assert.deepEqual(await routes.get('POST /api/v1/auth/signup')!(ctx), {
+      status: 403,
+      body: {
+        errors: [
+          {
+            code: 'E_ACCOUNT_KIT_FORBIDDEN',
+            message: 'Access denied.',
+          },
+        ],
+      },
+    })
+    assert.isFalse(validated)
+    assert.lengthOf(await db.db.from('users'), 0)
   })
 
+  for (const availability of ['application', 'open', 'closed'] as const) {
+    test(`managed signup applies the application admission policy in ${availability} mode`, async ({
+      assert,
+    }) => {
+      const { router, routes, context } = fakeManagedHttp()
+      const { account, users } = makeService(db, {
+        enabled: ['registration'],
+        authentication: { strategy: 'session', guard: 'web' },
+        registration: { availability },
+      })
+      const ctx = context()
+      Object.assign(ctx.request, {
+        csrfToken: 'proof',
+        validateUsing: async () => ({ email: 'APPROVED@Example.Test', password: 'password123' }),
+      })
+      let admitted = 0
+      let deny = true
+      const managed = new ManagedRoutes()
+      managed.register(router, {
+        prefix: '/api/v1',
+        kit: async () => account,
+        guard: stubGuard({
+          forRequest: () => ({
+            strategy: 'session',
+            name: 'web',
+            establish: async () => 'session',
+            terminate: async () => {},
+          }),
+        }),
+        enabled: ['registration'],
+        extensions: {
+          registration: {
+            async admit({ email }, trx, requestContext) {
+              assert.equal(email, 'approved@example.test')
+              assert.strictEqual(requestContext, ctx)
+              admitted++
+              if (!deny) return
+              await users.create(
+                { email: 'admission-write@example.test', unverifiedEmail: null, password: null },
+                trx
+              )
+              throw new E_ACCOUNT_KIT_AUTHORIZATION()
+            },
+          },
+        },
+      })
+      assert.isFalse(managed.registration(router)!.replaced.registration)
+      const signup = routes.get('POST /api/v1/auth/signup')!
+      assert.deepEqual(await signup(ctx), {
+        status: 403,
+        body: { errors: [{ code: 'E_ACCOUNT_KIT_FORBIDDEN', message: 'Access denied.' }] },
+      })
+      assert.lengthOf(await db.db.from('users'), 0)
+      assert.lengthOf(await db.db.from('email_verification_tokens'), 0)
+      if (availability === 'closed') {
+        assert.equal(admitted, 0)
+        return
+      }
+      assert.equal(admitted, 1)
+
+      deny = false
+      const result = (await signup(ctx)) as { status: number; body: { account?: unknown } }
+      assert.equal(result.status, 201)
+      assert.property(result.body, 'account')
+      assert.equal(admitted, 2)
+      assert.deepEqual(await db.db.from('users').select('email'), [
+        { email: 'approved@example.test' },
+      ])
+      assert.lengthOf(await db.db.from('email_verification_tokens'), 1)
+    })
+  }
+
+  test('an admission callback failure rolls back signup and returns an operation failure')
+    .with([E_ACCOUNT_KIT_DELIVERY, E_ACCOUNT_KIT_POST_COMMIT])
+    .run(async ({ assert }, ErrorClass) => {
+      const { router, routes, context } = fakeManagedHttp()
+      const { account, users } = makeService(db, {
+        enabled: ['registration'],
+        authentication: { strategy: 'session', guard: 'web' },
+        registration: { availability: 'application' },
+      })
+      const callbackError = new ErrorClass('Admission dependency failed')
+      let loggedError: Error | undefined
+      let loginAttempts = 0
+      new ManagedRoutes().register(router, {
+        prefix: '/api/v1',
+        kit: async () => account,
+        guard: stubGuard({
+          forRequest: () => {
+            loginAttempts++
+            return {
+              strategy: 'session',
+              name: 'web',
+              establish: async () => {},
+              terminate: async () => {},
+            }
+          },
+        }),
+        enabled: ['registration'],
+        extensions: {
+          registration: {
+            async admit({ email }, trx) {
+              await users.create({ email, unverifiedEmail: null, password: null }, trx)
+              throw callbackError
+            },
+          },
+        },
+      })
+      const ctx = context()
+      Object.assign(ctx, {
+        logger: {
+          error({ err }: { err: Error }) {
+            loggedError = err
+          },
+        },
+      })
+      Object.assign(ctx.request, {
+        csrfToken: 'proof',
+        validateUsing: async () => ({ email: 'a@example.test', password: 'password123' }),
+      })
+
+      assert.deepEqual(await routes.get('POST /api/v1/auth/signup')!(ctx), {
+        status: 500,
+        body: {
+          errors: [
+            { code: 'E_ACCOUNT_KIT_OPERATION_FAILED', message: 'Account operation failed.' },
+          ],
+        },
+      })
+      assert.equal(loginAttempts, 0)
+      assert.instanceOf(loggedError, E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED)
+      assert.strictEqual(loggedError?.cause, callbackError)
+      assert.lengthOf(await db.db.from('users'), 0)
+      assert.lengthOf(await db.db.from('email_verification_tokens'), 0)
+    })
+})
+
+test.group('managed HTTP dispatch', () => {
   test('the managed budget is shared and secret-keyed across service instances', async ({
     assert,
   }) => {

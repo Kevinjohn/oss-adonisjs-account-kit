@@ -9,6 +9,7 @@ export type AccountKitResponseError = InstanceType<
 >
 import {
   E_ACCOUNT_KIT_AUTHORIZATION,
+  E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED,
   E_ACCOUNT_KIT_INVALID_SESSION,
   E_ACCOUNT_KIT_INVALID_TOKEN,
   E_ACCOUNT_KIT_INVITATION_MANAGEMENT_DENIED,
@@ -94,7 +95,11 @@ export function mapPublicErrorIdentity(
       400,
       options.proof ? invalidTokenCodes[options.proof] : 'E_ACCOUNT_KIT_INVALID_TOKEN'
     )
-  if (error instanceof E_ACCOUNT_KIT_AUTHORIZATION)
+  // Keep the host's rollout and missing admission configuration private.
+  if (
+    error instanceof E_ACCOUNT_KIT_AUTHORIZATION ||
+    error instanceof E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED
+  )
     return buildPublicErrorIdentity(403, 'E_ACCOUNT_KIT_FORBIDDEN')
   return buildPublicErrorIdentity(error.status, error.code)
 }

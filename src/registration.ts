@@ -6,8 +6,10 @@ import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } f
 import { normalizeEmail, isEmailShaped } from './email.ts'
 import {
   E_ACCOUNT_KIT_AUTHORIZATION,
+  E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED,
   E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED,
   E_ACCOUNT_KIT_INVALID_INPUT,
+  isCommittedFailure,
 } from './errors.ts'
 import { isPasswordAllowed } from './password.ts'
 import { screenAccountEmail, screenPasswordLocally } from './password_screening.ts'
@@ -17,7 +19,7 @@ import { mapRegistrationFields } from './registration_fields.ts'
 import { generateToken, hashToken } from './tokens.ts'
 import { expiresAt } from './ttl.ts'
 import type { E_ACCOUNT_KIT_POST_COMMIT } from './errors.ts'
-import type { AccountUser, RegistrationInput } from './types.ts'
+import type { AccountUser, RegistrationInput, Trx } from './types.ts'
 import type { ServiceDependencies } from './service_dependencies.ts'
 
 /**
@@ -27,7 +29,8 @@ import type { ServiceDependencies } from './service_dependencies.ts'
  */
 export async function register(
   deps: Pick<ServiceDependencies, 'config' | 'db'>,
-  input: RegistrationInput
+  input: RegistrationInput,
+  admit?: (input: { email: string }, trx: Trx) => Promise<void>
 ): Promise<AccountUser> {
   if (deps.config.registration?.availability === 'closed')
     throw new E_ACCOUNT_KIT_AUTHORIZATION('Registration is closed')
@@ -51,6 +54,14 @@ export async function register(
   try {
     ;({ value: created, fault } = await settleCommitted(
       transaction(deps.db, async (trx) => {
+        if (admit) {
+          try {
+            await admit({ email }, trx)
+          } catch (error) {
+            if (!isCommittedFailure(error)) throw error
+            throw new E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED({ cause: error })
+          }
+        }
         if (await deps.config.users.findByEmail(email, trx))
           throw new E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED()
         const user = await deps.config.users.create(

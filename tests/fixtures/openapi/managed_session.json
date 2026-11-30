@@ -59,7 +59,7 @@
           "registration"
         ],
         "summary": "Register with email and password, then sign in",
-        "description": "The new password must satisfy the configured password policy. Screening can return a 422 common, context or breached password error. An email that is already registered is reported as a 422 `unique` error on `email`.",
+        "description": "The new password must satisfy the configured password policy. Screening can return a 422 common, context or breached password error. Application-mode signup requires an admission callback. Closed registration returns 403. An email that is already registered is reported as a 422 `unique` error on `email`.",
         "security": [
           {
             "sessionCookie": [],

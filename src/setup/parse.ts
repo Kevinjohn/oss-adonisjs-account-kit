@@ -182,15 +182,13 @@ function assertPolicyChoices(input: unknown): void {
   assertStringArray(policy.unverifiedActions, 'policy.unverifiedActions')
   for (const key of ['verificationRequired', 'invitationPermissionHook', 'accessRestrictionHook'])
     assertBoolean(policy[key], `policy.${key}`)
-  const password = record(policy.password, 'policy.password', [
-    'minLength',
-    'maxLength',
-    'letters',
-    'mixedCase',
-    'numbers',
-    'symbols',
-    'minScore',
-  ])
+  const screeningFlags = ['rejectCommon', 'rejectAccountEmail']
+  const password = record(
+    policy.password,
+    'policy.password',
+    ['minLength', 'maxLength', 'letters', 'mixedCase', 'numbers', 'symbols', 'minScore'],
+    screeningFlags
+  )
   for (const key of ['minLength', 'minScore']) {
     if (typeof password[key] !== 'number')
       throw new InvalidArgumentsException(`policy.password.${key}: expected a number`)
@@ -199,6 +197,8 @@ function assertPolicyChoices(input: unknown): void {
     throw new InvalidArgumentsException('policy.password.maxLength: expected a number or null')
   for (const key of ['letters', 'mixedCase', 'numbers', 'symbols'])
     assertBoolean(password[key], `policy.password.${key}`)
+  for (const key of screeningFlags)
+    if (key in password) assertBoolean(password[key], `policy.password.${key}`)
 }
 
 function assertSocialChoices(input: unknown): void {

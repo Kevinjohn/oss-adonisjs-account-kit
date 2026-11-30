@@ -75,7 +75,9 @@ export default defineConfig({
 - `authenticate()` (and so `middleware.auth()`) accepts a session only when it holds the current
   credential revision and, with `sessionManagement`, a live sign-in handle, as
   `kit.authentication.current` checks; otherwise it fails with `E_UNAUTHORIZED_ACCESS`. Read the
-  signed-in model as `auth.user`. Remember-me tokens are off.
+  signed-in model as `auth.user`. Concurrent checks share one decision. The guard exposes the
+  user and emits `session_auth:authentication_succeeded` after that decision permits access.
+  Remember-me tokens are off.
 - `auth.use('web').current()` and `auth.use('web').forRequest()` return what
   `createManagedGuard({ strategy: 'session', name: 'web', ... })` returns for the request, for
   `kit.authentication.current`, `withCurrent`, `login` and `logout`. `createManagedGuard` keeps

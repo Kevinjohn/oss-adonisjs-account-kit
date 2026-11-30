@@ -46,7 +46,7 @@ Configure the user adapter, enabled capabilities, registration availability, pas
 authorisation and notification callbacks in `config/account_kit.ts` with `defineConfig`. The API
 example uses a lazy Lucid user adapter and explicitly maps validated registration data; it never
 spreads request fields onto the user model. Account Kit accepts new passwords from 8 to 256
-UTF-16 code units by default. Applications may choose a stricter `passwordPolicy` and matching
+Unicode code points by default. Applications may choose a stricter `passwordPolicy` and matching
 validators for new passwords; login remains compatible with existing credentials. See the
 [example configuration](../../examples/api/config/account_kit.ts), [registration guide](registration.md),
 and [service configuration guide](usage.md#configuration) for options and defaults. For maintained

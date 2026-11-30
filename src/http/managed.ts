@@ -76,7 +76,7 @@ export function mountManagedRoutes<Credential>(
         ? (options.extensions?.social?.providers ?? [])
         : [],
       replaced: {
-        registration: Boolean(options.extensions?.registration),
+        registration: Boolean(options.extensions?.registration?.validate),
         invitationAcceptance: Boolean(options.extensions?.invitationAcceptance),
         profile: Boolean(options.extensions?.profile),
         representAccount: Boolean(options.extensions?.representAccount),

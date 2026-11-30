@@ -236,6 +236,48 @@ class AuthorizationException extends AccountKitException {
 export const E_ACCOUNT_KIT_AUTHORIZATION = AuthorizationException
 
 /**
+ * A managed signup route lacks the admission policy required in application mode.
+ *
+ * @example
+ * ```ts
+ * if (error instanceof E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED) {
+ *   logger.warn('Managed signup requires an application admission policy')
+ * }
+ * ```
+ */
+class RegistrationAdmissionRequiredException extends AccountKitException {
+  static code = 'E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED'
+  static status = 403
+  static message = 'Registration is unavailable.'
+}
+
+/** @reexport */
+export const E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED = RegistrationAdmissionRequiredException
+
+/**
+ * An admission callback propagated a committed outcome from another operation.
+ *
+ * @example
+ * ```ts
+ * if (error instanceof E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED) {
+ *   logger.error({ err: error }, 'Signup admission failed')
+ * }
+ * ```
+ */
+class RegistrationAdmissionFailedException extends AccountKitException {
+  static code = 'E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED'
+  static status = 500
+  static message = 'Registration admission failed.'
+
+  constructor(options?: ErrorOptions) {
+    super(undefined, options)
+  }
+}
+
+/** @reexport */
+export const E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED = RegistrationAdmissionFailedException
+
+/**
  * `authorize.manageInvitation` denied a resend or revoke. Reported as not found so a caller cannot
  * tell a hidden invitation from a missing one.
  */

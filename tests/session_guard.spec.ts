@@ -1,5 +1,7 @@
 import { Authenticator, errors, symbols } from '@adonisjs/auth'
+import type { SessionGuardEvents } from '@adonisjs/auth/types/session'
 import { configProvider } from '@adonisjs/core'
+import type { Emitter } from '@adonisjs/core/events'
 import { test } from '@japa/runner'
 import { defineConfig } from '../src/config.ts'
 import { accountKitSessionGuard } from '../src/auth/session_guard.ts'
@@ -13,9 +15,11 @@ test.group('accountKitSessionGuard', (group) => {
   const kit = useTestApp(group, { accountKitProvider: 'source' })
   const denied = new Set<UserId>()
   let broken = false
+  let checkAccess: (() => Promise<boolean>) | undefined
   group.each.setup(() => {
     denied.clear()
     broken = false
+    checkAccess = undefined
   })
 
   group.setup(() => {
@@ -30,6 +34,7 @@ test.group('accountKitSessionGuard', (group) => {
             guard: 'web',
             canAccess: async (user) => {
               if (broken) throw new Error('access check failed')
+              if (checkAccess) return checkAccess()
               return !denied.has(user.id)
             },
           },
@@ -91,6 +96,71 @@ test.group('accountKitSessionGuard', (group) => {
     assert.equal(guard.user?.id, user.id)
     assert.equal(guard.driverName, 'session')
   })
+
+  test('concurrent callers and auth events observe only the verified session verdict')
+    .with([true, false])
+    .run(async ({ assert }, allowed) => {
+      const { user, session } = await signedIn()
+      const { auth, guard } = await request(session)
+      const emitter = (await kit.app.container.make('emitter')) as unknown as Pick<
+        Emitter<SessionGuardEvents<AccountUser>>,
+        'on' | 'off'
+      >
+      const successfulUsers: AccountUser[] = []
+      const recordSuccess = (
+        event: SessionGuardEvents<AccountUser>['session_auth:authentication_succeeded']
+      ) => {
+        successfulUsers.push(event.user)
+      }
+      emitter.on('session_auth:authentication_succeeded', recordSuccess)
+      const entered = Promise.withResolvers<void>()
+      const verdict = Promise.withResolvers<boolean>()
+      let accessChecks = 0
+      checkAccess = async () => {
+        accessChecks++
+        entered.resolve()
+        return verdict.promise
+      }
+
+      const first = guard.authenticate()
+      try {
+        await entered.promise
+        const second = guard.authenticate()
+        const check = guard.check()
+        const pending = Promise.allSettled([first, second, check])
+
+        assert.isUndefined(auth.user)
+        assert.isUndefined(guard.user)
+        assert.isFalse(guard.isAuthenticated)
+        assert.throws(() => guard.getUserOrFail(), errors.E_UNAUTHORIZED_ACCESS)
+        assert.isEmpty(successfulUsers)
+
+        verdict.resolve(allowed)
+        const results = await pending
+        assert.equal(accessChecks, 1)
+        if (allowed) {
+          assert.deepEqual(results, [
+            { status: 'fulfilled', value: user },
+            { status: 'fulfilled', value: user },
+            { status: 'fulfilled', value: true },
+          ])
+          assert.deepEqual(successfulUsers, [user])
+        } else {
+          for (const result of results.slice(0, 2)) {
+            assert.equal(result.status, 'rejected')
+            if (result.status === 'rejected') {
+              assert.instanceOf(result.reason, errors.E_UNAUTHORIZED_ACCESS)
+            }
+          }
+          assert.deepEqual(results[2], { status: 'fulfilled', value: false })
+          assert.isEmpty(successfulUsers)
+        }
+      } finally {
+        verdict.resolve(allowed)
+        await Promise.allSettled([first])
+        emitter.off('session_auth:authentication_succeeded', recordSuccess)
+      }
+    })
 
   test('a revoked handle, a changed revision or a missing handle fails', async ({ assert }) => {
     const { user, session } = await signedIn()

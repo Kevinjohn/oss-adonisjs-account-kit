@@ -83,6 +83,9 @@ test.group('setup Ace command', (group) => {
     await ignitor.ace().handle(['account-kit:setup', `--input=${input}`])
     assert.notInclude(await readdir(join(root, 'config')), 'account_kit_setup.json')
     await ignitor.ace().handle(['account-kit:setup', `--input=${input}`, '--apply'])
+    const config = await readFile(join(root, 'config/account_kit.ts'), 'utf8')
+    assert.match(config, /"rejectCommon":\s*true/)
+    assert.match(config, /"rejectAccountEmail":\s*true/)
     assert.deepEqual(
       JSON.parse(await readFile(join(root, 'config/account_kit_setup.json'), 'utf8')),
       choices

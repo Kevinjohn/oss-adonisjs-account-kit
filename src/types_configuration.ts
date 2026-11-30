@@ -174,7 +174,19 @@ export interface SessionManagementConfig {
 
 /**
  * Rules for new passwords. Applies to registration, reset, invitation acceptance, activation and
- * password change; login still accepts an existing password.
+ * password change. Lengths count Unicode code points. Login still verifies existing passwords.
+ *
+ * @example
+ * ```ts
+ * import type { PasswordRules } from '@kevinjohn/adonisjs-account-kit/types'
+ *
+ * const passwordPolicy: Partial<PasswordRules> = {
+ *   minLength: 15,
+ *   maxLength: 128,
+ *   rejectCommon: true,
+ *   rejectAccountEmail: true,
+ * }
+ * ```
  */
 export interface PasswordRules {
   /** Minimum length, at least 8. Default 8. */
@@ -194,9 +206,12 @@ export interface PasswordRules {
    * character mix (under 28 bits scores 0; 110 or more scores 4). Default 0.
    */
   minScore: 0 | 1 | 2 | 3 | 4
-  /** Reject a whole-password match against the bundled list. Default false. */
+  /** Reject a whole-password match against the bundled list. Enabled by setup. Default false. */
   rejectCommon?: boolean
-  /** Reject a password containing the account's email address or its local part. Default false. */
+  /**
+   * Reject a password containing the account's email address or its local part.
+   * Enabled by setup. Default false.
+   */
   rejectAccountEmail?: boolean
   /** Additional terms to reject inside new passwords. Terms shorter than four characters are ignored. */
   contextWords?: readonly string[]

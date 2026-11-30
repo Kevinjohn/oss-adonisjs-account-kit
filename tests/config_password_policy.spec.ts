@@ -6,6 +6,13 @@ import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
 test.group('password policy configuration', (group) => {
   const kit = useTestApp(group)
 
+  test('keeps offline screening opt-in for application-owned configuration', ({ assert }) => {
+    const users = makeUsersAdapter(kit.db, kit.hash)
+    const { passwordPolicy } = defineConfig(makeConfig({ users }))
+    assert.isFalse(passwordPolicy.rejectCommon)
+    assert.isFalse(passwordPolicy.rejectAccountEmail)
+  })
+
   test('rejects contradictory password-policy configuration', ({ assert }) => {
     const users = makeUsersAdapter(kit.db, kit.hash)
     for (const passwordPolicy of [

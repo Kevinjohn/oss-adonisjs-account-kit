@@ -63,22 +63,28 @@ test.group('setup choice validation', (group) => {
     )
   })
 
-  test('application-admitted registration cannot expose the managed public signup route', async ({
+  test('application registration excludes generated managed signup by default', async ({
     assert,
   }) => {
     const { root, choices } = await fixture()
-    choices.features.push('registration')
+    choices.features.push('registration', 'emailVerification')
     choices.managed.push('registration')
+    choices.mail.destinations.emailVerification = 'account/verify'
     choices.policy.registration = 'application'
     const plan = await planSetup(choices, await inspectSetup(root), {
       apply: true,
       timestamp: 1234,
     })
-    assert.include(
-      plan.diagnostics.map(({ field }) => field),
-      'policy.registration'
+    assert.isFalse(plan.diagnostics.some(({ field }) => field === 'policy.registration'))
+    assert.notInclude(plan.endpoints, 'auth.signup')
+    assert.notInclude(
+      plan.endpointLocations.map(({ name }) => name),
+      'auth.signup'
     )
-    await assert.rejects(() => applySetup(root, plan), /blocking diagnostics/)
+    assert.include(
+      plan.changes.find(({ path }) => path === 'start/account_kit_routes.ts')?.content,
+      'except: ["auth.signup"]'
+    )
   })
 
   test('unresolved database selection blocks apply before any write', async ({ assert }) => {
