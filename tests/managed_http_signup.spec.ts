@@ -3,6 +3,7 @@ import { AccountKit } from '../src/account_kit.ts'
 import {
   E_ACCOUNT_KIT_AUTHORIZATION,
   E_ACCOUNT_KIT_DELIVERY,
+  E_ACCOUNT_KIT_POST_COMMIT,
   E_ACCOUNT_KIT_THROTTLED,
 } from '../src/errors.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
@@ -124,6 +125,58 @@ test.group('managed signup admission', (group) => {
       assert.lengthOf(await db.db.from('email_verification_tokens'), 1)
     })
   }
+
+  test('an admission callback failure rolls back signup and returns an operation failure')
+    .with([E_ACCOUNT_KIT_DELIVERY, E_ACCOUNT_KIT_POST_COMMIT])
+    .run(async ({ assert }, ErrorClass) => {
+      const { router, routes, context } = fakeManagedHttp()
+      const { account, users } = makeService(db, {
+        authentication: { strategy: 'session', guard: 'web' },
+        registration: { availability: 'application' },
+      })
+      let loginAttempts = 0
+      new ManagedRoutes().register(router, {
+        prefix: '/api/v1',
+        kit: async () => account,
+        guard: stubGuard({
+          forRequest: () => {
+            loginAttempts++
+            return {
+              strategy: 'session',
+              name: 'web',
+              establish: async () => {},
+              terminate: async () => {},
+            }
+          },
+        }),
+        enabled: ['registration'],
+        extensions: {
+          registration: {
+            async admit({ email }, trx) {
+              await users.create({ email, unverifiedEmail: null, password: null }, trx)
+              throw new ErrorClass('Admission dependency failed')
+            },
+          },
+        },
+      })
+      const ctx = context()
+      Object.assign(ctx.request, {
+        csrfToken: 'proof',
+        validateUsing: async () => ({ email: 'a@example.test', password: 'password123' }),
+      })
+
+      assert.deepEqual(await routes.get('POST /api/v1/auth/signup')!(ctx), {
+        status: 500,
+        body: {
+          errors: [
+            { code: 'E_ACCOUNT_KIT_OPERATION_FAILED', message: 'Account operation failed.' },
+          ],
+        },
+      })
+      assert.equal(loginAttempts, 0)
+      assert.lengthOf(await db.db.from('users'), 0)
+      assert.lengthOf(await db.db.from('email_verification_tokens'), 0)
+    })
 })
 
 test.group('managed HTTP dispatch', () => {

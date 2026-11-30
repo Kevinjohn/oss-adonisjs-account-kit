@@ -6,8 +6,10 @@ import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } f
 import { normalizeEmail, isEmailShaped } from './email.ts'
 import {
   E_ACCOUNT_KIT_AUTHORIZATION,
+  E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED,
   E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED,
   E_ACCOUNT_KIT_INVALID_INPUT,
+  isCommittedFailure,
 } from './errors.ts'
 import { isPasswordAllowed } from './password.ts'
 import { screenAccountEmail, screenPasswordLocally } from './password_screening.ts'
@@ -52,7 +54,14 @@ export async function register(
   try {
     ;({ value: created, fault } = await settleCommitted(
       transaction(deps.db, async (trx) => {
-        if (admit) await admit({ email }, trx)
+        if (admit) {
+          try {
+            await admit({ email }, trx)
+          } catch (error) {
+            if (!isCommittedFailure(error)) throw error
+            throw new E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED({ cause: error })
+          }
+        }
         if (await deps.config.users.findByEmail(email, trx))
           throw new E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED()
         const user = await deps.config.users.create(

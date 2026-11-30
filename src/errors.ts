@@ -254,6 +254,29 @@ class RegistrationAdmissionRequiredException extends AccountKitException {
  */
 export const E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED = RegistrationAdmissionRequiredException
 
+/** An admission callback propagated a committed outcome from another operation. */
+class RegistrationAdmissionFailedException extends AccountKitException {
+  static code = 'E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED'
+  static status = 500
+  static message = 'Registration admission failed.'
+
+  constructor(options?: ErrorOptions) {
+    super(undefined, options)
+  }
+}
+
+/**
+ * An admission callback propagated a committed outcome from another operation.
+ *
+ * @example
+ * ```ts
+ * if (error instanceof E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED) {
+ *   logger.error({ err: error }, 'Signup admission failed')
+ * }
+ * ```
+ */
+export const E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED = RegistrationAdmissionFailedException
+
 /**
  * `authorize.manageInvitation` denied a resend or revoke. Reported as not found so a caller cannot
  * tell a hidden invitation from a missing one.
