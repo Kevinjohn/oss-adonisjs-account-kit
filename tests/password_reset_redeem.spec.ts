@@ -459,6 +459,48 @@ test.group('passwordReset.reset', (group) => {
   })
 })
 
+test.group('password reset on a partial social schema', () => {
+  test('clears retained social state with social sign-in disabled')
+    .with([
+      { missing: 'social_sensitive_proofs', retained: 'social_transactions' },
+      { missing: 'social_transactions', retained: 'social_sensitive_proofs' },
+    ])
+    .run(async ({ assert }, { missing, retained }) => {
+      const kit = await bootTestApp()
+      try {
+        await resetSchema(kit)
+        const email = 'diana.prince@example.test'
+        const user = await insertUser(kit, { email, verified: true })
+        const { account, recorder } = makeService(kit, {
+          enabled: ['passwordReset'],
+          minRequestMs: 0,
+        })
+        await kit.db.table(retained).insert({
+          user_id: user.id,
+          hash: hashToken(generateToken()),
+          purpose: 'password_change',
+          created_at: dbTime(kit),
+          expires_at: dbTime(kit, DateTime.utc().plus({ hours: 1 })),
+          ...(retained === 'social_transactions'
+            ? { provider: 'google', intent: 'reauth', client_challenge: 'c'.repeat(43) }
+            : {}),
+        })
+        await kit.db.connection().schema.dropTable(missing)
+        await account.passwordReset.request({ email, clientKey: 'reset-fixture' })
+        const token = tokenFrom(recorder.calls[0].args[1])
+
+        const reset = await account.passwordReset.reset({ token, password: 'new-password123' })
+
+        assert.equal(reset.id, user.id)
+        assert.lengthOf(await kit.db.from(retained).where('user_id', user.id), 0)
+        assert.lengthOf(await kit.db.from('password_reset_tokens'), 0)
+        assert.isFalse(await kit.db.connection().schema.hasTable(missing))
+      } finally {
+        await kit.close()
+      }
+    })
+})
+
 test.group('password reset issuance and redemption boundaries', (group) => {
   const kit = useTestApp(group)
 

@@ -77,7 +77,7 @@ export async function invalidateChangedCredentials(
   keep?: KeptCredential
 ): Promise<number> {
   // Social proofs and callbacks also outlive configuration changes unless deleted here.
-  await clearSocialPending(trx, user.id)
+  await clearSocialPending(trx, user.id, config.enabled.includes('socialAuthentication'))
   // The table is installed for every application, so links die even while the capability is off.
   await trx.from('login_link_tokens').where('tokenable_id', user.id).delete()
   const revokedCount = config.authentication
