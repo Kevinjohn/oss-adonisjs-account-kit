@@ -16,6 +16,8 @@ As an application integrator, I want to register the chosen service-backed endpo
 - For proof URL failures before a managed handler runs, the host can install the default `ManagedProofHeadersMiddleware` from `@kevinjohn/adonisjs-account-kit/middleware/proof_headers` before body parser and Shield. Use the [early server middleware wrapper](../docs/recipes/password-reset-existing-login.md#configure-and-mount-only-password-reset) with `server.use`, matching the mounted `prefix`, `strategy`, `enabled` and `except` selection; it applies `Cache-Control: no-store` and `Referrer-Policy: no-referrer` to matching proof routes before calling the next middleware.
 
 - Selected handlers use the shared [managed request and response contract](REFERENCE.md#managed-request-and-response-boundary).
+- An access-token selection with `authentication`, `registration`, `magicLinkLogin` or `socialAuthentication` requires `guard.publicCredential`. That option check precedes endpoint exclusions and also applies to a selection with private signup. Selecting `authentication` also requires `guard.credentialForRevocation`.
+- When mounting `auth.signup` on unreleased source, the host can opt into [private signup responses](US-ACCOUNT-02-create-and-verify-account.md) with `extensions.registration.hideAccountExistence: true`. Registration records that choice for [OpenAPI generation](US-ACCOUNT-30-generate-openapi.md).
 
 ## User flow
 
@@ -34,14 +36,14 @@ Scope: this is the Account Kit service/command path. Host UI, route policy and e
 ```mermaid
 flowchart TD
  S0["services/managed_routes resolves account_kit.managed_routes through app.booted; host may resolve the binding directly"] --> A["managedRoutes.register(router, options)"]
- A --> B{"Router uncommitted and options valid?"}
+ A --> B{"Router uncommitted and options valid, including required guard callbacks?"}
  B -->|No| F
  B -->|Yes| C{"planManagedRoutes accepts selection and existing routes?"}
  C -->|No| F["Reject registration before serving requests"]
- C -->|Yes| H["mountManagedRoutes registers selected handlers; ManagedRoutes records the registration"]
+ C -->|Yes| H["mountManagedRoutes registers handlers and records mount options, including the private signup response choice when enabled"]
  H --> D["Router commit runs managed collision checks"]
  D --> E{"Committed route inventory valid?"}
- E -->|No| F["Reject registration before serving requests"]
+ E -->|No| F
  E -->|Yes| G["Expose selected routes; no frontend is generated"]
  P["Host constructs ManagedProofHeadersMiddleware with route selection"] --> Q["planManagedRoutes selects proof routes"]
  Q --> R["handle matches request method and path, ignoring query string"]

@@ -50,6 +50,10 @@ node ace add @adonisjs/limiter
 pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.13.0/kevinjohn-adonisjs-account-kit-0.13.0.tgz
 ```
 
+For this archive, use the [v0.13.0 guides](https://github.com/Kevinjohn/oss-adonisjs-account-kit/tree/v0.13.0/docs).
+The guides on the default branch mark the upcoming token defaults and private managed signup as
+unreleased.
+
 Choose one path before configuring Account Kit or running its migrations.
 
 - **Guided setup** generates the integration files and can mount selected managed routes. Follow

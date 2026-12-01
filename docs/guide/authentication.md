@@ -89,10 +89,20 @@ export default defineConfig({
 
 ### Token guard requirements
 
+**Release availability.** The one-hour lifetime, empty ability list and explicit `'provider'`
+expiry option below describe unreleased source. The v0.13.0 archive defaults to wildcard abilities
+and lets the provider set expiry when `tokenExpiresIn` is omitted. See the
+[v0.13.0 guide](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.13.0/docs/guide/authentication.md#token-guard-requirements)
+for that version's configuration.
+
 - AdonisJS Auth's opaque access-token provider and its token table.
-- Managed tokens default to a one-hour lifetime and an empty ability list. Set `tokenExpiresIn`
+- Tokens issued by Account Kit default to a one-hour lifetime and an empty ability list. Set `tokenExpiresIn`
   to control the lifetime or use `'provider'` to delegate expiry to the configured provider.
   Set `tokenAbilities` to the required abilities, or explicitly use `['*']` for unrestricted abilities.
+- These settings apply to tokens issued by Account Kit during password, email-link or social
+  sign-in, and when default managed signup signs the account in. The setup command requires a
+  positive lifetime. Set `tokenExpiresIn: 'provider'` in the host's raw configuration if the host
+  token provider owns expiry.
 - The selected guard authenticates the token and checks expiry. Privileged routes must explicitly
   check `user.currentAccessToken.allows('required:ability')` before acting; the example checks
   `invitations:create` before sending an invitation.
@@ -113,10 +123,10 @@ The maintained [token API reference](../reference/token-reference.md) shows the 
 `kit.authentication.login({ email, password, clientKey }, guard)` checks the package user adapter's
 password verifier and selected `canAccess` policy.
 
-- It returns one public `Invalid email or password` failure for absent accounts, wrong passwords,
-  disabled access, and passwordless accounts.
-- Every such failure waits until `minRequestMs` has elapsed, so failure timing does not reveal
-  which addresses have usable accounts; keep it above the password hash cost.
+- Absent accounts, wrong passwords, denied access and passwordless accounts share
+  `E_INVALID_CREDENTIALS`. The managed English fallback is “Authentication failed.”
+- These credential failures wait until at least `minRequestMs` has elapsed since verification
+  began. This sets a minimum duration. Keep it above the password hash cost.
 - The application derives `clientKey` from a trusted request IP, never from a caller-provided
   field.
 - The guard port supplies the configured `name` and `strategy` and establishes a real AdonisJS
@@ -129,11 +139,11 @@ password verifier and selected `canAccess` policy.
 | Per client                       | 10       | 1 minute | none       |
 | Per client plus normalised email | 5        | 1 minute | 20 minutes |
 
-- Failed attempts consume both HMAC-keyed limits; successful attempts do not consume either.
+- Each attempt reserves both HMAC-keyed budgets before password verification. An exhausted
+  budget refuses the attempt with 429 on the managed route. Credential failures retain their
+  reservations. Successful checks and unexpected verification errors release the reservations.
 - A successful login resets only that identity's failure count; it preserves failures against other
   identities on the shared client.
-- Concurrent attempts already in progress can complete before their failures enter the client
-  budget; subsequent attempts observe the accumulated failures.
 
 ### Credential revision
 
@@ -149,8 +159,10 @@ Every credential change advances `credentials_changed_at`, and older credentials
 - Package password reset, password change, confirmed-email change, restriction changes, and social
   unlink advance the revision. The revision advances even when repeated changes share one clock
   tick.
-- Token mode deletes **all** of that user's bearer tokens in the same transaction; session mode
-  rejects existing browser sessions through the revision check.
+- Token mode deletes the user's bearer tokens in the same transaction. Session mode rejects
+  stale sessions through the revision check. The explicit keep-current path excludes the
+  authenticated token or tracked session from deletion, and the managed session handler refreshes
+  that session's revision. Managed password changes and pending-email corrections use this path.
 
 These guarantees apply across instances sharing the same database and, for sessions, a shared
 session store.
@@ -182,14 +194,14 @@ caller-authorised application flow with generic denial handling and revision com
 
 ### Protected requests
 
-The selected guard authenticates a request first. Then call
-`kit.authentication.current({ userId, revision })` for safe account data, and `requireActive` for
-verified routes.
+The selected guard authenticates a request first. Call `kit.authentication.current(input)` for
+safe account data, or `requireActive(input)` for verified routes. Build the input from the
+authenticated guard:
 
-- Session requests must pass their captured revision, including an initial null value.
-- Token requests must pass the current guard's trusted token identifier; the package checks that
-  its row is still bound to the user under the account lock. This also rejects a request whose
-  token was revoked between guard authentication and protected access.
+- Session requests pass `{ userId, revision }`, including an initial null revision. With
+  `sessionManagement` enabled, also pass the authenticated `sessionHandle`.
+- Bearer requests pass `{ userId, tokenId }`. The package checks that the token row is still
+  bound to the user under the account lock, including when revocation follows guard authentication.
 - These methods return only ID, email, pending email, password availability, and active state.
 
 For an application write that must commit only if the sign-in is still valid, use
@@ -203,8 +215,9 @@ await kit.authentication.withCurrent(current, async ({ account, signInId, trx })
 })
 ```
 
-- `trx` is the package's transaction. Use it for every write; a throw from `run` rolls back and
-  surfaces unchanged.
+- `trx` is the package's transaction. Use it for every write. If `run` throws, the package
+  attempts rollback and propagates the failure. If transaction cleanup also fails, an
+  `AggregateError` retains both failures.
 - The caller's sign-in row is locked too: the registry session (session strategy with
   `sessionManagement` enabled) or the token row (access tokens). A logout or token deletion
   therefore waits for `run`. A session without a registry row has no server-side row to lock, so

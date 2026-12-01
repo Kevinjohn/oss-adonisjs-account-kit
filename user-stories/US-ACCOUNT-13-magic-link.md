@@ -11,9 +11,10 @@ As an existing account holder, I want to request and complete an opt-in password
 
 ## Acceptance criteria
 
-- **Inputs and result:** `magicLink.request({ email, clientKey, clientChallenge })` returns `void`; it issues a link only for an existing active account allowed by sign-in policy. Unknown or denied addresses receive the same generic acknowledgement and do not create accounts. Challenge is a 43-character base64url SHA-256 digest of a verifier kept by the initiating client. `inspect({ token })` is non-consuming; `complete({ token, verifier }, guard)` returns account and credential. Inspection verifies matching current email and active status. A well-shaped completion with the wrong verifier consumes the link; an inactive account or denied `canAccess` check also consumes it. The owner must request a fresh link. Malformed proof and an address mismatch are refused without that consumption.
+- **Inputs and result:** `magicLink.request({ email, clientKey, clientChallenge })` resolves `void` whether it issues a link or silently skips an unknown or ineligible address. Issuance requires an existing active account allowed by sign-in policy. The challenge is a 43-character base64url SHA-256 digest of a verifier kept by the initiating client. Optional `inspect({ token })` checks matching current email and active status without consuming the link. `complete({ token, verifier }, guard)` returns account and credential. A well-shaped completion with the wrong verifier consumes the link. An inactive account or denied `canAccess` check also consumes it. The owner must request a fresh link. Malformed proof and an address mismatch are refused without that consumption.
 - Issuing a fresh magic link invalidates the older link for that account.
 - Managed session routes require persistent AdonisJS session middleware. The browser keeps its session and the server derives the challenge and holds the verifier. Managed access-token clients send their own `clientChallenge` and `verifier`. Managed request returns the generic 202 and reports committed follow-up errors separately. Managed completion returns 200 with the represented account and a bearer token only in the access-token strategy.
+- Completion joins the [shared credential issuance path](US-ACCOUNT-03-sign-in.md#code-flow) after consuming the link. The [configured token defaults](../docs/guide/authentication.md#token-guard-requirements) apply to the bearer token issued at that point.
 
 ## User flow
 
@@ -22,10 +23,13 @@ flowchart TD
  A["Request a sign-in link with an email"] --> Q{"How is the verifier held?"}
  Q -->|Managed session| S0["Server creates or reuses the browser session verifier"]
  Q -->|Client or host| S1["Client or host retains a verifier and supplies its challenge"]
- S0 --> B["Receive generic request acknowledgement"]
- S1 --> B
+ S0 --> B["Receive generic managed acknowledgement"]
+ S1 -->|Managed bearer route| B
+ S1 -->|Direct service| B0["Host receives no delivery result and owns the user response"]
  B --> C["If a link is delivered, open it in the same browser or app"]
- C --> D{"Does inspection find a live link?"}
+ B0 --> C
+ C -->|Optional preview| D{"Does inspection find a live link?"}
+ C -->|Submit without preview| F
  D -->|No| E["Request another link"]
  D -->|Yes| F{"Are proof shape and account address valid?"}
  F -->|No| G["Refuse malformed proof or stale address without consuming the link"]
@@ -33,7 +37,8 @@ flowchart TD
  H -->|No| I["Consume link and refuse; owner requests a fresh link"]
  H -->|Yes| J["Consume once and try to establish sign-in"]
  J -->|Failure| E
- J -->|Success| OK["Continue signed in"]
+ J -->|Browser session| OK["Continue signed in with the browser session"]
+ J -->|Access token| OKT["Receive a bearer token"]
 ```
 
 ## Code flow
@@ -50,7 +55,7 @@ flowchart TD
   T --> Z
   Z -->|Service| O["Resolve void or propagate failure"]
   Z -->|Managed success or reported committed failure| Q0{"Guard strategy?"}
-  Q0 -->|Session| N["Acknowledge verifier binding; return generic 202"]
+  Q0 -->|Session| N["Acknowledge verifier binding even if issuance was skipped. Return generic 202."]
   Q0 -->|Access token| N2["Return generic 202"]
   I["Managed GET or direct magicLink.inspect"] --> J["Check live token, email and active state without consuming; return boolean or managed proof response"]
   W["Managed POST validates payload and gets verifier from session or access-token client; host may call directly"] --> R["magicLink.complete checks capability, guard and proof shape"]
