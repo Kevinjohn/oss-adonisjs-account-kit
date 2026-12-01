@@ -2,11 +2,19 @@ import { RuntimeException } from '@adonisjs/core/exceptions'
 // The account export: one versioned JSON document of the data Account Kit holds for a user.
 import { DateTime } from 'luxon'
 import { confirmActor } from './actor_confirmation.ts'
+import { matchEmailVerificationProof } from './email_verification_proof.ts'
 import { revision } from './credential_revision.ts'
 import { transaction } from './db.ts'
 import { settleCommitted } from './effects.ts'
 import type { E_ACCOUNT_KIT_POST_COMMIT } from './errors.ts'
-import type { AccountDataInput, AccountExport, ResolvedConfig, Trx, UserId } from './types.ts'
+import type {
+  AccountDataInput,
+  AccountExport,
+  AccountUser,
+  ResolvedConfig,
+  Trx,
+  UserId,
+} from './types.ts'
 import type { ServiceDependencies } from './service_dependencies.ts'
 import { readIsoTimestamp, sqlTimestamp } from './timestamps.ts'
 import { decodeScopeColumn } from './invitation_scope.ts'
@@ -45,24 +53,26 @@ function copyApplicationExportSection(value: unknown): unknown {
 
 async function readPendingAccountOperations(
   trx: Trx,
-  userId: UserId
+  user: AccountUser,
+  now: string
 ): Promise<AccountExport['pending']> {
-  const now = sqlTimestamp(trx, DateTime.utc())
   const reset = await trx
     .from(packageTables.passwordResetTokens)
-    .where('tokenable_id', userId)
+    .where('tokenable_id', user.id)
+    .where('email', user.email)
     .where('expires_at', '>', now)
     .first()
   const verification = await trx
     .from(packageTables.emailVerificationTokens)
-    .select('purpose', 'email')
-    .where('tokenable_id', userId)
+    .select('purpose', 'email', 'current_email')
+    .where('tokenable_id', user.id)
     .where('expires_at', '>', now)
     .first()
+  const currentProof = verification && matchEmailVerificationProof(verification, user)
   return {
     passwordReset: Boolean(reset),
-    emailVerification: verification?.purpose === 'activation',
-    emailChange: verification?.purpose === 'email_change' ? verification.email : null,
+    emailVerification: currentProof?.purpose === 'activation',
+    emailChange: currentProof?.purpose === 'email_change' ? currentProof.email : null,
   }
 }
 
@@ -111,6 +121,8 @@ export async function exportAccountData(
         recentProof: input.recentProof,
         purpose: 'account_export',
       })
+      const generatedAt = DateTime.utc()
+      const now = sqlTimestamp(trx, generatedAt)
       const identities = await trx
         .from(packageTables.socialIdentities)
         .where('user_id', user.id)
@@ -119,11 +131,12 @@ export async function exportAccountData(
         .from(packageTables.accountInvitations)
         .select('email', 'role', 'scope', 'created_at', 'expires_at')
         .where('inviter_id', user.id)
+        .where('expires_at', '>', now)
         .orderBy('id')
       return {
         format: 'adonisjs-account-kit/export',
         version: 1,
-        generatedAt: DateTime.utc().toISO(),
+        generatedAt: generatedAt.toISO(),
         account: {
           id: user.id,
           email: user.email,
@@ -157,7 +170,7 @@ export async function exportAccountData(
         ...(isSessionTrackingEnabled(config)
           ? { sessions: await listExportedSessions(trx, user.id) }
           : {}),
-        pending: await readPendingAccountOperations(trx, user.id),
+        pending: await readPendingAccountOperations(trx, user, now),
         application: config.exportAccountData
           ? copyApplicationExportSection(await config.exportAccountData(user, trx))
           : null,

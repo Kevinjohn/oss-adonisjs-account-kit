@@ -2,7 +2,7 @@ import { sqlTimestamp } from './timestamps.ts'
 import { randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
 import { invalidateChangedCredentials } from './credential_revision.ts'
-import { isActiveAccount } from './account_projection.ts'
+import { accountAddressState, hasConfirmedAddress } from './account_projection.ts'
 import { clearPendingSocialIdentities, clearRecoveryTokens } from './credential_cleanup.ts'
 import { consumeUserToken, transaction } from './db.ts'
 import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } from './effects.ts'
@@ -71,15 +71,15 @@ export async function completePasswordReset(
       await storePassword(deps.config.users, row.tokenable_id, password, trx)
       if (deps.config.enabled.includes('socialAuthentication'))
         await clearPendingSocialIdentities(trx, row.tokenable_id)
-      if (current.unverifiedEmail !== null && current.unverifiedEmail !== current.email)
-        await deps.config.users.setUnverifiedEmail(row.tokenable_id, null, trx)
       // A reset proves control of the address, so it confirms a never-confirmed account and
       // consumes an invitation waiting for it, like activation.
       let invitationIds: number[] = []
-      if (!isActiveAccount(current)) {
+      if (!hasConfirmedAddress(current)) {
         const now = DateTime.utc()
         await deps.config.users.markEmailVerified(row.tokenable_id, now, trx)
         invitationIds = await matchInvitation(deps.config, trx, current, now)
+      } else if (accountAddressState(current).kind === 'active_pending_email_change') {
+        await deps.config.users.setUnverifiedEmail(row.tokenable_id, null, trx)
       }
       await clearRecoveryTokens(trx, row.tokenable_id, ['email_verification_tokens'])
       const reloaded = await deps.config.users.findById(row.tokenable_id, trx)

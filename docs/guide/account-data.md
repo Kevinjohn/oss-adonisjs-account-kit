@@ -125,7 +125,9 @@ The document, version 1 (timestamps are ISO 8601 UTC strings):
   magic sign-in links, or in-flight social sign-in state.
 - Export publishes no lifecycle event.
 
-Each sent invitation includes `scope`. Unscoped invitations use `null`. This is an additive
+The export includes invitations sent by the account that have yet to expire. Pending proof fields
+describe live proofs that still match the account's current address state. Each sent invitation
+includes `scope`. Unscoped invitations use `null`. This is an additive
 field in export version 1. Update any consumer that validates the exact invitation shape.
 
 ### Consistency

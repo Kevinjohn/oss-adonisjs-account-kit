@@ -42,7 +42,7 @@ async function signUp<Credential>({
       registrationData: 'registrationData' in input ? input.registrationData : undefined,
     }
     if (registration && admit)
-      await kit.managedHttp.registerWithAdmission(signup, (candidate, trx) =>
+      await kit.registration.register(signup, (candidate, trx) =>
         admit.call(registration, candidate, trx, context)
       )
     else await kit.registration.register(signup)

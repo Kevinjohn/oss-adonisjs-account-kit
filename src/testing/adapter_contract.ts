@@ -330,6 +330,18 @@ async function assertContract(fixture: AdapterContractFixture): Promise<void> {
   await fixture.transaction((trx) =>
     fixture.adapter.setUnverifiedEmail(inactive.id, pendingEmail, trx)
   )
+  const pendingVerification = await fixture.adapter.findById(inactive.id)
+  await assert.rejects(
+    fixture.transaction(async (trx) => {
+      await fixture.adapter.markEmailVerified(inactive.id, verifiedAt, trx)
+      const verified = await fixture.adapter.findById(inactive.id, trx)
+      assert.equal(verified?.unverifiedEmail, null, 'markEmailVerified must clear pending email')
+      assert.equal(verified?.emailVerifiedAt?.toMillis(), verifiedAt.toMillis())
+      throw new RuntimeException('verification rollback')
+    }),
+    /verification rollback/
+  )
+  assertSameUser(await fixture.adapter.findById(inactive.id), pendingVerification)
   await fixture.transaction((trx) =>
     fixture.adapter.markEmailVerified(inactive.id, verifiedAt, trx)
   )

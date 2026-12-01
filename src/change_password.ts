@@ -1,5 +1,6 @@
 // Password change: confirms the actor, sets the new password and ends older credentials.
 import { randomUUID } from 'node:crypto'
+import { accountAddressState } from './account_projection.ts'
 import { invalidateChangedCredentials, revision } from './credential_revision.ts'
 import { transaction } from './db.ts'
 import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } from './effects.ts'
@@ -40,12 +41,16 @@ export async function changePassword(
       })
       screenAccountEmail(newPassword, actor.email, policy, 'newPassword')
       await storePassword(deps.config.users, actor.id, password, trx)
-      if (actor.unverifiedEmail !== null && actor.unverifiedEmail !== actor.email)
+      const address = accountAddressState(actor)
+      if (address.kind === 'active_pending_email_change')
         await deps.config.users.setUnverifiedEmail(actor.id, null, trx)
-      await clearRecoveryTokens(trx, actor.id, [
-        'password_reset_tokens',
-        'email_verification_tokens',
-      ])
+      await clearRecoveryTokens(trx, actor.id, ['password_reset_tokens'])
+      const verificationProofs = trx
+        .from('email_verification_tokens')
+        .where('tokenable_id', actor.id)
+      if (address.kind === 'inactive_unclaimed' || address.kind === 'active_unconfirmed')
+        verificationProofs.whereNot('purpose', 'activation')
+      await verificationProofs.delete()
       const reloaded = await requireUser(deps.config, actor.id, trx)
       await invalidateChangedCredentials(
         trx,

@@ -196,11 +196,19 @@ uses this service contract and safe diagnostic.
 
 The signup route follows the same boundary: validate the email, password, confirmation and
 application fields, then call `kit.registration.register({ email, password, registrationData })`.
-The package creates the inactive account and hashed activation proof together. Map
+In application mode, pass the trusted admission callback as the second argument. The callback
+runs with the normalised address and the signup transaction. The package creates the inactive account and hashed activation proof together. Map
 `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` to the same email-field validation response for every
 existing account state. If link delivery or a post-commit observer fails, the account has already
 committed; return the documented recovery guidance and do not retry registration as if it rolled
 back. The [registration guide](registration.md) documents the capability and its availability modes.
+
+When `updateProfile` corrects an inactive account's address with `keepCurrent`, read `revision`
+from the returned account to refresh the kept session. When `isCommittedFailure(error)` is true,
+the same field on the error carries the committed revision. Refresh the session to that value
+before handling the follow-up failure. A correction starts a new activation proof and emits
+`registration.email_corrected`. Retrying the same address during a live activation cooldown
+keeps the existing proof and does not advance the revision again.
 
 ### Keep HTTP policy in the application
 

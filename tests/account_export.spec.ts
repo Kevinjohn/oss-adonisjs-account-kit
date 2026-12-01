@@ -1,4 +1,4 @@
-import { test } from '@japa/runner'
+import { test, timeTravel } from '@japa/runner'
 import {
   E_ACCOUNT_KIT_CAPABILITY_DISABLED,
   E_ACCOUNT_KIT_IDENTITY_NOT_CONFIRMED,
@@ -31,10 +31,15 @@ test.group('account data export', (group) => {
   test('exports the account, identities, invitations and pending proofs and nothing else', async ({
     assert,
   }) => {
-    const user = await insertUser(kit)
-    const other = await insertUser(kit, { email: 'other@example.test' })
-    await seedAccountRows(kit, user.id, 'a')
-    await seedAccountRows(kit, other.id, 'b')
+    timeTravel(new Date('2026-11-15T12:00:00Z'))
+    const user = await insertUser(kit, { email: 'bruce@example.test' })
+    const other = await insertUser(kit, { email: 'clark@example.test' })
+    await seedAccountRows(kit, user.id, 'bruce')
+    await seedAccountRows(kit, other.id, 'clark')
+    await kit.db
+      .from('users')
+      .where('id', user.id)
+      .update({ unverified_email: 'bruce-new@example.test' })
     const { account } = service()
     const document = await account.accountData.export({
       actorId: user.id,
@@ -49,8 +54,8 @@ test.group('account data export', (group) => {
         generatedAt: 'now',
         account: {
           id: user.id,
-          email: 'person@example.test',
-          unverifiedEmail: null,
+          email: 'bruce@example.test',
+          unverifiedEmail: 'bruce-new@example.test',
           emailVerifiedAt: user.emailVerifiedAt!.toUTC().toISO(),
           hasPassword: true,
           credentialsChangedAt: null,
@@ -58,19 +63,19 @@ test.group('account data export', (group) => {
         socialIdentities: [
           {
             provider: 'github',
-            providerUserId: 'subject-a',
-            email: 'a@github.test',
+            providerUserId: 'subject-bruce',
+            email: 'bruce@github.test',
             emailVerified: true,
-            name: 'Name a',
-            nickname: 'nick-a',
-            avatarUrl: 'https://avatars.test/a.png',
+            name: 'Name bruce',
+            nickname: 'nick-bruce',
+            avatarUrl: 'https://avatars.test/bruce.png',
             confirmedAt: '2026-01-02T03:04:05.000Z',
             createdAt: '2026-01-01T00:00:00.000Z',
           },
         ],
         invitationsSent: [
           {
-            email: 'invitee-a@example.test',
+            email: 'invitee-bruce@example.test',
             role: 'member',
             scope: null,
             createdAt: '2026-11-01T00:00:00.000Z',
@@ -80,7 +85,7 @@ test.group('account data export', (group) => {
         pending: {
           passwordReset: true,
           emailVerification: false,
-          emailChange: 'a-new@example.test',
+          emailChange: 'bruce-new@example.test',
         },
         application: null,
       }
@@ -88,6 +93,7 @@ test.group('account data export', (group) => {
   })
 
   test('distinguishes invitations to the same address across scopes', async ({ assert }) => {
+    timeTravel(new Date('2026-11-15T12:00:00Z'))
     const user = await insertUser(kit)
     await seedAccountRows(kit, user.id, 'a')
     const unscoped = await kit.db
@@ -108,6 +114,34 @@ test.group('account data export', (group) => {
       document.invitationsSent.map(({ email, scope }) => ({ email, scope })),
       [null, 'team-a', 'team-b'].map((scope) => ({ email: invitation.email, scope }))
     )
+  })
+
+  test('excludes expired invitations and unexpired proofs for obsolete account addresses', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit, { email: 'clark@example.test' })
+    await seedAccountRows(kit, user.id, 'bruce')
+    await kit.db
+      .from('account_invitations')
+      .where('inviter_id', user.id)
+      .update({ expires_at: past(kit) })
+    const input = { actorId: user.id, currentPassword: 'password123' }
+    const { account } = service()
+    const obsolete = await account.accountData.export(input)
+    assert.isEmpty(obsolete.invitationsSent)
+    assert.deepEqual(obsolete.pending, {
+      passwordReset: false,
+      emailVerification: false,
+      emailChange: null,
+    })
+
+    await kit.db.from('email_verification_tokens').where('tokenable_id', user.id).update({
+      current_email: user.email,
+      email: user.email,
+      purpose: 'activation',
+    })
+    const alreadyConfirmed = await account.accountData.export(input)
+    assert.isFalse(alreadyConfirmed.pending.emailVerification)
   })
 
   test('the serialised export contains no stored secret of the account', async ({ assert }) => {

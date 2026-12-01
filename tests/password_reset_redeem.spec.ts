@@ -222,6 +222,24 @@ test.group('passwordReset.reset', (group) => {
     assert.lengthOf(await kit.db.from('email_verification_tokens'), 0)
   })
 
+  test('password reset confirms an active account without a pending or confirmed address', async ({
+    assert,
+  }) => {
+    const email = 'jessica.jones@example.test'
+    const user = await insertUser(kit, { email })
+    await kit.db.from('users').where('id', user.id).update({ email_verified_at: null })
+    const { account, recorder } = makeService(kit, { minRequestMs: 0 })
+    await account.passwordReset.request({ email, clientKey: 'fixture' })
+    const token = tokenFrom(recorder.calls[0].args[1])
+
+    const result = await account.passwordReset.reset({ token, password: 'NewPassword123' })
+    assert.equal(result.email, email)
+    assert.isNull(result.unverifiedEmail)
+    assert.isNotNull(result.emailVerifiedAt)
+    const persisted = await kit.db.from('users').where('id', user.id).firstOrFail()
+    assert.isNotNull(persisted.email_verified_at)
+  })
+
   test('post-commit callback receives the reloaded user once', async ({ assert }) => {
     const { token } = await issue({ verified: false, password: null })
     const calls: unknown[] = []

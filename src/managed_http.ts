@@ -2,17 +2,14 @@ import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exce
 // Checks and the shared client budget used by the managed HTTP routes.
 import { DateTime } from 'luxon'
 import { expiresAt } from './ttl.ts'
-import {
-  E_ACCOUNT_KIT_AUTHORIZATION,
-  E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED,
-} from './errors.ts'
+import { assertRegistrationAvailable } from './registration.ts'
 import { isPasswordAllowed as matchesPasswordRules } from './password.ts'
 import type { ServiceDependencies } from './service_dependencies.ts'
 import type { AccountExport } from './types.ts'
 
 type Dependencies = Pick<
   ServiceDependencies,
-  'config' | 'throttler' | 'exportFaults' | 'revocationOutcomes' | 'correctionRevisions'
+  'config' | 'throttler' | 'exportFaults' | 'revocationOutcomes'
 >
 
 export function createManagedHttp(deps: Dependencies) {
@@ -26,20 +23,13 @@ export function createManagedHttp(deps: Dependencies) {
     exportFault: (document: AccountExport) => deps.exportFaults.get(document),
     /** The outcome of a revocation that committed before `error` was thrown, if any. */
     revocationOutcome: (error: unknown) => deps.revocationOutcomes.get(error),
-    /** The revision a profile correction committed for `outcome`, read once; `undefined` otherwise. */
-    takeCorrectionRevision: (outcome: unknown) => deps.correctionRevisions.take(outcome),
     /** Local retention deadline for acknowledged managed magic-link requests. */
     magicLinkExpiresAt: computeMagicLinkExpiry,
     /** Whether `value` is a string that meets the configured password policy. */
     passwordAllowed: isPasswordAllowed,
     /** Checks that the configured availability permits this route's admission policy. */
-    assertPublicRegistration: (hasAdmission: boolean): void => {
-      const { availability } = deps.config.registration
-      if (availability === 'closed')
-        throw new E_ACCOUNT_KIT_AUTHORIZATION('Public registration is unavailable')
-      if (availability === 'application' && !hasAdmission)
-        throw new E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED()
-    },
+    assertPublicRegistration: (hasAdmission: boolean): void =>
+      assertRegistrationAvailable(deps.config, hasAdmission),
     /** Throws unless `guard` has the name and strategy set in the `authentication` config. */
     assertGuard: (guard: { name: string; strategy: 'session' | 'access_tokens' }): void => {
       const selected = deps.config.authentication

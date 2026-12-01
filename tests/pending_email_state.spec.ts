@@ -7,6 +7,7 @@ import {
   E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED,
   E_ACCOUNT_KIT_INVALID_TOKEN,
   E_ACCOUNT_KIT_POST_COMMIT,
+  E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
 } from '../src/errors.ts'
 import { dbTime } from './helpers/db_time.ts'
 
@@ -32,6 +33,47 @@ test.group('identity creation contract', (group) => {
       () => account.emailVerification.complete({ token, password: 'NewPassword123' }),
       E_ACCOUNT_KIT_INVALID_TOKEN
     )
+  })
+
+  test('password change preserves the current activation proof for an unclaimed account', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit, { email: 'peter.parker@example.test', verified: false })
+    const { account, recorder } = makeService(kit)
+    await account.emailVerification.send({ userId: user.id })
+    const token = tokenFrom(recorder.calls[0].args[1])
+    await account.emailPasswordManagement.changePassword({
+      actorId: user.id,
+      currentPassword: 'password123',
+      newPassword: 'NewPassword123',
+    })
+    assert.isTrue(await account.emailVerification.inspect({ token }))
+    assert.equal(
+      await account.emailVerification.complete({ token, password: 'ClaimPassword456' }),
+      'verified'
+    )
+  })
+
+  test('the generated verification table rejects an unsupported proof purpose', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit, { email: 'peter.parker@example.test', verified: false })
+    const { account } = makeService(kit)
+    await account.emailVerification.send({ userId: user.id })
+    const proof = await kit.db
+      .from('email_verification_tokens')
+      .where('tokenable_id', user.id)
+      .firstOrFail()
+    for (const purpose of ['unsupported', 'ACTIVATION'])
+      await assert.rejects(
+        () => kit.db.from('email_verification_tokens').where('id', proof.id).update({ purpose }),
+        /check constraint|purpose_check/i
+      )
+    const persisted = await kit.db
+      .from('email_verification_tokens')
+      .where('id', proof.id)
+      .firstOrFail()
+    assert.equal(persisted.purpose, 'activation')
   })
 
   test('a failed activation write rolls back proof consumption and state together', async ({
@@ -269,6 +311,42 @@ test.group('identity creation contract', (group) => {
     )
     const changed = await account.emailPasswordManagement.completeEmailChange({ token: proof })
     assert.equal(changed.email, 'next@example.test')
+  })
+
+  test('refuses activation resend for an unconfirmed address with a live pending change', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit, { email: 'diana.prince@example.test' })
+    await kit.db.from('users').where('id', user.id).update({ email_verified_at: null })
+    const { account, recorder } = makeService(kit)
+    const newEmail = 'wonder.woman@example.test'
+    await account.emailPasswordManagement.requestEmailChange({
+      actorId: user.id,
+      currentPassword: 'password123',
+      newEmail,
+    })
+    const proof = tokenFrom(recorder.calls[0].args[2])
+    assert.isTrue(await account.emailPasswordManagement.inspectEmailChange({ token: proof }))
+    const before = await kit.db
+      .from('email_verification_tokens')
+      .where('tokenable_id', user.id)
+      .firstOrFail()
+
+    await assert.rejects(
+      () => account.emailVerification.send({ userId: user.id }),
+      E_ACCOUNT_KIT_UNVERIFIED_EMAIL
+    )
+
+    const after = await kit.db
+      .from('email_verification_tokens')
+      .where('tokenable_id', user.id)
+      .firstOrFail()
+    assert.deepEqual(after, before)
+    assert.lengthOf(recorder.calls, 1)
+    assert.equal(recorder.calls[0].method, 'emailChangeProvision')
+    const verified = await account.emailPasswordManagement.completeEmailChange({ token: proof })
+    assert.equal(verified.email, newEmail)
+    assert.isNotNull(verified.emailVerifiedAt)
   })
 
   test('inactive activation resend suppresses then replaces its pending activation proof', async ({

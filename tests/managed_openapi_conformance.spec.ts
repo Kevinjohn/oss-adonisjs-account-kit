@@ -319,7 +319,6 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
     let failure: Error = new E_ACCOUNT_KIT_DELIVERY('delivery failed')
     const kit = {
       managedHttp: {
-        takeCorrectionRevision: () => undefined,
         assertGuard: () => {},
         assertPublicRegistration: () => {},
         consume: async () => {},
