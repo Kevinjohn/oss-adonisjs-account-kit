@@ -1,4 +1,9 @@
-import { E_ACCOUNT_KIT_INVALID_INPUT, E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID } from '../errors.ts'
+import type { HttpContext } from '@adonisjs/core/http'
+import {
+  E_ACCOUNT_KIT_INVALID_INPUT,
+  E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID,
+  isCommittedFailure,
+} from '../errors.ts'
 import { isSocialProviderName } from '../social_providers.ts'
 import { isSensitivePurpose, isSocialBeginIntent, isSocialIntent } from '../social_enums.ts'
 import type {
@@ -111,6 +116,25 @@ async function finishHandoff<Credential>({
   return response.ok(projectSocialCallbackResult(result))
 }
 
+/** Drop browser state only after the service consumed its row. */
+async function finishSessionState(
+  context: HttpContext,
+  state: string | null,
+  complete: () => Promise<SocialCallbackResult>
+): Promise<SocialCallbackResult> {
+  let consumed = false
+  try {
+    const result = await complete()
+    consumed = true
+    return result
+  } catch (error) {
+    consumed = isCommittedFailure(error)
+    throw error
+  } finally {
+    if (state !== null && consumed) forgetSessionState(context, state)
+  }
+}
+
 /** @throws {AggregateError} If work and its transaction or credential cleanup both fail, or multiple cleanup steps fail. */
 const completeOAuthCallback: SocialHandler = async ({
   name,
@@ -136,29 +160,28 @@ const completeOAuthCallback: SocialHandler = async ({
   if (typeof input.state !== 'string') throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
   if (isPost && input.intent && !isSocialIntent(input.intent))
     throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
-  const saved = guard.strategy === 'session' ? requireSessionState(context, input.state) : null
+  const saved =
+    guard.strategy === 'session' ? requireSessionState(context, input.state, 'oauth_state') : null
   if (saved && saved.provider !== provider) throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
   const intent = saved?.intent ?? (input.intent as SocialIntent | undefined) ?? 'login'
   const current: CurrentAccountInput | undefined =
     intent === 'login' || intent === 'confirm' ? undefined : await guard.current(context)
-  const result = await social.callback({
-    state: input.state,
-    provider,
-    intent,
-    current,
-    callback: context,
-    admit: extension.admit,
-  })
-  if (saved) {
-    forgetSessionState(context, input.state)
-    // The continuation gets a fresh lifetime, like its database row; it does not inherit begin's.
-    if (result.kind === 'registration_required')
-      rememberSessionState(context, result.continuation, {
-        verifier: saved.verifier,
-        intent: saved.intent,
-        provider: saved.provider,
-      })
-  }
+  const result = await finishSessionState(context, saved ? input.state : null, () =>
+    social.callback({
+      state: input.state,
+      provider,
+      intent,
+      current,
+      callback: context,
+      admit: extension.admit,
+    })
+  )
+  if (saved && result.kind === 'registration_required')
+    rememberSessionState(context, result.continuation, {
+      phase: 'continuation',
+      verifier: saved.verifier,
+      provider: saved.provider,
+    })
   return finishHandoff({
     context,
     social,
@@ -195,7 +218,13 @@ const socialHandlers = {
       context,
     }
     const result = await social.begin(beginInput)
-    if (verifier) rememberSessionState(context, result.state, { verifier, intent, provider })
+    if (verifier)
+      rememberSessionState(context, result.state, {
+        phase: 'oauth_state',
+        verifier,
+        intent,
+        provider,
+      })
     return response.ok({ authorizationUrl: result.url })
   },
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
@@ -212,7 +241,12 @@ const socialHandlers = {
     }
     const result = await social.beginConfirmation(confirmation)
     if (verifier)
-      rememberSessionState(context, result.state, { verifier, intent: 'confirm', provider })
+      rememberSessionState(context, result.state, {
+        phase: 'oauth_state',
+        verifier,
+        intent: 'confirm',
+        provider,
+      })
     return response.ok({ authorizationUrl: result.url })
   },
   'auth.oauth.callback': completeOAuthCallback,
@@ -228,14 +262,17 @@ const socialHandlers = {
   }) => {
     const input = await context.request.validateUsing(socialRegistrationValidator)
     const saved =
-      guard.strategy === 'session' ? requireSessionState(context, input.continuation) : null
-    const result = await social.completeRegistration({
-      continuation: input.continuation,
-      email: input.email,
-      registrationData: input.registrationData,
-      admit: extension.admit,
-    })
-    if (saved) forgetSessionState(context, input.continuation)
+      guard.strategy === 'session'
+        ? requireSessionState(context, input.continuation, 'continuation')
+        : null
+    const result = await finishSessionState(context, saved ? input.continuation : null, () =>
+      social.completeRegistration({
+        continuation: input.continuation,
+        email: input.email,
+        registrationData: input.registrationData,
+        admit: extension.admit,
+      })
+    )
     return finishHandoff({
       context,
       social,

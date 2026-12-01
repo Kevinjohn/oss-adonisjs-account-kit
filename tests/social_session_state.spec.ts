@@ -22,17 +22,22 @@ function sessionContext() {
 
 const stateKey = (state: string) =>
   `accountKit.social.${createHash('sha256').update(state).digest('hex')}`
-const saved = { verifier: 'v'.repeat(43), intent: 'login' as const, provider: 'google' as const }
+const saved = {
+  phase: 'oauth_state' as const,
+  verifier: 'v'.repeat(43),
+  intent: 'login' as const,
+  provider: 'google' as const,
+}
 
 test.group('social session state', () => {
   test('returns a remembered state until it is forgotten', ({ assert }) => {
     const { context, store } = sessionContext()
     rememberSessionState(context, 'state-1', saved)
-    assert.include(requireSessionState(context, 'state-1'), saved)
+    assert.include(requireSessionState(context, 'state-1', 'oauth_state'), saved)
     forgetSessionState(context, 'state-1')
     assert.isFalse(store.has(stateKey('state-1')))
     assert.throws(
-      () => requireSessionState(context, 'state-1'),
+      () => requireSessionState(context, 'state-1', 'oauth_state'),
       E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID
     )
   })
@@ -40,7 +45,7 @@ test.group('social session state', () => {
   test('refuses unknown, unlisted, malformed and expired states', ({ assert }) => {
     const { context, store } = sessionContext()
     assert.throws(
-      () => requireSessionState(context, 'never-issued'),
+      () => requireSessionState(context, 'never-issued', 'oauth_state'),
       E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID
     )
 
@@ -48,7 +53,7 @@ test.group('social session state', () => {
     rememberSessionState(context, 'unlisted', saved)
     store.set('accountKit.social.pendingStates', [])
     assert.throws(
-      () => requireSessionState(context, 'unlisted'),
+      () => requireSessionState(context, 'unlisted', 'oauth_state'),
       E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID
     )
 
@@ -56,11 +61,13 @@ test.group('social session state', () => {
     const valid = { ...saved, expiresAt: Date.now() + 60_000 }
     rememberSessionState(context, 'control', saved)
     store.set(stateKey('control'), valid)
-    assert.deepEqual(requireSessionState(context, 'control'), valid)
+    assert.deepEqual(requireSessionState(context, 'control', 'oauth_state'), valid)
     for (const [index, value] of [
       'not-an-object',
       { ...valid, verifier: 7 },
       { ...valid, intent: undefined },
+      { ...valid, intent: 'unsupported' },
+      { ...valid, phase: 'continuation' },
       { ...valid, provider: 'unknown' },
       { ...valid, expiresAt: 'later' },
     ].entries()) {
@@ -68,7 +75,7 @@ test.group('social session state', () => {
       rememberSessionState(context, state, saved)
       store.set(stateKey(state), value)
       assert.throws(
-        () => requireSessionState(context, state),
+        () => requireSessionState(context, state, 'oauth_state'),
         E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID
       )
     }
@@ -77,14 +84,14 @@ test.group('social session state', () => {
     rememberSessionState(context, 'expired', { ...saved, expiresAt: Date.now() + 60_000 })
     store.set(stateKey('expired'), { ...saved, expiresAt: Date.now() - 1 })
     assert.throws(
-      () => requireSessionState(context, 'expired'),
+      () => requireSessionState(context, 'expired', 'oauth_state'),
       E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID
     )
 
     // Expired in the pending list: the stored value is dropped too.
     rememberSessionState(context, 'lapsed', { ...saved, expiresAt: Date.now() - 1 })
     assert.throws(
-      () => requireSessionState(context, 'lapsed'),
+      () => requireSessionState(context, 'lapsed', 'oauth_state'),
       E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID
     )
     assert.isFalse(store.has(stateKey('lapsed')))

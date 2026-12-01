@@ -207,49 +207,58 @@ test.group('managed HTTP dispatch', () => {
     })
   })
 
-  test('session password login updates the visitor-local methods hint after credential establishment', async ({
-    assert,
-  }) => {
-    const { router, routes, context } = fakeManagedHttp()
-    const kit = {
-      managedHttp: { assertGuard: () => {} },
-      authentication: {
-        login: async () => ({
-          account: {
-            id: 7,
-            email: 'a@example.test',
-            unverifiedEmail: null,
-            hasPassword: true,
-            active: true,
-          },
-          credential: {},
+  for (const endpoint of ['auth/login', 'auth/signup'] as const) {
+    test(`session ${endpoint} remembers the established method when the extension returns null`, async ({
+      assert,
+    }) => {
+      const { router, routes, context } = fakeManagedHttp()
+      const kit = {
+        managedHttp: {
+          assertGuard: () => {},
+          assertPublicRegistration: () => {},
+          consume: async () => {},
+          passwordAllowed: () => true,
+        },
+        registration: { register: async () => {} },
+        authentication: {
+          login: async () => ({
+            account: {
+              id: 7,
+              email: 'jessica.drew@example.test',
+              unverifiedEmail: null,
+              hasPassword: true,
+              active: true,
+            },
+            credential: {},
+          }),
+        },
+        socialAuthentication: {},
+      } as unknown as AccountKit
+      new ManagedRoutes().register(router, {
+        prefix: '/api/v1',
+        kit: async () => kit,
+        guard: stubGuard({
+          current: async () => ({ userId: 7, revision: null }),
         }),
-      },
-      socialAuthentication: {},
-    } as unknown as AccountKit
-    new ManagedRoutes().register(router, {
-      prefix: '/api/v1',
-      kit: async () => kit,
-      guard: stubGuard({
-        current: async () => ({ userId: 7, revision: null }),
-      }),
-      enabled: ['authentication', 'socialAuthentication'],
-      extensions: { social: { providers: ['google'] } },
+        enabled: ['authentication', 'registration', 'socialAuthentication'],
+        extensions: { social: { providers: ['google'], lastUsedMethod: async () => null } },
+      })
+      const values = new Map<string, unknown>()
+      const ctx = context()
+      ;(ctx as unknown as HttpContext & { session: unknown }).session = {
+        get: (key: string) => values.get(key),
+        put: (key: string, value: unknown) => values.set(key, value),
+        forget: (key: string) => values.delete(key),
+      }
+      ;(ctx.request as typeof ctx.request & { csrfToken: string }).csrfToken = 'trusted-csrf'
+      const signIn = await routes.get(`POST /api/v1/${endpoint}`)!(ctx)
+      assert.propertyVal(signIn, 'status', endpoint === 'auth/login' ? 200 : 201)
+      assert.deepEqual(await routes.get('GET /api/v1/auth/methods')!(ctx), {
+        status: 200,
+        body: { providers: ['google'], lastUsedMethod: 'password' },
+      })
     })
-    const values = new Map<string, unknown>()
-    const ctx = context()
-    ;(ctx as unknown as HttpContext & { session: unknown }).session = {
-      get: (key: string) => values.get(key),
-      put: (key: string, value: unknown) => values.set(key, value),
-      forget: (key: string) => values.delete(key),
-    }
-    ;(ctx.request as typeof ctx.request & { csrfToken: string }).csrfToken = 'trusted-csrf'
-    await routes.get('POST /api/v1/auth/login')!(ctx)
-    assert.deepEqual(await routes.get('GET /api/v1/auth/methods')!(ctx), {
-      status: 200,
-      body: { providers: ['google'], lastUsedMethod: 'password' },
-    })
-  })
+  }
 
   test('last-method writes run only when methods is mounted and cannot fail an issued login', async ({
     assert,

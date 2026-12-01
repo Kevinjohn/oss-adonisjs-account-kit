@@ -12,13 +12,18 @@ export type {
   ReplaceableRequestEndpoint,
 } from './openapi_types.ts'
 
+const registrations = new WeakMap<Router, ManagedRouteRegistration>()
+
 /**
  * Mounts the managed routes and records what each router received. The provider binds one
  * instance as `account_kit.managed_routes`; resolve it from the container.
+ *
+ * @example
+ * ```ts
+ * const registration = managedRoutes.registration(router)
+ * ```
  */
 export class ManagedRoutes {
-  readonly #registrations = new WeakMap<Router, ManagedRouteRegistration>()
-
   /**
    * Explicitly register one selected managed route group. Never called by the package root.
    *
@@ -36,12 +41,8 @@ export class ManagedRoutes {
     router: Router,
     options: ManagedRoutesOptions<Credential>
   ): readonly ManagedRoute[] {
-    const { routes, registration } = mountManagedRoutes(
-      router,
-      options,
-      this.#registrations.has(router)
-    )
-    this.#registrations.set(router, registration)
+    const { routes, registration } = mountManagedRoutes(router, options, registrations.has(router))
+    registrations.set(router, registration)
     return routes
   }
 
@@ -54,6 +55,6 @@ export class ManagedRoutes {
    * ```
    */
   registration(router: Router): ManagedRouteRegistration | undefined {
-    return this.#registrations.get(router)
+    return registrations.get(router)
   }
 }

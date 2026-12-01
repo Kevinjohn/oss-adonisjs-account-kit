@@ -3,24 +3,42 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 
 export type { ExistingRoute, RoutePatternToken } from './route_types.ts'
 
-function tokenizeRoutePath(
-  path: string,
-  matchers: ExistingRoute['matchers'] = {}
-): RoutePatternToken[] {
+type RouteParameter = { value: string; suffix: string; matcher?: RegExp }
+type RouteSegment =
+  | { kind: 'literal'; value: string }
+  | { kind: 'wildcard' }
+  | ({ kind: 'parameter' | 'optional_parameter' } & RouteParameter)
+
+// Translate the native AdonisJS token codes at the boundary only.
+const nativeKinds = ['literal', 'parameter', 'wildcard', 'optional_parameter'] as const
+function interpretNativeSegment(token: RoutePatternToken): RouteSegment {
+  const kind = nativeKinds[token.type]
+  switch (kind) {
+    case 'literal':
+      return { kind, value: token.val }
+    case 'wildcard':
+      return { kind }
+    case 'parameter':
+    case 'optional_parameter':
+      return { kind, value: token.val, suffix: token.end, matcher: token.matcher }
+  }
+}
+
+function tokenizeRoutePath(path: string, matchers: ExistingRoute['matchers'] = {}): RouteSegment[] {
   return path
     .replace(/\/+$/, '')
     .split('/')
     .filter(Boolean)
     .map((part) => {
-      if (part === '*') return { type: 2, val: part, end: '' }
-      if (!part.startsWith(':')) return { type: 0, val: part, end: '' }
+      if (part === '*') return { kind: 'wildcard' }
+      if (!part.startsWith(':')) return { kind: 'literal', value: part }
       const name = part.slice(1)
       const dot = name.indexOf('.')
       const key = name.slice(0, dot === -1 ? undefined : dot).replace(/\?$/, '')
       return {
-        type: part.includes('?') ? 3 : 1,
-        val: key,
-        end: dot === -1 ? '' : name.slice(dot),
+        kind: part.includes('?') ? 'optional_parameter' : 'parameter',
+        value: key,
+        suffix: dot === -1 ? '' : name.slice(dot),
         matcher: matchers?.[key]?.match,
       }
     })
@@ -39,30 +57,35 @@ function matcherAccepts(matcher: RegExp, value: string): boolean {
   return new RegExp(matcher.source, flags).test(value)
 }
 
-function overlapsSegment(left: RoutePatternToken, right: RoutePatternToken): boolean {
-  const accepts = (token: RoutePatternToken, value: string) =>
-    value.endsWith(token.end) && (!token.matcher || matcherAccepts(token.matcher, value))
-  if (left.type === 0 && right.type === 0) return left.val === right.val
-  if (left.type === 0) return accepts(right, left.val)
-  if (right.type === 0) return accepts(left, right.val)
+function overlapsSegment(left: RouteSegment, right: RouteSegment): boolean {
+  const accepts = (token: RouteSegment, value: string) =>
+    token.kind === 'wildcard' ||
+    (token.kind === 'literal'
+      ? token.value === value
+      : value.endsWith(token.suffix) && (!token.matcher || matcherAccepts(token.matcher, value)))
+  if (left.kind === 'literal') return accepts(right, left.value)
+  if (right.kind === 'literal') return accepts(left, right.value)
+  if (left.kind === 'wildcard' || right.kind === 'wildcard') return true
   // Managed parameters have no additional matcher; a constrained application
   // parameter may still intersect them when their literal suffixes intersect.
-  return left.end.endsWith(right.end) || right.end.endsWith(left.end)
+  return left.suffix.endsWith(right.suffix) || right.suffix.endsWith(left.suffix)
 }
 
 export function doPathsOverlap(existing: ExistingRoute, managedPath: string): boolean {
-  const left = existing.tokens ?? tokenizeRoutePath(existing.path, existing.matchers)
+  const left =
+    existing.tokens?.map(interpretNativeSegment) ??
+    tokenizeRoutePath(existing.path, existing.matchers)
   const right = tokenizeRoutePath(managedPath)
   const visited = new Set<string>()
 
   // The tree matcher can traverse missing parameter segments at the end of a
   // request, but only an optional segment restores a terminal route match.
   // A suffix-bearing parameter cannot be traversed without a segment.
-  function acceptsMissingTail(tokens: readonly RoutePatternToken[], index: number): boolean {
+  function acceptsMissingTail(tokens: readonly RouteSegment[], index: number): boolean {
     let terminalAllowed = true
     for (const token of tokens.slice(index)) {
-      if (token.end !== '' || (token.type !== 1 && token.type !== 3)) return false
-      terminalAllowed = token.type === 3
+      if (token.kind === 'literal' || token.kind === 'wildcard' || token.suffix !== '') return false
+      terminalAllowed = token.kind === 'optional_parameter'
     }
     return terminalAllowed
   }
@@ -73,11 +96,11 @@ export function doPathsOverlap(existing: ExistingRoute, managedPath: string): bo
     visited.add(key)
     if (i === left.length) return acceptsMissingTail(right, j)
     if (j === right.length) return acceptsMissingTail(left, i)
-    if (i < left.length && left[i].type === 2) {
+    if (i < left.length && left[i].kind === 'wildcard') {
       // A wildcard must consume at least one trailing segment.
       if (j < right.length && (intersects(i + 1, j + 1) || intersects(i, j + 1))) return true
     }
-    if (j < right.length && right[j].type === 2) {
+    if (j < right.length && right[j].kind === 'wildcard') {
       if (i < left.length && (intersects(i + 1, j + 1) || intersects(i + 1, j))) return true
     }
     return overlapsSegment(left[i], right[j]) && intersects(i + 1, j + 1)
@@ -91,7 +114,7 @@ export function formatCollisionMessage(route: ManagedRoute, collision: ExistingR
   return `Managed route collision: ${route.method} ${route.path} overlaps ${collision.name ?? 'an application route'}`
 }
 
-/** Also run after AdonisJS commits queued application routes, before it serves requests. */
+/** Check an application route as AdonisJS processes queued definitions. */
 export function assertManagedRouteCollisions(
   managed: readonly ManagedRoute[],
   existing: readonly ExistingRoute[]

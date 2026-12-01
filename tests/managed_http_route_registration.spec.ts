@@ -32,9 +32,11 @@ test.group('managed HTTP dispatch', () => {
       pending.map(({ name }) => name?.replace('accountKit.', ''))
     )
     assert.isFalse(routes.has('POST /api/v1/auth/login'))
+    assert.strictEqual(new ManagedRoutes().registration(router), managedRoutes.registration(router))
     // `routes` is keyed by method and path, so a repeat would overwrite it; count definitions.
     const count = pending.length
     assert.throws(() => managedRoutes.register(router, options), /already registered/)
+    assert.throws(() => new ManagedRoutes().register(router, options), /already registered/)
     assert.equal(pending.length, count)
   })
 
@@ -133,8 +135,10 @@ test.group('managed HTTP dispatch', () => {
           },
           enabled: ['authentication'],
         })
-        if (intersects) assert.throws(() => router.commit(), /Managed route collision/)
-        else assert.doesNotThrow(() => router.commit())
+        if (intersects) {
+          assert.throws(() => router.commit(), /Managed route collision/)
+          assert.isFalse(router.commited)
+        } else assert.doesNotThrow(() => router.commit())
       } finally {
         await app.close()
       }

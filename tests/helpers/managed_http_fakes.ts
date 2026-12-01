@@ -1,6 +1,7 @@
 import type { HttpContext, Router } from '@adonisjs/core/http'
 import { RequestFactory } from '@adonisjs/core/factories/http'
 import { IncomingMessage } from 'node:http'
+import { randomUUID } from 'node:crypto'
 import { Socket } from 'node:net'
 import type { ManagedGuard } from '../../src/http/managed.ts'
 
@@ -15,10 +16,14 @@ export function requestWithHeaders(headers: Record<string, string> = {}) {
 
 export function fakeManagedHttp() {
   const routes = new Map<string, (context: HttpContext) => Promise<unknown>>()
-  const committed: Array<{ methods: string[]; pattern: string; name: string }> = []
-  const pending: Array<{ methods: string[]; pattern: string; name: string }> = []
+  type FixtureRoute = { methods: string[]; pattern: string; name: string; domain?: 'root' }
+  const committed: FixtureRoute[] = []
+  const pending: FixtureRoute[] = []
   let didCommit = false
   const router = {
+    get commited() {
+      return didCommit
+    },
     toJSON: () => ({ root: committed }),
     route(path: string, methods: string[], handler: (context: HttpContext) => Promise<unknown>) {
       routes.set(`${methods[0]} ${path}`, handler)
@@ -31,11 +36,15 @@ export function fakeManagedHttp() {
         },
       }
     },
+    register(route: FixtureRoute) {
+      committed.push(route)
+    },
     commit() {
-      if (!didCommit) committed.push(...pending)
+      if (didCommit) return
+      for (const route of pending) this.register({ ...route, domain: 'root' })
       didCommit = true
     },
-  } as unknown as Router
+  }
   function context(
     params: Record<string, string> = {},
     requestHeaders: Record<string, string> = {}
@@ -87,7 +96,7 @@ export function fakeManagedHttp() {
       headers,
     } as unknown as HttpContext & { headers: Record<string, string> }
   }
-  return { router, routes, context, pending }
+  return { router: router as unknown as Router, routes, context, pending }
 }
 
 /** An in-memory stand-in for the request session: get, put and forget over a Map. */
@@ -95,6 +104,7 @@ export function sessionStore() {
   const values = new Map<string, unknown>()
   return {
     values,
+    sessionId: randomUUID(),
     get: (key: string) => values.get(key),
     put: (key: string, value: unknown) => void values.set(key, value),
     forget: (key: string) => void values.delete(key),

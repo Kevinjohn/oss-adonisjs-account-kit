@@ -93,7 +93,8 @@ class ProtectedSessionConfig implements ManagedSessionConfiguration {
       if (httpContext) this.#verified.set(httpContext, sessionConfig)
       return store
     }
-    this.stores = { ...config.stores, [config.store]: this.#createVerifiedStore }
+    this.stores = Object.freeze({ ...config.stores, [config.store]: this.#createVerifiedStore })
+    Object.freeze(this)
   }
 
   /** Whether this request's session was built from this config through its checked factory. */

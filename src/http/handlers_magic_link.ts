@@ -14,7 +14,7 @@ import { deriveClientChallenge } from '../client_challenge.ts'
 import {
   resolveMagicLinkVerifier,
   acknowledgeMagicLink,
-  consumeMagicLink,
+  readMagicLinkVerifier,
 } from './magic_link_session.ts'
 import { requireSession } from './session_access.ts'
 
@@ -38,7 +38,7 @@ export const magicLinkHandlers = {
     let verifier: string | undefined
     if (options.guard.strategy === 'session') {
       // Checked before the request so a missing session refuses the call without issuing a link.
-      verifier = resolveMagicLinkVerifier(requireMagicLinkSession(context))
+      verifier = await resolveMagicLinkVerifier(context, requireMagicLinkSession(context))
       clientChallenge = deriveClientChallenge(verifier)
     }
     if (!clientChallenge) throw new E_ACCOUNT_KIT_INVALID_INPUT('Client challenge is required')
@@ -49,12 +49,7 @@ export const magicLinkHandlers = {
       if (!reportCommittedFailure(context, route.name, error)) throw error
     }
     // Stored only once the link is issued: a refused request must not orphan the live link.
-    if (verifier)
-      acknowledgeMagicLink(
-        requireMagicLinkSession(context),
-        verifier,
-        kit.managedHttp.magicLinkExpiresAt()
-      )
+    if (verifier) acknowledgeMagicLink(requireMagicLinkSession(context), verifier)
     return response.accepted({
       message: translate(
         context,
@@ -73,15 +68,13 @@ export const magicLinkHandlers = {
     const input = await request.validateUsing(magicLinkCompleteValidator)
     let verifier = input.verifier
     if (options.guard.strategy === 'session') {
-      verifier = resolveMagicLinkVerifier(requireMagicLinkSession(context), false)
+      verifier = readMagicLinkVerifier(requireMagicLinkSession(context))
     }
     if (!verifier) throw new E_ACCOUNT_KIT_INVALID_TOKEN()
     const result = await kit.magicLink.complete(
       { token: params.token, verifier },
       options.guard.forRequest(context)
     )
-    // Failed or replayed completions leave other outstanding links usable.
-    if (options.guard.strategy === 'session') consumeMagicLink(requireMagicLinkSession(context))
     return response.ok(await renderIssuedAccountBody({ options, representIssued }, result))
   },
 } satisfies Partial<Record<ManagedEndpointName, ManagedHandler>>

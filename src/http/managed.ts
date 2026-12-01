@@ -32,17 +32,16 @@ export type {
 } from './managed_types.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 
-/** Flatten committed router definitions into one entry per method for collision checks. */
-function routeEntries(router: Router) {
-  return (router.toJSON().root ?? []).flatMap((route) =>
-    route.methods.map((method) => ({
-      method,
-      path: route.pattern,
-      name: route.name,
-      tokens: route.tokens,
-      matchers: route.matchers,
-    }))
-  )
+type NativeRoute = ReturnType<Router['toJSON']>[string][number]
+
+function routeEntries(route: NativeRoute) {
+  return route.methods.map((method) => ({
+    method,
+    path: route.pattern,
+    name: route.name,
+    tokens: route.tokens,
+    matchers: route.matchers,
+  }))
 }
 
 /** One handler per endpoint: a route added to routes.ts without a handler does not compile. */
@@ -108,7 +107,7 @@ class ManagedRouteRegistration<Credential> extends Array<ManagedRoute> {
         'Managed routes must be registered before the router commits'
       )
     assertManagedRoutesOptions(options)
-    const existing = routeEntries(router)
+    const existing = (router.toJSON().root ?? []).flatMap(routeEntries)
     const routes = planManagedRoutes(
       {
         prefix: options.prefix,
@@ -128,15 +127,27 @@ class ManagedRouteRegistration<Credential> extends Array<ManagedRoute> {
         .route(route.path, [route.method], (context) => this.#dispatch(route, context))
         .as(`accountKit.${route.name}`)
     }
-    // AdonisJS exposes queued route definitions through toJSON only after commit. The
-    // lifecycle wrapper rejects ambiguous application routes before the server starts.
+    // AdonisJS compiles groups and resources before calling its registration hook.
+    // Reject the conflicting definition before the router marks its queue committed.
+    const native = router as unknown as { register(route: NativeRoute): void }
+    const register = native.register
     const commit = router.commit
-    const registeredRoutes = this
+    let collision: unknown
     router.commit = function (this: Router, ...args: Parameters<Router['commit']>) {
-      const result = commit.apply(this, args)
-      const committed = routeEntries(this)
-      assertManagedRouteCollisions(registeredRoutes, committed)
-      return result
+      if (collision) throw collision
+      return commit.apply(this, args)
+    }
+    const registeredRoutes = this
+    native.register = function (route) {
+      if (route.domain === 'root') {
+        try {
+          assertManagedRouteCollisions(registeredRoutes, routeEntries(route))
+        } catch (error) {
+          collision = error
+          throw error
+        }
+      }
+      register.call(this, route)
     }
   }
 

@@ -74,13 +74,12 @@ With `managedRoutes.register`, add `magicLinkLogin` to `enabled`:
 
 - **Session guards** keep the verifier on the server. The request route stores it in the session,
   so the link works in any tab of the same browser. Clients send neither `clientChallenge` nor
-  `verifier`; a `clientChallenge` sent with a session guard is ignored. Successive requests
-  share one protected verifier while links remain outstanding, including requests for unknown
-  addresses. Successful completions reduce the outstanding count; failures preserve it. Reissues
-  still replace that account’s previous link. Unused requests may leave a count until the latest
-  acknowledged request’s configured magic-link lifetime expires; the next request or completion
-  clears expired state. This supports successive requests with overlapping links; applications
-  must serialise concurrent session writes if their session store requires it.
+  `verifier`. A `clientChallenge` sent with a session guard is ignored. Overlapping requests
+  with the same browser session share one server-derived verifier, even when requests load separate
+  session snapshots. The server-side session retains the binding and each stored link controls
+  its own expiry and single use. Reissues replace that account’s previous link. A dated legacy
+  binding remains valid until its recorded deadline or until a new request replaces it.
+  Request a fresh link if an older browser session stores a bare verifier string.
 - **Access-token guards** require `clientChallenge` on request and `verifier` on completion, and
   the mount requires `publicCredential`.
 - The request route answers `202` with the same body for known and unknown addresses, including

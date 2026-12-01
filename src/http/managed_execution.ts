@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { CurrentAccount, CurrentAccountInput } from '../types.ts'
-import { E_ACCOUNT_KIT_INVALID_SESSION } from '../errors.ts'
-import { hasManagedSession } from './managed_session_guard.ts'
+import { E_ACCOUNT_KIT_INVALID_SESSION, E_ACCOUNT_KIT_UNVERIFIED_EMAIL } from '../errors.ts'
+import { hasManagedSession, resolveManagedCurrent } from './managed_session_guard.ts'
 import { applyProofHeaders } from './proof_headers.ts'
 import { logRecoveryDiagnostic, buildPublicAccountBody } from './response_helpers.ts'
 import type { ManagedHandler, ManagedRoutesOptions } from './managed_types.ts'
@@ -48,12 +48,19 @@ export async function executeManagedRequest<Credential>({
   let accountInput: CurrentAccountInput | undefined
   let account: CurrentAccount | undefined
   try {
-    accountInput = route.access === 'public' ? undefined : await options.guard.current(context)
-    account = accountInput
-      ? route.access === 'active' && options.verificationRequired !== false
-        ? await kit.authentication.requireActive(accountInput)
-        : await kit.authentication.current(accountInput)
-      : undefined
+    if (route.access !== 'public') {
+      const current = await resolveManagedCurrent(options.guard, context, kit)
+      accountInput = current.input
+      const requireActive = route.access === 'active' && options.verificationRequired !== false
+      if (current.account) {
+        if (requireActive && !current.account.active) throw new E_ACCOUNT_KIT_UNVERIFIED_EMAIL()
+        account = current.account
+      } else {
+        account = requireActive
+          ? await kit.authentication.requireActive(accountInput)
+          : await kit.authentication.current(accountInput)
+      }
+    }
   } catch (error) {
     // A stale session can still log out: end it here instead of refusing the logout.
     if (

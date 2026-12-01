@@ -4,6 +4,9 @@ import { E_ACCOUNT_KIT_DELIVERY, E_ACCOUNT_KIT_INVALID_SESSION } from '../src/er
 import { ManagedRoutes } from '../src/http/route_registration.ts'
 import type { ManagedQuery, ManagedRequestBody } from '../src/http/main.ts'
 import type { ManagedSuccessBody } from '../src/http/contracts.ts'
+import { generateToken } from '../src/tokens.ts'
+import { useTestApp } from './helpers/app.ts'
+import { insertUser, makeService } from './helpers/fakes.ts'
 import { fakeManagedHttp, stubGuard } from './helpers/managed_http_fakes.ts'
 
 test.group('managed HTTP dispatch', () => {
@@ -372,4 +375,61 @@ test.group('managed HTTP dispatch', () => {
     assert.equal((output as { status: number }).status, 401)
     assert.equal(ctx.headers.Vary, 'Origin, Accept')
   })
+})
+
+test.group('managed session refresh after a credential change', (group) => {
+  const fixture = useTestApp(group)
+  for (const change of ['password', 'inactive address'] as const) {
+    test(`a failed refresh after changing ${change} reports committed and retains the write`, async ({
+      assert,
+    }) => {
+      const email = 'jessica.drew@example.test'
+      const correction = 'spider.woman@example.test'
+      const password = generateToken()
+      const user = await insertUser(fixture, { email, verified: change === 'password' })
+      const { account, users } = makeService(fixture, {
+        enabled: ['emailPasswordManagement', 'emailVerification'],
+        authentication: { strategy: 'session', guard: 'web' },
+      })
+      const { router, routes, context } = fakeManagedHttp()
+      let refreshes = 0
+      new ManagedRoutes().register(router, {
+        prefix: '/api/v1',
+        kit: async () => account,
+        enabled: ['emailPasswordManagement'],
+        guard: stubGuard({
+          current: async () => ({ userId: user.id, revision: null }),
+          forRequest: () => ({
+            strategy: 'session',
+            name: 'web',
+            establish: async () => undefined,
+            terminate: async () => {},
+            refresh: async () => {
+              refreshes++
+              throw new E_ACCOUNT_KIT_INVALID_SESSION()
+            },
+          }),
+        }),
+      })
+      const ctx = context()
+      Object.assign(ctx.request, {
+        csrfToken: 'csrf-fixture',
+        validateUsing: async () =>
+          change === 'password'
+            ? { currentPassword: 'password123', newPassword: password }
+            : { currentPassword: 'password123', email: correction },
+      })
+      const route =
+        change === 'password' ? 'POST /api/v1/account/password' : 'PATCH /api/v1/account/profile'
+      assert.deepEqual(await routes.get(route)!(ctx), { status: 202, body: { committed: true } })
+      assert.equal(refreshes, 1)
+      if (change === 'password') {
+        const updated = await fixture.db.from('users').where('id', user.id).firstOrFail()
+        assert.isTrue(await fixture.hash.verify(updated.password, password))
+      } else {
+        const updated = await users.findById(user.id)
+        assert.equal(updated?.email, correction)
+      }
+    })
+  }
 })

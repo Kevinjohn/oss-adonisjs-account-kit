@@ -68,10 +68,11 @@ the selected guard's account identities.
 account lookup is made for this public response.
 
 - The built-in server-session hint is written only when `auth.methods` is mounted and a password
-  login or social credential handoff succeeds. When that endpoint is excluded, no hint is recorded.
+  login, signup sign-in, or social credential handoff succeeds. When that endpoint is excluded, no
+  hint is recorded.
 - Token clients can implement `extensions.social.rememberLastUsedMethod(context, method)` to write
   a signed visitor-local cookie after credential establishment, and `lastUsedMethod(context)` to
-  read it.
+  read it. When that reader returns `null`, the server-session hint is used if present.
 - The value is allowlisted to `password` and enabled providers, contains no account identifier,
   and is never authentication authority. Record it only after a successful login or handoff, in a
   signed cookie or server-side session, and never use it to identify or authorise an account.
@@ -81,6 +82,8 @@ account lookup is made for this public response.
 
 - Session begin creates a fresh PKCE verifier on the server and stores it in the selected
   persistent session, keyed by the one-use state. It ignores any client challenge.
+- Pending OAuth states and registration continuations are stored as distinct phases. Restart a
+  pending browser sign-in if its session predates this distinction.
 - Pending session states expire after ten minutes. Expired entries are pruned on access, and at
   most eight unfinished states are retained per session.
 - On callback, the server passes that verifier to `redeemHandoff` with the selected guard and
