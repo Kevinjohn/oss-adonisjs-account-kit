@@ -228,6 +228,7 @@ test.group('managed existing-guard adapters', () => {
           values.set(key, value)
         },
         get: (key: string) => values.get(key),
+        forget: (key: string) => void values.delete(key),
         clear: () => {
           actions.push('clear')
           values.clear()
@@ -240,7 +241,9 @@ test.group('managed existing-guard adapters', () => {
       loadUser: async () => ({ findOrFail: async () => user }),
     })
     assert.deepEqual(await adapter.current(ctx), { userId: 42 })
+    values.set('accountKitSession', 'previous-handle')
     await adapter.forRequest(ctx).establish(42, 'revision-1')
+    assert.isFalse(values.has('accountKitSession'))
     assert.deepEqual(await adapter.current(ctx), { userId: 42, revision: 'revision-1' })
     assert.deepEqual(actions.slice(0, 2), ['regenerate', 'login'])
     await adapter.forRequest(ctx).refresh!('revision-2')
@@ -292,6 +295,7 @@ test.group('managed existing-guard adapters', () => {
         regenerate: () => {},
         put: (key: string, value: unknown) => void values.set(key, value),
         get: (key: string) => values.get(key),
+        forget: (key: string) => void values.delete(key),
       },
     }) as never
     const adapter = createManagedGuard({
