@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
+import { environmentOverrides } from '../commands/environment_overrides.ts'
 import { inspectSetup } from '../src/setup/inspect.ts'
 import { buildDefaultSetupChoices } from '../src/setup/defaults.ts'
 import { planSetup } from '../src/setup/plan.ts'
@@ -482,6 +483,73 @@ test('selected environment prefers the environment map passed in over dotenv fil
         ACCOUNT_SELECTED_PASSED: 'sqlite',
       }),
       'sqlite'
+    )
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('selected environment validates literal Ace overrides without falling back to dotenv', async ({
+  assert,
+}) => {
+  const root = await applicationRoot()
+  try {
+    await writeFile(join(root, '.env'), 'DB_CONNECTION=pg\n')
+    await assert.rejects(
+      () =>
+        resolveSelectedEnvironment(
+          root,
+          'DB_CONNECTION',
+          environmentOverrides(['DB_CONNECTION=pg=sqlite'])
+        ),
+      /Selected environment value must be a direct name/
+    )
+    assert.equal(
+      await resolveSelectedEnvironmentValue(
+        root,
+        'SIGNATURE',
+        environmentOverrides(['SIGNATURE=Diana=Prince#literal$`'])
+      ),
+      'Diana=Prince#literal$`'
+    )
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('selected environment rejects a target opening a multiline value', async ({ assert }) => {
+  const root = await applicationRoot()
+  try {
+    for (const quote of ['"', "'", '`']) {
+      await writeFile(
+        join(root, '.env'),
+        `APP_URL=${quote}https://daily-planet.test\nClark Kent${quote}\n`
+      )
+      await assert.rejects(
+        () => resolveSelectedEnvironmentValue(root, 'APP_URL'),
+        /Selected environment assignment opens a multiline value/
+      )
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('selected environment ignores indirect markers in comments and keeps quoted hashes', async ({
+  assert,
+}) => {
+  const root = await applicationRoot()
+  try {
+    await writeFile(
+      join(root, '.env'),
+      "DB_CONNECTION=pg # `$DB_CONNECTION` example\nSIGNATURE='Diana#Prince' # `$EXAMPLE`\n"
+    )
+    assert.equal(await resolveSelectedEnvironment(root, 'DB_CONNECTION'), 'pg')
+    assert.equal(await resolveSelectedEnvironmentValue(root, 'SIGNATURE'), 'Diana#Prince')
+    await writeFile(join(root, '.env'), "SIGNATURE='Diana#$PRINCE' # comment\n")
+    await assert.rejects(
+      () => resolveSelectedEnvironmentValue(root, 'SIGNATURE'),
+      /Selected environment assignment must be a direct value/
     )
   } finally {
     await rm(root, { recursive: true, force: true })

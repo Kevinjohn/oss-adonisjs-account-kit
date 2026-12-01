@@ -86,16 +86,21 @@ test.group('Signup safety', (group) => {
       const user = await User.findByOrFail('email', email)
       const proofs = await db.from('email_verification_tokens').where('tokenable_id', user.id)
       assert.lengthOf(proofs, 1)
+      assert.lengthOf(notifications.events, failure === 'delivery' ? 0 : 1)
       notifications.failVerification = false
       notifications.failLifecycle = false
       notifications.events.length = 0
-      const suppressed = await client
+      const immediate = await client
         .post('/api/v1/account/email-verification/send')
         .loginAs(user)
         .json({})
-      assert.equal(suppressed.status(), 200, JSON.stringify(suppressed.body()))
-      assert.equal((suppressed.body() as { result: string }).result, 'sent')
-      assert.lengthOf(notifications.events, 0)
+      assert.equal(immediate.status(), 200, JSON.stringify(immediate.body()))
+      assert.equal((immediate.body() as { result: string }).result, 'sent')
+      assert.lengthOf(notifications.events, failure === 'delivery' ? 1 : 0)
+      if (failure === 'delivery')
+        assert.include(notifications.events[0], { kind: 'verification', recipient: email })
+
+      notifications.events.length = 0
       await db
         .from('email_verification_tokens')
         .where('tokenable_id', user.id)
@@ -106,7 +111,8 @@ test.group('Signup safety', (group) => {
         .json({})
       assert.equal(resent.status(), 200, JSON.stringify(resent.body()))
       assert.equal((resent.body() as { result: string }).result, 'sent')
-      assert.isTrue(notifications.events.some((event) => event.kind === 'verification'))
+      assert.lengthOf(notifications.events, 1)
+      assert.include(notifications.events[0], { kind: 'verification', recipient: email })
     }
     notifications.reset()
   }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)

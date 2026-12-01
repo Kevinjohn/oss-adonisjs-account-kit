@@ -174,13 +174,24 @@ export async function configure(command: Configure) {
   const codemods = await command.createCodemods()
   codemods.overwriteExisting = false
 
-  let registeredProvider: boolean | undefined
-  let registeredCommand = false
+  let registeredProvider: boolean
+  let registeredCommand: boolean
   try {
     const project = await codemods.getTsMorphProject()
     if (!project) throw new RuntimeException('the Assembler TypeScript project is unavailable')
     const rcPath = command.app.makePath('adonisrc.ts')
-    registeredProvider = await hasRegisteredProvider(project, rcPath)
+    registeredProvider = await hasRegisteredProvider(project, rcPath).catch((error: unknown) => {
+      if (
+        !(error instanceof E_ACCOUNT_KIT_UNSUPPORTED_PROVIDERS_CONFIGURATION) ||
+        command.parsedFlags['provider-registered'] !== true
+      ) {
+        throw error
+      }
+      command.logger.info(
+        'Assuming adonisrc.ts already registers the Account Kit provider; provider registration will not be changed.'
+      )
+      return true
+    })
     const rcFile = project.getSourceFile(rcPath)
     if (!rcFile)
       throw new RuntimeException('could not load adonisrc.ts from the Assembler TypeScript project')
@@ -197,17 +208,11 @@ export async function configure(command: Configure) {
       return
     }
     if (error instanceof E_ACCOUNT_KIT_UNSUPPORTED_PROVIDERS_CONFIGURATION) {
-      if (command.parsedFlags['provider-registered'] === true) {
-        command.logger.info(
-          'Assuming adonisrc.ts already registers the Account Kit provider; provider registration will not be changed.'
-        )
-      } else {
-        command.exitCode = 1
-        command.logger.logError(
-          `Unable to inspect adonisrc.ts providers: ${error.message}. Ensure the dynamic provider list registers Account Kit exactly once: retain @kevinjohn/adonisjs-account-kit/account_kit_provider if present, and add it only if it is not registered. Then rerun node ace configure @kevinjohn/adonisjs-account-kit --provider-registered. If defineConfig receives a config variable, first expose it as an object literal with its providers property, as described in the install guide. This flag confirms that registration is already complete; configure will leave providers unchanged.`
-        )
-        return
-      }
+      command.exitCode = 1
+      command.logger.logError(
+        `Unable to inspect adonisrc.ts providers: ${error.message}. Ensure the dynamic provider list registers Account Kit exactly once: retain @kevinjohn/adonisjs-account-kit/account_kit_provider if present, and add it only if it is not registered. Then rerun node ace configure @kevinjohn/adonisjs-account-kit --provider-registered. If defineConfig receives a config variable, first expose it as an object literal with its providers property, as described in the install guide. This flag confirms that registration is already complete; configure will leave providers unchanged.`
+      )
+      return
     } else {
       command.exitCode = 1
       command.logger.logError(`Unable to inspect adonisrc.ts: ${(error as Error).message}.`)
@@ -254,7 +259,7 @@ export async function configure(command: Configure) {
 
   // Keep an existing registration rather than adding the provider twice.
   await codemods.updateRcFile((rcFile) => {
-    if (registeredProvider === false)
+    if (!registeredProvider)
       rcFile.addProvider('@kevinjohn/adonisjs-account-kit/account_kit_provider')
     if (!registeredCommand) rcFile.addCommand('@kevinjohn/adonisjs-account-kit/commands')
   })

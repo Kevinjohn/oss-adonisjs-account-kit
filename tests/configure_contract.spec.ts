@@ -20,6 +20,7 @@ function fakeCommand(
     envValidations: 0,
     errors: [] as string[],
     providers: [] as string[],
+    commands: [] as string[],
     infos: [] as string[],
   }
   const codemods = {
@@ -47,7 +48,9 @@ function fakeCommand(
         addProvider(name) {
           calls.providers.push(name)
         },
-        addCommand() {},
+        addCommand(name) {
+          calls.commands.push(name)
+        },
       })
     },
     async registerMiddleware() {},
@@ -259,10 +262,26 @@ test('configure requires an explicit registration assertion for dynamic provider
     assert.isUndefined(existingRegistered.command.exitCode)
     assert.deepEqual(existingRegistered.calls.errors, [])
     assert.deepEqual(existingRegistered.calls.providers, [])
+    assert.deepEqual(existingRegistered.calls.commands, [
+      '@kevinjohn/adonisjs-account-kit/commands',
+    ])
     assert.lengthOf(existingRegistered.calls.migrations, migrationNames.length)
     assert.deepEqual(existingRegistered.calls.infos, [
       'Assuming adonisrc.ts already registers the Account Kit provider; provider registration will not be changed.',
     ])
+
+    const alreadyConfigured = fakeCommand(
+      root,
+      { 'provider-registered': true },
+      registeredDynamicRc.replace(
+        'providers: applicationProviders()',
+        'providers: applicationProviders(), commands: [() => import("@kevinjohn/adonisjs-account-kit/commands")]'
+      )
+    )
+    await configure(alreadyConfigured.command as unknown as Configure)
+    assert.isUndefined(alreadyConfigured.command.exitCode)
+    assert.deepEqual(alreadyConfigured.calls.commands, [])
+    assert.deepEqual(alreadyConfigured.calls.providers, [])
   } finally {
     await rm(root, { recursive: true, force: true })
   }

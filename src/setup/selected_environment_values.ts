@@ -11,9 +11,22 @@ import { parseEnv } from 'node:util'
 import { envName } from './diagnostics.ts'
 import { requireSafeSetupPath } from './safe_path.ts'
 
-/** Node's `parseEnv` treats no character as an escape: the next matching quote closes the value. */
-function hasClosingQuote(text: string, quote: string): boolean {
-  return text.includes(quote)
+type TopLevelState = { kind: 'top_level' } | { kind: 'matched'; value: string }
+type ScannerState =
+  TopLevelState | { kind: 'in_multiline_quote'; quote: string; resume: TopLevelState }
+
+const quotedAssignment = /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*(['"`])/
+
+function requireSelectedValue(
+  value: string | null,
+  validate: (value: string) => boolean,
+  expected: string
+): string {
+  if (value === null || !validate(value))
+    throw new E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE(
+      `Selected environment value must be ${expected}`
+    )
+  return value
 }
 
 /** Match AdonisJS EnvLoader precedence without changing global environment to select a profile. */
@@ -32,14 +45,17 @@ async function resolveEnvironmentValue(
   root: string,
   variable: string,
   env: NodeJS.ProcessEnv,
-  validate: (value: string | null) => boolean,
+  validate: (value: string) => boolean,
   expected: string
 ): Promise<string | null> {
   if (!envName.test(variable) || variable.trim() !== variable) return null
   const escapedVariable = variable.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const assignmentStart = new RegExp(`^\\s*(?:export\\s+)?${escapedVariable}\\b`)
   const assignmentValue = new RegExp(`^\\s*(?:export\\s+)?${escapedVariable}\\s*=`)
-  if (Object.hasOwn(env, variable)) return env[variable] ?? null
+  if (Object.hasOwn(env, variable)) {
+    const override = env[variable]
+    return override === undefined ? null : requireSelectedValue(override, validate, expected)
+  }
   for (const candidate of listDotenvPaths(root, env)) {
     const name = relative(root, candidate)
     const path = await requireSafeSetupPath(root, name)
@@ -54,50 +70,54 @@ async function resolveEnvironmentValue(
       throw new RuntimeException('Selected environment file must be a regular file')
     const stream = createReadStream(path)
     const lines = createInterface({ input: stream, crlfDelay: Infinity })
-    let value: string | null = null
-    let found = false
-    let multilineQuote: '"' | "'" | '`' | null = null
+    let state: ScannerState = { kind: 'top_level' }
     try {
       for await (const line of lines) {
-        if (multilineQuote) {
-          if (assignmentStart.test(line))
+        const selected = assignmentStart.test(line)
+        if (state.kind === 'in_multiline_quote') {
+          if (selected)
             throw new E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE(
               'Selected environment assignment is inside a multiline value'
             )
-          if (hasClosingQuote(line, multilineQuote)) multilineQuote = null
+          if (line.includes(state.quote)) state = state.resume
           continue
         }
-        const quotedAssignment = /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*(['"`])/.exec(line)
-        if (quotedAssignment) {
-          const rest = line.slice(quotedAssignment[0].length)
-          if (!hasClosingQuote(rest, quotedAssignment[1]))
-            multilineQuote = quotedAssignment[1] as '"' | "'" | '`'
+        const quoted = quotedAssignment.exec(line)
+        // Node's parseEnv closes the value at the next matching quote, even after a backslash.
+        const close = quoted ? line.indexOf(quoted[1], quoted[0].length) : -1
+        if (quoted && close === -1) {
+          if (selected)
+            throw new E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE(
+              'Selected environment assignment opens a multiline value'
+            )
+          state = { kind: 'in_multiline_quote', quote: quoted[1], resume: state }
+          continue
         }
-        if (!assignmentStart.test(line)) continue
-        if (found || !assignmentValue.test(line))
+        if (!selected) continue
+        if (state.kind === 'matched' || !assignmentValue.test(line))
           throw new E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE(
             'Selected environment assignment is ambiguous'
           )
-        found = true
-        if (line.includes('$') || line.includes('`'))
+        const comment = line.indexOf('#', close + 1)
+        const assignment = comment === -1 ? line : line.slice(0, comment)
+        if (assignment.includes('$') || assignment.includes('`'))
           throw new E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE()
+        let value: string | null
         try {
-          value = parseEnv(line)[variable] ?? null
+          value = parseEnv(assignment)[variable] ?? null
         } catch {
           throw new E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE(
             'Selected environment assignment is malformed'
           )
         }
-        if (!validate(value))
-          throw new E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE(
-            `Selected environment value must be ${expected}`
-          )
+        state = { kind: 'matched', value: requireSelectedValue(value, validate, expected) }
       }
     } finally {
       lines.close()
       stream.destroy()
     }
-    if (found) return value
+    const finished = state.kind === 'in_multiline_quote' ? state.resume : state
+    if (finished.kind === 'matched') return finished.value
   }
   return null
 }
@@ -112,7 +132,7 @@ export function resolveSelectedEnvironment(
     root,
     variable,
     env,
-    (value) => Boolean(value && /^[A-Za-z_][A-Za-z0-9_]*$/.test(value)),
+    (value) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(value),
     'a direct name'
   )
 }
@@ -123,5 +143,5 @@ export function resolveSelectedEnvironmentValue(
   variable: string,
   env: NodeJS.ProcessEnv = {}
 ): Promise<string | null> {
-  return resolveEnvironmentValue(root, variable, env, (value) => value !== null, 'a direct value')
+  return resolveEnvironmentValue(root, variable, env, () => true, 'a direct value')
 }
