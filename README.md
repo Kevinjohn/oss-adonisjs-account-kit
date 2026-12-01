@@ -4,7 +4,7 @@
 [![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json)
 [![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
 
-> Pre-release (`0.13.0`). Installed from GitHub releases; not published to npm.
+> Pre-release (`0.14.0`). Installed from GitHub releases; not published to npm.
 
 Account lifecycle primitives for AdonisJS 7:
 
@@ -43,16 +43,12 @@ leaving your `User` model, routes, policies and frontend in your application.
 ## Install
 
 Requires Node.js 24+, AdonisJS 7, Lucid 22 and `@adonisjs/limiter`. Install the GitHub release
-archive. [0.13.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.13.0)
+archive. [0.14.0 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.14.0)
 
 ```sh
 node ace add @adonisjs/limiter
-pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.13.0/kevinjohn-adonisjs-account-kit-0.13.0.tgz
+pnpm add https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/download/v0.14.0/kevinjohn-adonisjs-account-kit-0.14.0.tgz
 ```
-
-For this archive, use the [v0.13.0 guides](https://github.com/Kevinjohn/oss-adonisjs-account-kit/tree/v0.13.0/docs).
-The guides on the default branch mark the upcoming token defaults and private managed signup as
-unreleased.
 
 Choose one path before configuring Account Kit or running its migrations.
 

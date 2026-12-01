@@ -100,7 +100,7 @@ operation is tagged with its capability.
 ### Responses
 
 - Login and default signup include `token` only for access-token guards.
-- With [the unreleased private signup option enabled](../guide/registration.md#keep-account-existence-private-on-managed-signup),
+- With [private signup enabled](../guide/registration.md#keep-account-existence-private-on-managed-signup),
   signup success is documented as 202 `{ message }` with `Cache-Control: no-store`. The
   response covers eligible new and duplicate signups, including after a reported committed follow-up failure.
 - Other writes and the GET social callback document `202 { committed: true }` for a failed

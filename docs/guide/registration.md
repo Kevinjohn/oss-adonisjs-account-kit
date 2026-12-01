@@ -46,7 +46,7 @@ length and character variety; a long passphrase can score higher without mixed c
 
 ## Keep account existence private on managed signup
 
-**Unreleased.** This option describes the current source checkout. The
+**Available from v0.14.0.** The
 [v0.13.0 guide](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.13.0/docs/guide/registration.md)
 covers the tagged release's default signup.
 

@@ -90,7 +90,7 @@ export default defineConfig({
 ### Token guard requirements
 
 **Release availability.** The one-hour lifetime, empty ability list and explicit `'provider'`
-expiry option below describe unreleased source. The v0.13.0 archive defaults to wildcard abilities
+expiry option below are available from v0.14.0. The v0.13.0 archive defaults to wildcard abilities
 and lets the provider set expiry when `tokenExpiresIn` is omitted. See the
 [v0.13.0 guide](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.13.0/docs/guide/authentication.md#token-guard-requirements)
 for that version's configuration.

@@ -14,7 +14,7 @@ As an application operator, I want to write a contract for the managed endpoints
 - **Inputs and result:** `account-kit:openapi` accepts optional `--output`, `--title` and `--api-version`; title and version default to the host package name and version, with `Account API` and `0.0.0` as fallbacks. Without output it prints JSON to stdout. An output path is resolved from the application root. It commits/inspects the host router and refuses when no managed route registration exists.
 
 - For a mounted endpoint that sets a new password, its generated contract describes policy refusals and includes a 503 response for required password screening outages. See [screening configuration](US-ACCOUNT-70-configure-password-screening.md).
-- A mount with the unreleased [private signup response option](US-ACCOUNT-02-create-and-verify-account.md) generates signup success as 202 `{ message }` with `Cache-Control: no-store`. The usual 201 account or credential response and the 202 committed-failure body are absent for this signup mode.
+- A mount with the [private signup response option](US-ACCOUNT-02-create-and-verify-account.md) generates signup success as 202 `{ message }` with `Cache-Control: no-store`. The usual 201 account or credential response and the 202 committed-failure body are absent for this signup mode.
 
 ## User flow
 

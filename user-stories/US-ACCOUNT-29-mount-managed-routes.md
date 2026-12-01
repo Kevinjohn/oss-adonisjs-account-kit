@@ -17,7 +17,7 @@ As an application integrator, I want to register the chosen service-backed endpo
 
 - Selected handlers use the shared [managed request and response contract](REFERENCE.md#managed-request-and-response-boundary).
 - An access-token selection with `authentication`, `registration`, `magicLinkLogin` or `socialAuthentication` requires `guard.publicCredential`. That option check precedes endpoint exclusions and also applies to a selection with private signup. Selecting `authentication` also requires `guard.credentialForRevocation`.
-- When mounting `auth.signup` on unreleased source, the host can opt into [private signup responses](US-ACCOUNT-02-create-and-verify-account.md) with `extensions.registration.hideAccountExistence: true`. Registration records that choice for [OpenAPI generation](US-ACCOUNT-30-generate-openapi.md).
+- When mounting `auth.signup` from v0.14.0, the host can opt into [private signup responses](US-ACCOUNT-02-create-and-verify-account.md) with `extensions.registration.hideAccountExistence: true`. Registration records that choice for [OpenAPI generation](US-ACCOUNT-30-generate-openapi.md).
 
 ## User flow
 
