@@ -161,8 +161,11 @@ Every credential change advances `credentials_changed_at`, and older credentials
   tick.
 - Token mode deletes the user's bearer tokens in the same transaction. Session mode rejects
   stale sessions through the revision check. The explicit keep-current path excludes the
-  authenticated token or tracked session from deletion, and the managed session handler refreshes
-  that session's revision. Managed password changes and pending-email corrections use this path.
+  authenticated token or tracked session from deletion. Managed password changes and
+  pending-email corrections use this path. The managed session handler calls the request guard's
+  `refresh` method if available. A custom session guard must implement `refresh` and store the new
+  revision to keep that session valid. A stale revision is refused on the next protected request
+  even if the tracked session row was retained.
 
 These guarantees apply across instances sharing the same database and, for sessions, a shared
 session store.
