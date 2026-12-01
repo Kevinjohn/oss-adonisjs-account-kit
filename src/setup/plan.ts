@@ -5,13 +5,14 @@ import type { SetupChoices, SetupFileChange, SetupInspection, SetupPlan } from '
 import { requireSetupChoices } from './parse.ts'
 import { parseSetupSource } from './ts_source.ts'
 import { hasEmailFlow, planSelectedManagedRoutes, addSetupDiagnostic, envName } from './shared.ts'
-import { collectSetupDiagnostics } from './validate.ts'
+import { collectSetupDiagnostics, type RetirementInventory } from './validate.ts'
 import {
   generateEnvironmentTemplate,
   migrationContent,
   requireMigrationTemplatePath,
   addChange,
   recordOwnedChange,
+  savedSetupChoicesPath,
 } from './changes.ts'
 import {
   readRetainedSetupChoices,
@@ -81,13 +82,15 @@ export async function planSetup(
         }
       })
   )
+  const inventory: RetirementInventory = options.runtimeInventoryUnavailable
+    ? { runtimeInventoryUnavailable: true, retirementImpact: null }
+    : { runtimeInventoryUnavailable: false, retirementImpact: options.retirementImpact ?? null }
   const diagnostics = collectSetupDiagnostics(choices, state, {
     production: options.production ?? false,
     env,
     selectedOrigins,
-    retirementImpact: options.retirementImpact ?? null,
+    ...inventory,
     retirementMaintenanceWindow: options.retirementMaintenanceWindow ?? false,
-    runtimeInventoryUnavailable: options.runtimeInventoryUnavailable ?? false,
   })
   // Generators assume valid choices. When validation has already reported an error for the
   // choices a generator reads, its failure leaves the file out instead of hiding that report.
@@ -241,12 +244,13 @@ export async function planSetup(
     await planRouteImport(changes, state, diagnostics)
   // Commit the selection only after every dependent file. This preserves the previous
   // generated-content baseline when an interrupted application is replayed.
+  const savedChoiceChanges: SetupFileChange[] = []
   recordOwnedChange(
-    changes,
+    savedChoiceChanges,
     state,
-    'config/account_kit_setup.json',
+    savedSetupChoicesPath,
     `${JSON.stringify(choices, null, 2)}\n`,
-    state.files['config/account_kit_setup.json'] ?? null,
+    state.files[savedSetupChoicesPath] ?? null,
     'Persist six-pillar application choices without secrets'
   )
   // With the saved choices unchanged, a differing generated config or an existing migration was
@@ -308,8 +312,8 @@ export async function planSetup(
   return planSummary({
     choices,
     state,
-    options,
-    changes,
+    options: { ...options, retirementImpact: inventory.retirementImpact },
+    changes: [...changes, ...savedChoiceChanges],
     diagnostics,
     endpoints,
     endpointLocations,

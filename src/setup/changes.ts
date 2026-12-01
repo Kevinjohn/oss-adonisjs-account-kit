@@ -3,6 +3,8 @@ import type { SetupFileChange, SetupInspection } from './types.ts'
 export { generateEnvironmentTemplate } from './generated_sources.ts'
 export { migrationContent, requireMigrationTemplatePath } from './migration_source.ts'
 
+export const savedSetupChoicesPath = 'config/account_kit_setup.json'
+
 export function addChange(
   changes: SetupFileChange[],
   state: SetupInspection,

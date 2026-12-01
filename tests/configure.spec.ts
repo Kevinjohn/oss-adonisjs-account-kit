@@ -583,33 +583,41 @@ test('configure reports partially generated dependency conflicts before writing'
   }
 }).timeout(30_000)
 
-test('does not duplicate a command loader written with double quotes', async ({ assert }) => {
-  const { root, ignitorFor } = await createConfigureProject()
-  const originalProcessExitCode = process.exitCode
-  try {
-    const rcPath = join(root, 'adonisrc.ts')
-    await writeFile(
-      rcPath,
-      [
-        "import { defineConfig } from '@adonisjs/core/app'",
-        'export default defineConfig({ providers: [], commands: [() => import("@kevinjohn/adonisjs-account-kit/commands")] })',
-        '',
-      ].join('\n')
-    )
-    const ignitor = ignitorFor(root)
+test('does not duplicate a command loader written with double quotes')
+  .with([
+    { providers: '[]', flags: [] },
+    { providers: 'applicationProviders()', flags: ['--provider-registered'] },
+  ])
+  .run(async ({ assert }, { providers, flags }) => {
+    const { root, ignitorFor } = await createConfigureProject()
+    const originalProcessExitCode = process.exitCode
+    try {
+      const rcPath = join(root, 'adonisrc.ts')
+      await writeFile(
+        rcPath,
+        [
+          "import { defineConfig } from '@adonisjs/core/app'",
+          'const applicationProviders = () => [() => import("@kevinjohn/adonisjs-account-kit/account_kit_provider")]',
+          `export default defineConfig({ providers: ${providers}, commands: [() => import("@kevinjohn/adonisjs-account-kit/commands")] })`,
+          '',
+        ].join('\n')
+      )
+      const ignitor = ignitorFor(root)
+      const args = ['configure', '@kevinjohn/adonisjs-account-kit', '--force', ...flags]
 
-    await ignitor.ace().handle(['configure', '@kevinjohn/adonisjs-account-kit', '--force'])
-    await ignitor.ace().handle(['configure', '@kevinjohn/adonisjs-account-kit', '--force'])
+      await ignitor.ace().handle(args)
+      await ignitor.ace().handle(args)
 
-    assert.equal(process.exitCode, 0)
-    process.exitCode = originalProcessExitCode
-    const rcContents = await readFile(rcPath, 'utf8')
-    assert.equal(rcContents.match(/@kevinjohn\/adonisjs-account-kit\/commands/g)?.length, 1)
-  } finally {
-    process.exitCode = originalProcessExitCode
-    await rm(root, { recursive: true, force: true })
-  }
-}).timeout(30_000)
+      assert.equal(process.exitCode, 0)
+      const rcContents = await readFile(rcPath, 'utf8')
+      assert.equal(rcContents.match(/@kevinjohn\/adonisjs-account-kit\/commands/g)?.length, 1)
+      if (flags.length) assert.include(rcContents, 'providers: applicationProviders()')
+    } finally {
+      process.exitCode = originalProcessExitCode
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+  .timeout(30_000)
 
 test('recovers real configure runs with registered dynamic providers', async ({ assert }) => {
   const project = await createConfigureProject()

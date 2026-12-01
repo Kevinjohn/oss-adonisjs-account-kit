@@ -6,6 +6,9 @@ import { dirname, join } from 'node:path'
 import type { SetupFileChange, SetupPlan } from './types.ts'
 import { E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED } from '../errors.ts'
 import { readRegularFile, requireSafeSetupPath } from './safe_path.ts'
+import { savedSetupChoicesPath } from './changes.ts'
+
+type FilePublication = { kind: 'published' } | { kind: 'failed'; error: unknown }
 
 function formatFailureMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -28,7 +31,7 @@ async function assertNoConflict(
 ): Promise<'create' | 'update' | 'unchanged'> {
   const existing = await readRegularFile(root, change.path)
   if (existing === null) {
-    if (change.action === 'update')
+    if (change.action !== 'create')
       throw new RuntimeException(`Setup conflict at ${change.path}: application file disappeared`)
     return 'create'
   }
@@ -57,7 +60,12 @@ export async function applySetup(
     throw new RuntimeException(
       `Setup has blocking diagnostics: ${blocking.map((item) => item.field).join(', ')}`
     )
-  for (const change of plan.changes) await assertNoConflict(root, change)
+  // Keep the old ownership baseline available until every dependent file is published.
+  const changes = [
+    ...plan.changes.filter(({ path }) => path !== savedSetupChoicesPath),
+    ...plan.changes.filter(({ path }) => path === savedSetupChoicesPath),
+  ]
+  for (const change of changes) await assertNoConflict(root, change)
   const lockPath = join(root, '.account-kit-setup.lock')
   let lock
   try {
@@ -71,17 +79,24 @@ export async function applySetup(
   }
   const written: string[] = []
   const failures: unknown[] = []
+  let publication: 'interrupted' | 'complete' = 'complete'
   try {
     await lock.writeFile(`${process.pid} ${new Date().toISOString()}\n`)
-    for (const change of plan.changes) await assertNoConflict(root, change)
-    for (const change of plan.changes) {
+    for (const change of changes) await assertNoConflict(root, change)
+    for (const change of changes) {
       const path = await requireSafeSetupPath(root, change.path)
       const action = await assertNoConflict(root, change)
       if (action === 'unchanged') continue
+      // Following a temporary cleanup failure, verify unchanged destinations but leave any
+      // remaining writes for the retry. A failure after the last write is cleanup alone.
+      if (failures.length) {
+        publication = 'interrupted'
+        break
+      }
       await mkdir(dirname(path), { recursive: true })
       await requireSafeSetupPath(root, change.path)
       const temp = `${path}.account-kit-${process.pid}-${randomUUID()}.tmp`
-      const fileFailures: unknown[] = []
+      let file: FilePublication
       try {
         const oldStat = action === 'update' ? await stat(path) : null
         const mode = oldStat?.mode ?? 0o644
@@ -91,19 +106,23 @@ export async function applySetup(
         if (action === 'create') await link(temp, path)
         else await rename(temp, path)
         written.push(change.path)
+        file = { kind: 'published' }
       } catch (error) {
-        fileFailures.push(error)
+        file = { kind: 'failed', error }
       }
+      const fileFailures = file.kind === 'failed' ? [file.error] : []
       try {
         await fsPromises.rm(temp, { force: true })
       } catch (error) {
         fileFailures.push(error)
       }
-      if (fileFailures.length)
+      if (file.kind === 'failed')
         throw combineFailures(fileFailures, `Setup could not publish or clean up ${change.path}`)
+      failures.push(...fileFailures)
     }
   } catch (error) {
     failures.push(error)
+    publication = 'interrupted'
   }
 
   try {
@@ -118,8 +137,14 @@ export async function applySetup(
   }
 
   if (failures.length) {
-    const failure = combineFailures(failures, 'Setup and cleanup failed')
-    if (written.length) throw new E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED(written, failure)
+    const failure = combineFailures(
+      failures,
+      publication === 'complete'
+        ? 'Setup cleanup failed after publication'
+        : 'Setup and cleanup failed'
+    )
+    if (publication === 'interrupted' && written.length)
+      throw new E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED(written, failure)
     throw failure
   }
   return written

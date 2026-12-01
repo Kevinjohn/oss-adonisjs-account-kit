@@ -37,7 +37,8 @@ node ace configure @kevinjohn/adonisjs-account-kit --provider-registered
 ```
 
 This flag leaves the provider expression as it is while configure completes the remaining
-setup. Then continue with the migrations and doctor command in the
+setup. Configure checks the commands array and preserves an existing Account Kit command entry.
+Then continue with the migrations and doctor command in the
 [manual configure steps](../../README.md#configure-manually).
 
 ## Configuration

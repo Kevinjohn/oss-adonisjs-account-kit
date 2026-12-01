@@ -59,6 +59,32 @@ test.group('setup apply', (group) => {
     assert.equal(await readFile(join(root, '.env.account-kit.example'), 'utf8'), 'owner value\n')
   })
 
+  test('refuses disappeared unchanged and conflicting destinations before writing')
+    .with(['unchanged', 'conflict'] as const)
+    .run(async ({ assert }, action) => {
+      const { root, choices } = await fixture()
+      const plan = await planSetup(choices, await inspectSetup(root), {
+        apply: true,
+        timestamp: 1234,
+      })
+      const create = plan.changes.find(({ action: planned }) => planned === 'create')!
+      const disappeared = 'config/diana_prince.ts'
+      await writeFile(join(root, disappeared), '// Diana Prince\n')
+      plan.changes = [
+        create,
+        { path: disappeared, action, content: '// Diana Prince\n', reason: 'Existing fixture' },
+      ]
+      await rm(join(root, disappeared))
+      await assert.rejects(
+        () => applySetup(root, plan),
+        /Setup conflict at config\/diana_prince.ts: application file disappeared/
+      )
+      assert.deepEqual(await snapshotDestinations(root, plan.changes), [
+        { path: create.path, content: null },
+        { path: disappeared, content: null },
+      ])
+    })
+
   test('an interrupted apply names the files already written and a rerun finishes the rest', async ({
     assert,
   }) => {
@@ -214,6 +240,87 @@ test.group('setup apply', (group) => {
     assert.include(error?.errors ?? [], applyFailure)
     assert.include(error?.errors ?? [], closeFailure)
     assert.include(error?.errors ?? [], removeFailure)
+  })
+
+  test('reports lock cleanup failures after every planned file is published', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    const plan = await planSetup(choices, await inspectSetup(root), {
+      apply: true,
+      timestamp: 1234,
+    })
+    const lockPath = join(root, '.account-kit-setup.lock')
+    const originalOpen = fsPromises.open
+    const originalRm = fsPromises.rm
+    const closeFailure = new Error('lock close failed after publication')
+    const removeFailure = new Error('lock removal failed after publication')
+    fsPromises.open = async (...args) => {
+      const handle = await originalOpen(...args)
+      if (String(args[0]) === lockPath) {
+        const close = handle.close.bind(handle)
+        handle.close = async () => {
+          await close()
+          throw closeFailure
+        }
+      }
+      return handle
+    }
+    fsPromises.rm = async (path, options) => {
+      if (String(path) === lockPath) throw removeFailure
+      return originalRm(path, options)
+    }
+    let error: unknown
+    try {
+      error = await applySetup(root, plan).then(
+        () => assert.fail('expected cleanup rejection'),
+        (caught: unknown) => caught
+      )
+    } finally {
+      fsPromises.open = originalOpen
+      fsPromises.rm = originalRm
+    }
+    assert.instanceOf(error, AggregateError)
+    const cleanup = error as AggregateError
+    assert.strictEqual(cleanup.cause, closeFailure)
+    assert.deepEqual(cleanup.errors, [closeFailure, removeFailure])
+    assert.deepEqual(
+      await snapshotDestinations(root, plan.changes),
+      plan.changes.map(({ path, content }) => ({ path, content: Buffer.from(content) }))
+    )
+    await originalRm(lockPath)
+    assert.deepEqual(await applySetup(root, plan), [])
+  })
+
+  test('preserves a temporary cleanup failure after the last file is published', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    const plan = await planSetup(choices, await inspectSetup(root), {
+      apply: true,
+      timestamp: 1234,
+    })
+    const publishedChange = plan.changes.at(-1)!
+    const unchanged = plan.changes.find(({ path }) => path === 'config/account_kit.ts')!
+    await writeFile(join(root, unchanged.path), unchanged.content)
+    plan.changes = [publishedChange, { ...unchanged, action: 'unchanged' }]
+    const originalRm = fsPromises.rm
+    const cleanupFailure = new Error('temporary cleanup failed after publication')
+    fsPromises.rm = async (path, options) => {
+      if (String(path).endsWith('.tmp')) throw cleanupFailure
+      return originalRm(path, options)
+    }
+    try {
+      const error: unknown = await applySetup(root, plan).then(
+        () => assert.fail('expected cleanup rejection'),
+        (caught: unknown) => caught
+      )
+      assert.strictEqual(error, cleanupFailure)
+    } finally {
+      fsPromises.rm = originalRm
+    }
+    assert.equal(await readFile(join(root, publishedChange.path), 'utf8'), publishedChange.content)
+    assert.deepEqual(await applySetup(root, plan), [])
   })
 
   test('replays an interrupted run and leaves application files untouched', async ({ assert }) => {
@@ -749,6 +856,26 @@ test.group('setup apply', (group) => {
       timestamp: 1234,
     })
     assert.equal(proposed.changes.at(-1)?.path, 'config/account_kit_setup.json')
+    const savedChoices = proposed.changes.at(-1)!
+    const applications = proposed.changes.slice(0, -1)
+    const injected = new Error('dependent file could not be published')
+    const interrupted = await applySetup(
+      root,
+      { ...proposed, changes: [savedChoices, ...applications] },
+      {
+        beforePublish: async (_temporary, destination) => {
+          if (destination !== join(root, savedChoices.path)) throw injected
+        },
+      }
+    ).then(
+      () => assert.fail('expected rejection'),
+      (error: unknown) => error
+    )
+    assert.strictEqual(interrupted, injected)
+    assert.equal(
+      JSON.parse(await readFile(join(root, savedChoices.path), 'utf8')).routePrefix,
+      '/account'
+    )
     await applySetup(root, { ...proposed, changes: proposed.changes.slice(0, 2) })
     const retry = await planSetup(choices, await inspectSetup(root), {
       apply: true,

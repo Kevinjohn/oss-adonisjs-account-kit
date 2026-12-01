@@ -108,9 +108,13 @@ Both give the same typed choices. The command previews by default:
 | `--env=NAME=value`           | Override a selected environment value. Repeat for each override                        |
 | `--migration-directory=path` | Name the Lucid migration directory: a dynamic path, or one of several configured paths |
 
+Use `--check` on its own or with deployment options such as `--production` and `--env`.
+Combining it with `--apply` or `--input` is an argument error.
+
 Select the deployment environment before running setup. Inspection and planning use the same
-explicit overrides, which take precedence over the selected
-application `.env` files in AdonisJS loading order. Declare the chosen deployment references in
+explicit overrides, which take precedence over the selected application `.env` files in AdonisJS
+loading order. Setup validates the selected values from either source and requires selected
+`.env` assignments to fit on one line. Declare the chosen deployment references in
 your application's `start/env.ts` as appropriate. Generated config imports that module for the
 validated `APP_KEY`; it reads the operator-selected origin and mail variable names from the
 environment after AdonisJS has loaded it, so custom names do not require changes to the package's
@@ -132,6 +136,8 @@ If the saved file is missing or invalid, the wizard explains that it is using st
 preserve an earlier setup in that case, correct or remove `config/account_kit_setup.json`, or pass a
 reviewed, valid choices file with `--input=choices.json`. An explicit `--input` always takes
 precedence and does not start the interview; `--check` reads saved choices without prompting.
+For an existing installation, setup checks the live login methods even when saved choices are
+missing or invalid. Reconfiguration is blocked if the inventory is unavailable.
 
 <AnimatedRecording
   recording="setup"
