@@ -22,6 +22,14 @@ export function countDeletedRowsFromResult(result: unknown): number {
   return Number(Array.isArray(result) ? result[0] : result)
 }
 
+/** MySQL may read an integer column back as a string or bigint, without losing precision. */
+function matchesScalar(actual: unknown, expected: string | number): boolean {
+  return (
+    (typeof actual === 'string' || typeof actual === 'number' || typeof actual === 'bigint') &&
+    String(actual) === String(expected)
+  )
+}
+
 /**
  * Delete the rows of `table` that match `where` and expire after `after`, and return them.
  * PostgreSQL and SQLite use `delete ... returning`. MySQL has no RETURNING, so it locks the rows
@@ -59,7 +67,7 @@ export async function consumeRows<Row>(
   const rows = locked.filter(
     // The locked read is the latest committed row; recheck what the unlocked lookup matched.
     (row) =>
-      columns.every((column) => row[column] === where[column]) &&
+      columns.every((column) => matchesScalar(row[column], where[column])) &&
       readTimestamp(row.expires_at)!.toMillis() > deadline
   )
   if (rows.length === 0) return []

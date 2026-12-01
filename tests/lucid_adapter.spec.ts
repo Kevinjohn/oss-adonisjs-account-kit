@@ -29,22 +29,35 @@ test.group('maintained Lucid adapter', (group) => {
     LucidUser.hashCalls = 0
   })
 
-  test('reuses a rejected model loader promise for later metadata reads', async ({ assert }) => {
+  test('shares a model load, retries failures and caches successful metadata inspection', async ({
+    assert,
+  }) => {
     let loads = 0
-    const failure = new Error('Model loader unavailable')
-    const adapter = createLucidAdapter(async () => {
-      loads++
-      throw failure
-    })
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        await adapter.resolveMetadata()
-        assert.fail('Expected the model loader failure')
-      } catch (error) {
-        assert.strictEqual(error, failure)
+    let inspected = 0
+    class MeasuredUser extends LucidUser {
+      static table = 'users'
+
+      static override $getColumn(name: string) {
+        inspected++
+        return super.$getColumn(name)
       }
     }
+    const failure = new Error('Model loader unavailable')
+    const adapter = createLucidAdapter(async () => {
+      if (++loads === 1) throw failure
+      return MeasuredUser
+    })
+    for (const result of await Promise.allSettled([adapter.resolveMetadata(), adapter.findById(1)]))
+      assert.deepEqual(result, { status: 'rejected', reason: failure })
     assert.equal(loads, 1)
+
+    const metadata = await adapter.resolveMetadata()
+    assert.deepEqual(metadata, { table: 'users', primaryKey: 'id' })
+    assert.isAbove(inspected, 0)
+    const previousInspections = inspected
+    assert.strictEqual(await adapter.resolveMetadata(), metadata)
+    assert.equal(inspected, previousInspections)
+    assert.equal(loads, 2)
   })
 
   test('package locking passes the adapter contract when a valid adapter takes no lock', async ({

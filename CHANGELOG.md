@@ -11,8 +11,14 @@
 - Social authentication service results expose a `kind` discriminator. Managed HTTP status fields remain compatible and successful managed social sign-ins apply the account representation extension.
 - Route native Account Kit session sign-in and sign-out through the Account Kit credential operations. Retry transient native authentication failures on the same request.
 - Give managed magic-link bindings a consistent verifier across overlapping browser requests. Each stored proof controls its own expiry. Browser sessions with a bare legacy verifier require a fresh link.
+- **Breaking:** A committed account export with a follow-up failure throws `E_ACCOUNT_KIT_POST_COMMIT` with the completed document in its `account_export` outcome. The managed route still sends the download.
+- Include typed recovery data in committed password-change and session-revocation failures. Both committed error types expose `committed: true` in HTTP error responses.
 
 ### Fixed
+
+- Distinguish commit, rollback and dirty cleanup in Account Kit transactions. Enforce the writer lock for both Lucid SQLite dialects and compare MySQL scalar identities consistently when consuming single-use rows.
+- Retry transient callback, configuration and Lucid model-load failures. Keep a validated, frozen snapshot of social sign-in configuration and inspect Lucid model metadata once per successful load.
+- Include active magic-link accounts in login-method retirement inventory and continue past accounts deleted during enumeration. Reject inactive account access before refreshing session activity and serialize tracked credential revocation under the account lock.
 
 - Clear outstanding sign-in links, pending social proofs and callbacks, and browser session rows when signing out a target account everywhere.
 - Allow a stale browser session to complete managed logout, and apply proof URL privacy headers to HEAD requests.

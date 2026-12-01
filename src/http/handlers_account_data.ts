@@ -1,5 +1,6 @@
 /** Managed handlers for the account export and account deletion capabilities. */
-import { isCommittedFailure } from '../errors.ts'
+import type { AccountExport } from '../types.ts'
+import { E_ACCOUNT_KIT_POST_COMMIT, isCommittedFailure } from '../errors.ts'
 import type { ManagedEndpointName } from './routes.ts'
 import type { ManagedHandler } from './managed_types.ts'
 import { logRecoveryDiagnostic } from './response_helpers.ts'
@@ -11,14 +12,15 @@ export const accountDataHandlers = {
   'account.data.export': async ({ context, kit, actorId, route }) => {
     const { currentPassword, recentProof } =
       await context.request.validateUsing(accountProofValidator)
-    const document = await kit.accountData.export({
-      actorId: actorId!,
-      currentPassword,
-      recentProof,
-    })
-    // Only the proof was consumed before the fault; the document is complete, so send it.
-    if (kit.managedHttp.exportFault(document))
+    let document: AccountExport
+    try {
+      document = await kit.accountData.export({ actorId: actorId!, currentPassword, recentProof })
+    } catch (error) {
+      if (!(error instanceof E_ACCOUNT_KIT_POST_COMMIT) || error.outcome?.kind !== 'account_export')
+        throw error
       logRecoveryDiagnostic(context, route.name, 'followup_failed')
+      document = error.outcome.document
+    }
     context.response.header('Cache-Control', 'no-store')
     context.response.header('Content-Disposition', 'attachment; filename="account-export.json"')
     return context.response.ok(document)

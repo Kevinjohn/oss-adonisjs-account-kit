@@ -9,10 +9,11 @@ test.group('social identity services', (group) => {
   const kit = useTestApp(group)
 
   test('resolves an existing provider subject even after its email changes', async ({ assert }) => {
-    const adapters = { google: provider('subject-1', 'first@example.test', true) }
+    let upstream = provider('subject-1', 'first@example.test', true)
+    const google = { ...upstream, resolve: () => upstream.resolve() }
     const { account } = makeService(kit, {
       enabled: ['socialAuthentication', 'emailVerification'],
-      socialAuthentication: { providers: adapters },
+      socialAuthentication: { providers: { google } },
       registration: { availability: 'open' },
       authentication: { strategy: 'session', guard: 'web' },
     })
@@ -28,7 +29,7 @@ test.group('social identity services', (group) => {
     assert.equal(created.status, 'new')
     if (created.status !== 'new' || !('userId' in created))
       throw new Error('Expected a newly created account')
-    adapters.google = provider('subject-1', 'changed@example.test', true)
+    upstream = provider('subject-1', 'changed@example.test', true)
     const again = await account.socialAuthentication.begin({
       provider: 'google',
       intent: 'login',

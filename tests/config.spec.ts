@@ -330,7 +330,7 @@ test.group('account kit configuration and service surface', (group) => {
     delete (base as Partial<AccountKitConfig>).users
     const resolved = defineConfig(Object.assign(new Configuration(), base))
     assert.strictEqual(resolved.users, users)
-    assert.strictEqual(resolved.socialAuthentication, socialAuthentication)
+    assert.deepEqual(resolved.socialAuthentication, socialAuthentication)
     assert.equal(resolved.emailConstraint, 'users_email_unique')
     await resolved.onLifecycleNotification?.({} as never)
     assert.deepEqual(seen, ['class'])
@@ -367,6 +367,42 @@ test.group('account kit configuration and service surface', (group) => {
     // A later write to the application's object does not reach the checked copy.
     input.registration.availability = 'bogus' as never
     assert.equal(resolved.registration.availability, 'open')
+  })
+
+  test('freezes social policy and preserves provider callback receivers', async ({ assert }) => {
+    class Provider {
+      #url = 'https://provider.example'
+
+      async authorizationUrl() {
+        return this.#url
+      }
+
+      async resolve() {
+        return { subject: 'subject', email: null, emailVerified: false }
+      }
+    }
+    const host = new Provider()
+    const providers = { github: host }
+    const socialAuthentication = { providers }
+    const config = defineConfig(
+      makeConfig({
+        users: makeUsersAdapter(kit.db, kit.hash),
+        authentication: { strategy: 'session', guard: 'web' },
+        enabled: ['socialAuthentication', 'emailVerification'],
+        socialAuthentication,
+      })
+    )
+    const resolved = config.socialAuthentication!
+    assert.isTrue(Object.isFrozen(resolved))
+    assert.isTrue(Object.isFrozen(resolved.providers))
+    assert.isTrue(Object.isFrozen(resolved.providers.github))
+    assert.isFalse(Object.isFrozen(host))
+    providers.github = new Provider()
+    host.authorizationUrl = async () => 'https://other.example'
+    assert.equal(
+      await resolved.providers.github?.authorizationUrl('state'),
+      'https://provider.example'
+    )
   })
 
   test('keeps a registration availability defined on a class', async ({ assert }) => {

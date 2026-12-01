@@ -14,7 +14,7 @@ import {
   E_ACCOUNT_KIT_INVALID_TOKEN,
   E_ACCOUNT_KIT_INVITATION_MANAGEMENT_DENIED,
   E_ACCOUNT_KIT_INVITATION_NOT_FOUND,
-  E_ACCOUNT_KIT_POST_COMMIT,
+  isCommittedFailure,
   E_ACCOUNT_KIT_COMMON_PASSWORD,
   E_ACCOUNT_KIT_CONTEXT_PASSWORD,
   E_ACCOUNT_KIT_BREACHED_PASSWORD,
@@ -79,7 +79,7 @@ export function mapPublicErrorIdentity(
   // Conceals internal configuration, storage, and follow-up failure details from HTTP clients.
   if (error.status >= 500) {
     const failed = buildPublicErrorIdentity(500, OPERATION_FAILED)
-    return error instanceof E_ACCOUNT_KIT_POST_COMMIT ? { ...failed, committed: true } : failed
+    return isCommittedFailure(error) ? { ...failed, committed: true } : failed
   }
   // Conceals whether the session was missing, revoked or outdated by a credential change.
   if (error instanceof E_ACCOUNT_KIT_INVALID_SESSION)

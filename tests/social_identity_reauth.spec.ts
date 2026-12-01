@@ -19,11 +19,21 @@ test.group('social reauthentication proof atomicity', (group) => {
   }) => {
     const subject = 'freshness-subject'
     const email = 'freshness@example.test'
-    const adapters: { google: SocialProvider } = { google: provider(subject, email, true) }
-    const { account } = makeService(kit, {
-      enabled: ['socialAuthentication', 'emailVerification'],
-      socialAuthentication: { providers: adapters },
-      authentication: { strategy: 'session', guard: 'web' },
+    const valid = (): VerifiedSocialAuthentication => ({
+      verified: true,
+      subject,
+      authenticatedAt: new Date().toISOString(),
+    })
+    let attest: NonNullable<SocialProvider['verifyFreshAuthentication']> = async () => valid()
+    const withProvider = (google: SocialProvider) =>
+      makeService(kit, {
+        enabled: ['socialAuthentication', 'emailVerification'],
+        socialAuthentication: { providers: { google } },
+        authentication: { strategy: 'session', guard: 'web' },
+      }).account
+    const account = withProvider({
+      ...provider(subject, email, true),
+      verifyFreshAuthentication: (received, expected) => attest(received, expected),
     })
     const login = await account.socialAuthentication.begin({
       provider: 'google',
@@ -37,13 +47,15 @@ test.group('social reauthentication proof atomicity', (group) => {
     if (created.status !== 'new' || !('userId' in created))
       throw new Error('Expected social account')
     const actor = current(created.userId)
-    adapters.google = createAllySocialProvider({
-      authorizationUrl: async (state) => `https://provider.test/start?state=${state}`,
-      user: async () => ({ id: subject, email, emailVerificationState: 'verified' }),
-    })
+    const allyAccount = withProvider(
+      createAllySocialProvider({
+        authorizationUrl: async (state) => `https://provider.test/start?state=${state}`,
+        user: async () => ({ id: subject, email, emailVerificationState: 'verified' }),
+      })
+    )
     await assert.rejects(
       () =>
-        account.socialAuthentication.begin({
+        allyAccount.socialAuthentication.begin({
           provider: 'google',
           intent: 'reauth',
           purpose: 'password_change',
@@ -60,11 +72,6 @@ test.group('social reauthentication proof atomicity', (group) => {
         current: actor,
         clientChallenge,
       })
-    const valid = (): VerifiedSocialAuthentication => ({
-      verified: true,
-      subject,
-      authenticatedAt: new Date().toISOString(),
-    })
     // Provider evidence is ISO 8601 on every engine, so stale and future cases fail on time alone.
     const cases: Array<VerifiedSocialAuthentication | null> = [
       null,
@@ -80,10 +87,7 @@ test.group('social reauthentication proof atomicity', (group) => {
       } as unknown as VerifiedSocialAuthentication,
     ]
     for (const evidence of cases) {
-      adapters.google = {
-        ...provider(subject, email, true),
-        verifyFreshAuthentication: async () => evidence,
-      }
+      attest = async () => evidence
       const started = await begin()
       await assert.rejects(
         () =>
@@ -96,10 +100,7 @@ test.group('social reauthentication proof atomicity', (group) => {
       )
       assert.lengthOf(await kit.db.from('social_sensitive_proofs'), 0)
     }
-    adapters.google = {
-      ...provider(subject, email, true),
-      verifyFreshAuthentication: async () => valid(),
-    }
+    attest = async () => valid()
     const staleRevision = await begin()
     const state = await kit.db
       .from('social_transactions')
@@ -121,13 +122,10 @@ test.group('social reauthentication proof atomicity', (group) => {
     assert.lengthOf(await kit.db.from('social_sensitive_proofs'), 0)
     const fresh = await begin()
     const callback = { providerAssertion: 'opaque-fixture' }
-    adapters.google = {
-      ...provider(subject, email, true),
-      verifyFreshAuthentication: async (received, expected) => {
-        assert.strictEqual(received, callback)
-        assert.deepEqual(expected, { state: fresh.state, subject })
-        return valid()
-      },
+    attest = async (received, expected) => {
+      assert.strictEqual(received, callback)
+      assert.deepEqual(expected, { state: fresh.state, subject })
+      return valid()
     }
     const result = await account.socialAuthentication.callback({
       state: fresh.state,
@@ -136,8 +134,7 @@ test.group('social reauthentication proof atomicity', (group) => {
     })
     assert.equal(result.status, 'reauthenticated')
     const wrongState = await begin()
-    adapters.google.verifyFreshAuthentication = async (_received, expected) =>
-      expected.state === fresh.state ? valid() : null
+    attest = async (_received, expected) => (expected.state === fresh.state ? valid() : null)
     await assert.rejects(
       () =>
         account.socialAuthentication.callback({
@@ -153,7 +150,7 @@ test.group('social reauthentication proof atomicity', (group) => {
       .where('hash', createHash('sha256').update(boundary.state).digest('hex'))
       .first()
     const boundaryTime = new Date(boundaryRow.created_at).getTime() - 30_000
-    adapters.google.verifyFreshAuthentication = async () => ({
+    attest = async () => ({
       ...valid(),
       authenticatedAt: new Date(boundaryTime).toISOString(),
     })
@@ -168,7 +165,7 @@ test.group('social reauthentication proof atomicity', (group) => {
       .from('social_transactions')
       .where('hash', createHash('sha256').update(beyond.state).digest('hex'))
       .first()
-    adapters.google.verifyFreshAuthentication = async () => ({
+    attest = async () => ({
       ...valid(),
       authenticatedAt: new Date(new Date(beyondRow.created_at).getTime() - 30_001).toISOString(),
     })
@@ -343,12 +340,16 @@ test.group('social reauthentication proof atomicity', (group) => {
     assert,
   }) => {
     const subject = 'reauth-guard-subject'
-    const adapters: { github: SocialProvider } = {
-      github: provider(subject, 'reauth-guard@example.test', true),
+    const email = 'reauth-guard@example.test'
+    let upstream = provider(subject, email, true)
+    const github = {
+      ...upstream,
+      resolve: () => upstream.resolve(),
+      verifyFreshAuthentication: () => upstream.verifyFreshAuthentication(),
     }
     const { account } = makeService(kit, {
       enabled: ['socialAuthentication', 'emailVerification'],
-      socialAuthentication: { providers: adapters },
+      socialAuthentication: { providers: { github } },
       authentication: { strategy: 'session', guard: 'web' },
     })
     const login = await account.socialAuthentication.begin({
@@ -389,9 +390,9 @@ test.group('social reauthentication proof atomicity', (group) => {
     await refused('pending identity')
     await kit.db.from('social_identities').update({ confirmed_at: kit.db.raw('created_at') })
 
-    adapters.github = provider('another-subject', 'reauth-guard@example.test', true)
+    upstream = provider('another-subject', email, true)
     await refused('subject not linked to the actor')
-    adapters.github = provider(subject, 'reauth-guard@example.test', true)
+    upstream = provider(subject, email, true)
 
     await kit.db.from('users').where('id', created.userId).update({ password: 'stored-hash' })
     await refused('password account')

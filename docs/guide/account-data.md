@@ -62,6 +62,11 @@ Both operations take `{ actorId, currentPassword?, recentProof? }`, like a passw
 const document = await kit.accountData.export({ actorId, currentPassword })
 ```
 
+If a follow-up fails after the export transaction commits, the service throws
+`E_ACCOUNT_KIT_POST_COMMIT`. The complete document is available as `error.outcome.document` when
+`error.outcome.kind === 'account_export'`. The managed route still sends the download and logs a
+redacted diagnostic.
+
 The document, version 1 (timestamps are ISO 8601 UTC strings):
 
 ```json

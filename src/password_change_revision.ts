@@ -1,11 +1,4 @@
-// The revision a committed password change wrote, kept for a follow-up failure it then threw.
 import { isCommittedFailure } from './errors.ts'
-
-/** Remember the committed revision on a delivery or post-commit error a password change throws. */
-export function rememberPasswordChangeRevision(error: unknown, revision: string | null): void {
-  if (isCommittedFailure(error))
-    Object.defineProperty(error, 'passwordChangeRevision', { value: revision, configurable: true })
-}
 
 /**
  * The credential revision a password change committed before a follow-up failed, read from the
@@ -22,5 +15,6 @@ export function rememberPasswordChangeRevision(error: unknown, revision: string 
  * ```
  */
 export function passwordChangeRevision(error: unknown): string | null | undefined {
-  return isCommittedFailure(error) ? error.passwordChangeRevision : undefined
+  if (isCommittedFailure(error) && error.outcome?.kind === 'password_change')
+    return error.outcome.revision
 }

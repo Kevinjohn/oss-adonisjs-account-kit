@@ -1,4 +1,4 @@
-import { resolveAccountKitConfig } from '../src/config_resolution.ts'
+import { AccountKitConfigResolution, resolveAccountKitConfig } from '../src/config_resolution.ts'
 import { test } from '@japa/runner'
 import { AccountKit, defineConfig } from '../src/account_kit.ts'
 import { AccountKitCallbackConfiguration } from '../src/account_kit_callback_configuration.ts'
@@ -84,6 +84,47 @@ test.group('callback registry', () => {
       registry.register(async () => registered)
       const first = await resolveAccountKitConfig(app.app)
       assert.equal(await resolveAccountKitConfig(app.app), first)
+    })
+  })
+
+  test('shares an in-flight resolution and retries a transient callback failure', async ({
+    assert,
+  }) => {
+    await withApp(async (app) => {
+      const expected = callbacks(app)
+      const failure = new Error('Callbacks temporarily unavailable')
+      let calls = 0
+      app.app.config.set('account_kit', defineConfig(plainConfig()))
+      const registry = await app.app.container.make(AccountKitCallbackConfiguration)
+      registry.register(async () => {
+        if (++calls === 1) throw failure
+        return expected
+      })
+
+      const resolution = await app.app.container.make(AccountKitConfigResolution)
+      const first = resolution.resolve(app.app)
+      const concurrent = resolution.resolve(app.app)
+      assert.strictEqual(first, concurrent)
+      const attempts = await Promise.allSettled([first, concurrent])
+      for (const attempt of attempts)
+        assert.deepEqual(attempt, { status: 'rejected', reason: failure })
+      assert.equal(calls, 1)
+      const recovered = await resolveAccountKitConfig(app.app)
+      assert.strictEqual(recovered?.users, expected.users)
+      assert.strictEqual(await resolveAccountKitConfig(app.app), recovered)
+      assert.equal(calls, 2)
+    })
+  })
+
+  test('returns the config that passed final validation when no callbacks were registered', async ({
+    assert,
+  }) => {
+    await withApp(async (app) => {
+      const input = makeConfig({ users: makeUsersAdapter(app.db, app.hash) })
+      app.app.config.set('account_kit', defineConfig(input))
+      input.minRequestMs = 321
+      const resolved = await resolveAccountKitConfig(app.app)
+      assert.equal(resolved?.minRequestMs, 321)
     })
   })
 

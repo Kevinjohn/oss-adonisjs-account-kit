@@ -1,7 +1,14 @@
 // Validates the socialAuthentication option and its configured providers.
+import { freezeResolved } from './config_freeze.ts'
 import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from './errors.ts'
 import { isSocialProviderName } from './social_providers.ts'
-import type { AccountKitConfig, Capability, SocialProviderName } from './types.ts'
+import type {
+  AccountKitConfig,
+  Capability,
+  SocialAuthenticationConfig,
+  SocialProvider,
+  SocialProviderName,
+} from './types.ts'
 
 export function assertSocialAuthenticationConfig(
   config: AccountKitConfig,
@@ -45,4 +52,27 @@ export function assertSocialAuthenticationConfig(
         `account_kit: socialAuthentication.providers.${name}.verifyFreshAuthentication must be a function`
       )
   }
+}
+
+/** Snapshot the provider policy while preserving the adapter's own state and method receiver. */
+export function resolveSocialAuthentication(
+  config: SocialAuthenticationConfig | undefined
+): SocialAuthenticationConfig | undefined {
+  if (!config) return undefined
+  const providers: SocialAuthenticationConfig['providers'] = {}
+  for (const [name, provider] of Object.entries(config.providers ?? {})) {
+    if (!provider) continue
+    const adapter: SocialProvider = {
+      authorizationUrl: provider.authorizationUrl?.bind(provider),
+      resolve: provider.resolve?.bind(provider),
+      ...(provider.verifyFreshAuthentication
+        ? { verifyFreshAuthentication: provider.verifyFreshAuthentication.bind(provider) }
+        : {}),
+    }
+    providers[name as SocialProviderName] = freezeResolved(adapter)
+  }
+  return freezeResolved({
+    providers: freezeResolved(providers),
+    ...(config.acceptLink ? { acceptLink: config.acceptLink.bind(config) } : {}),
+  })
 }

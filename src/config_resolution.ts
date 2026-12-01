@@ -44,17 +44,34 @@ function mergeCallbacks(input: AccountKitConfig, callbacks: AccountKitCallbacks)
  * container singleton, so every resolution in one application shares it.
  */
 export class AccountKitConfigResolution {
-  #memo?: { config: ReturnType<typeof defineConfig>; resolved: Promise<ResolvedConfig | undefined> }
+  #memo?: {
+    config: ReturnType<typeof defineConfig>
+    resolution:
+      | { state: 'pending'; result: Promise<ResolvedConfig | undefined> }
+      | { state: 'resolved'; value: ResolvedConfig | undefined }
+  }
 
   resolve(app: ApplicationService): Promise<ResolvedConfig | undefined> {
     const config = app.config.get<ReturnType<typeof defineConfig> | undefined>('account_kit')
     if (!config) return Promise.resolve(undefined)
-    if (this.#memo?.config === config) return this.#memo.resolved
-    const resolved = configProvider
-      .resolve<ResolvedConfig>(app, config)
-      .then((value) => value ?? undefined)
-    this.#memo = { config, resolved }
-    return resolved
+    if (this.#memo?.config === config) {
+      const current = this.#memo.resolution
+      return current.state === 'pending' ? current.result : Promise.resolve(current.value)
+    }
+    const result = configProvider.resolve<ResolvedConfig>(app, config).then(
+      (value) => {
+        if (this.#memo?.resolution.state === 'pending' && this.#memo.resolution.result === result)
+          this.#memo.resolution = { state: 'resolved', value: value ?? undefined }
+        return value ?? undefined
+      },
+      (error) => {
+        if (this.#memo?.resolution.state === 'pending' && this.#memo.resolution.result === result)
+          this.#memo = undefined
+        throw error
+      }
+    )
+    this.#memo = { config, resolution: { state: 'pending', result } }
+    return result
   }
 }
 
@@ -73,14 +90,9 @@ export async function resolveAccountKitConfig(
 /** Completes validation after the application has registered its callbacks. */
 export async function resolveRegisteredCallbacks(
   app: ApplicationService,
-  input: AccountKitConfig,
-  preliminary: ResolvedConfig
+  input: AccountKitConfig
 ): Promise<ResolvedConfig> {
   const registry = await app.container.make(AccountKitCallbackConfiguration)
   const callbacks = await registry.resolve()
-  if (!callbacks) {
-    resolveConfig(input, false)
-    return preliminary
-  }
-  return resolveConfig(mergeCallbacks(input, callbacks), false)
+  return resolveConfig(callbacks ? mergeCallbacks(input, callbacks) : input, false)
 }

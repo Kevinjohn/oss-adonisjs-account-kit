@@ -10,7 +10,6 @@ import {
 import { createAuthentication } from './authentication.ts'
 import { completeMagicLink, inspectMagicLink, requestMagicLink } from './magic_link.ts'
 import { createSignInRegistry } from './session_management.ts'
-import { RevocationOutcomes } from './session_revocation.ts'
 import { register } from './registration.ts'
 import { completeVerification, inspectVerification, sendVerification } from './verification.ts'
 import {
@@ -26,7 +25,7 @@ import { createSocialIdentity } from './social_identity.ts'
 import { issueOperatorInvitation, issueOperatorResetLink } from './operator.ts'
 import { assertSQLiteWriterLock } from './transaction.ts'
 import { lockUser } from './user_lock.ts'
-import { ExportFaults, exportAccountData } from './account_export.ts'
+import { exportAccountData } from './account_export.ts'
 import type { ServiceDependencies } from './service_dependencies.ts'
 import { deleteAccount } from './account_deletion.ts'
 import {
@@ -109,8 +108,6 @@ export class AccountKit {
         secret: deps.config.limiterSecret,
         namespace: deps.config.limiterNamespace,
       }),
-      exportFaults: new ExportFaults(),
-      revocationOutcomes: new RevocationOutcomes(),
     }
   }
 
@@ -557,7 +554,9 @@ export class AccountKit {
    */
   readonly accountData = {
     /**
-     * Returns a JSON export of the account, merged with `exportAccountData`.
+     * Returns a JSON export of the account, merged with `exportAccountData`. A confirmed commit
+     * followed by a failure throws `E_ACCOUNT_KIT_POST_COMMIT` with the complete document in
+     * its `account_export` outcome.
      *
      * @example
      * ```ts

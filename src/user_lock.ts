@@ -1,5 +1,6 @@
 import { RuntimeException } from '@adonisjs/core/exceptions'
 // Users table metadata and row locks taken before credential changes.
+import { assertSQLiteWriterLock, isSQLiteDialect } from './transaction.ts'
 import { isSqlIdentifier } from './sql_identifier.ts'
 import type { ResolvedConfig, Trx, UserId, UsersAdapterMetadata } from './types.ts'
 
@@ -24,7 +25,10 @@ export async function requireUserMetadata(config: UsersStorage): Promise<UsersAd
 
 /** SQLite holds its writer lock from transaction start; other dialects lock physical rows here. */
 export async function lockRow(trx: Trx, table: string, id: UserId): Promise<void> {
-  if (trx.dialect.name === 'better-sqlite3') return
+  if (isSQLiteDialect(trx.dialect.name)) {
+    assertSQLiteWriterLock(trx)
+    return
+  }
   await trx.from(table).select('id').where('id', id).forUpdate().first()
 }
 

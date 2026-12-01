@@ -24,6 +24,7 @@ export const authenticationHandlers = {
     if (methodsEnabled) await rememberManagedMethod(context, 'password', options.extensions?.social)
     return response.ok(await renderIssuedAccountBody({ options, representIssued }, result))
   },
+  /** @throws {AggregateError} If tracked sign-in deletion and transaction cleanup fail before a commit is confirmed. */
   'account.credential.revoke': async ({ context, kit, options, accountInput }) => {
     await kit.authentication.revokeCredential(
       options.guard.forRequest(context),

@@ -59,6 +59,25 @@ test.group('consuming single-use rows', (group) => {
     assert.lengthOf(await kit.db.from('password_reset_tokens'), 1)
   })
 
+  test('consumes the matching MySQL row when the same identity is bound as a string', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit)
+    const hash = 'd'.repeat(64)
+    await seed(user.id, hash, DateTime.utc().plus({ hours: 1 }))
+    const rows = await transaction(kit.db, (trx) =>
+      consumeRows<{ tokenable_id: unknown }>(
+        trx,
+        'password_reset_tokens',
+        { tokenable_id: String(user.id), hash },
+        dbTime(kit)
+      )
+    )
+    assert.isNumber(rows[0]?.tokenable_id)
+    assert.equal(rows[0]?.tokenable_id, user.id)
+    assert.lengthOf(await kit.db.from('password_reset_tokens'), 0)
+  }).skip(testEngine !== 'mysql', 'MySQL rechecks predicates after acquiring the row lock')
+
   test('counts deleted rows from either driver shape', ({ assert }) => {
     assert.equal(countDeletedRowsFromResult(3), 3)
     assert.equal(countDeletedRowsFromResult([2]), 2)

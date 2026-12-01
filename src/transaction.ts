@@ -11,19 +11,86 @@ const SQLITE_RETRY_MS = 10
 const SQLITE_DEADLINE_MS = 5000
 const sqliteWriterTransactions = new WeakSet<Trx>()
 
+export function isSQLiteDialect(name: string): boolean {
+  return name === 'better-sqlite3' || name === 'sqlite3'
+}
+
 /** SQLite row locks are only valid while the package transaction holds the writer lock. */
 export function assertSQLiteWriterLock(trx: Trx): void {
-  if (trx.dialect.name === 'better-sqlite3' && !sqliteWriterTransactions.has(trx))
+  if (isSQLiteDialect(trx.dialect.name) && !sqliteWriterTransactions.has(trx))
     throw new RuntimeException(
       'Account Kit locking on SQLite requires a transaction from TransactionManager.run or an Account Kit hook'
     )
 }
 
-interface SQLiteConnection {
+interface BetterSQLiteConnection {
   inTransaction: boolean
   exec(sql: string): void
   pragma(sql: string, options?: { simple: boolean }): unknown
+}
+
+interface AsyncSQLiteConnection {
+  exec(sql: string, callback: (error: Error | null) => void): void
+  get(sql: string, callback: (error: Error | null, row: { timeout: number }) => void): void
+}
+
+type SQLiteConnection = (BetterSQLiteConnection | AsyncSQLiteConnection) & {
   __knex__disposed?: Error
+}
+
+async function readBusyTimeout(sqlite: SQLiteConnection): Promise<number> {
+  if ('pragma' in sqlite) return Number(sqlite.pragma('busy_timeout', { simple: true }))
+  return new Promise((resolve, reject) => {
+    sqlite.get('PRAGMA busy_timeout', (error, row) => {
+      if (error) reject(error)
+      else resolve(row.timeout)
+    })
+  })
+}
+
+async function writeBusyTimeout(sqlite: SQLiteConnection, timeout: number): Promise<void> {
+  if ('pragma' in sqlite) {
+    sqlite.pragma(`busy_timeout = ${timeout}`)
+    return
+  }
+  await execSQLite(sqlite, `PRAGMA busy_timeout = ${timeout}`)
+}
+
+function execSQLite(sqlite: AsyncSQLiteConnection, statement: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    sqlite.exec(statement, (error) => {
+      if (error) reject(error)
+      else resolve()
+    })
+  })
+}
+
+async function rollbackSQLite(sqlite: SQLiteConnection): Promise<void> {
+  if ('inTransaction' in sqlite) {
+    if (sqlite.inTransaction) sqlite.exec('ROLLBACK')
+    return
+  }
+  try {
+    await execSQLite(sqlite, 'ROLLBACK')
+  } catch (error) {
+    // node-sqlite3 has no transaction-state accessor. A failed BEGIN may leave nothing to undo.
+    if (
+      !(error instanceof Error) ||
+      !('code' in error) ||
+      error.code !== 'SQLITE_ERROR' ||
+      !error.message.includes('cannot rollback - no transaction is active')
+    )
+      throw error
+  }
+}
+
+type AttemptPhase<T> =
+  | { status: 'open' | 'rolled_back' }
+  | { status: 'committing' | 'committed'; result: T }
+  | { status: 'dirty_cleanup'; failures: unknown[] }
+
+interface TransactionAttempt<T> {
+  phase: AttemptPhase<T>
 }
 
 function isBusy(error: unknown): boolean {
@@ -60,11 +127,13 @@ async function lockSQLiteTransaction(trx: Trx): Promise<void> {
 }
 
 /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
-async function commitTransaction(
+async function commitTransaction<T>(
   trx: Trx,
-  onCommitted: () => void,
+  attempt: TransactionAttempt<T>,
+  result: T,
   sqlite?: SQLiteConnection
 ): Promise<void> {
+  attempt.phase = { status: 'committing', result }
   const knexTrx = trx.getWriteClient()
   const completion = knexTrx.executionPromise
   void completion.catch(() => {})
@@ -77,11 +146,11 @@ async function commitTransaction(
     try {
       await originalCommit.call(knexTrx)
       await completion
-      onCommitted()
+      attempt.phase = { status: 'committed', result }
     } catch (error) {
       const cleanup: unknown[] = []
       try {
-        if (sqlite?.inTransaction) sqlite.exec('ROLLBACK')
+        if (sqlite) await rollbackSQLite(sqlite)
       } catch (failure) {
         cleanup.push(failure)
       }
@@ -97,7 +166,10 @@ async function commitTransaction(
       } finally {
         knexTrx.rollback = originalRollback
       }
-      throw combineFailures(error, cleanup)
+      attempt.phase = cleanup.length
+        ? { status: 'dirty_cleanup', failures: cleanup }
+        : { status: 'rolled_back' }
+      throw sqlite ? error : combineFailures(error, cleanup)
     }
   }) as typeof originalCommit
 
@@ -108,25 +180,42 @@ async function commitTransaction(
   }
 }
 
+/** Wait for the database rollback before Lucid emits the corresponding lifecycle event. */
+async function rollbackTransaction(trx: Trx): Promise<void> {
+  const knexTrx = trx.getWriteClient()
+  const completion = knexTrx.executionPromise
+  void completion.catch(() => {})
+  const originalRollback = knexTrx.rollback
+  knexTrx.rollback = (async () => {
+    await originalRollback.call(knexTrx)
+    await completion
+  }) as typeof originalRollback
+  try {
+    await trx.rollback()
+  } finally {
+    knexTrx.rollback = originalRollback
+  }
+}
+
 /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
 async function runAndCommit<T>(
   trx: Trx,
   callback: (trx: Trx) => Promise<T>,
-  onCommitted: () => void,
-  onResult: (result: T) => void,
+  attempt: TransactionAttempt<T>,
   sqlite?: SQLiteConnection
 ): Promise<T> {
   try {
     const result = await callback(trx)
-    onResult(result)
-    await commitTransaction(trx, onCommitted, sqlite)
+    await commitTransaction(trx, attempt, result, sqlite)
     return result
   } catch (error) {
     if (!trx.isCompleted) {
       try {
-        await trx.rollback()
+        await rollbackTransaction(trx)
+        attempt.phase = { status: 'rolled_back' }
       } catch (failure) {
-        throw combineFailures(error, [failure])
+        attempt.phase = { status: 'dirty_cleanup', failures: [failure] }
+        throw sqlite ? error : combineFailures(error, [failure])
       }
     }
     throw error
@@ -192,26 +281,6 @@ function beginTransaction(
 
 type Connection = ReturnType<Database['connection']>
 
-/** Records the callback's result and whether the commit landed, for reporting a later failure. */
-function trackCommit<T>() {
-  let committed = false
-  let result: T | undefined
-  return {
-    get committed() {
-      return committed
-    },
-    onCommitted: () => {
-      committed = true
-    },
-    onResult: (value: T) => {
-      result = value
-    },
-    /** A failure after the commit becomes a `E_ACCOUNT_KIT_POST_COMMIT`; any other is returned unchanged. */
-    mapTransactionFailure: (error: unknown): unknown =>
-      committed ? createPostCommitError(error, result as T) : error,
-  }
-}
-
 async function beginSQLiteTransaction(
   connection: Connection,
   sqlite: SQLiteConnection
@@ -240,7 +309,7 @@ async function beginSQLiteTransaction(
 async function runSqliteTransactionAttempt<T>(
   connection: Connection,
   callback: (trx: Trx) => Promise<T>,
-  commit: ReturnType<typeof trackCommit<T>>
+  attempt: TransactionAttempt<T>
 ): Promise<T> {
   const client = connection.getWriteClient().client
   const sqlite = (await client.acquireConnection()) as SQLiteConnection
@@ -250,8 +319,8 @@ async function runSqliteTransactionAttempt<T>(
   let failed = false
   const cleanup: unknown[] = []
   try {
-    timeout = Number(sqlite.pragma('busy_timeout', { simple: true }))
-    sqlite.pragma('busy_timeout = 0')
+    timeout = await readBusyTimeout(sqlite)
+    await writeBusyTimeout(sqlite, 0)
     const trx = await beginSQLiteTransaction(connection, sqlite)
     result = await runAndCommit(
       trx,
@@ -264,8 +333,7 @@ async function runSqliteTransactionAttempt<T>(
           sqliteWriterTransactions.delete(sqliteTrx)
         }
       },
-      commit.onCommitted,
-      commit.onResult,
+      attempt,
       sqlite
     )
   } catch (error) {
@@ -273,24 +341,30 @@ async function runSqliteTransactionAttempt<T>(
     failed = true
   } finally {
     try {
-      if (sqlite.inTransaction) sqlite.exec('ROLLBACK')
+      const needsRollback =
+        'inTransaction' in sqlite
+          ? sqlite.inTransaction
+          : attempt.phase.status !== 'committed' && attempt.phase.status !== 'rolled_back'
+      if (needsRollback) await rollbackSQLite(sqlite)
     } catch (error) {
       cleanup.push(error)
     }
     try {
-      if (timeout !== undefined) sqlite.pragma(`busy_timeout = ${timeout}`)
+      if (timeout !== undefined) await writeBusyTimeout(sqlite, timeout)
     } catch (error) {
       cleanup.push(error)
     }
-    if (cleanup.length > 0 || sqlite.inTransaction) {
+    if (cleanup.length > 0 || ('inTransaction' in sqlite && sqlite.inTransaction))
       sqlite.__knex__disposed = new Error('Account kit discarded a dirty SQLite connection')
-    }
     try {
       await client.releaseConnection(sqlite)
     } catch (error) {
       cleanup.push(error)
     }
   }
+  if (attempt.phase.status === 'dirty_cleanup') cleanup.unshift(...attempt.phase.failures)
+  if (cleanup.length > 0 && attempt.phase.status !== 'committed')
+    attempt.phase = { status: 'dirty_cleanup', failures: cleanup }
   if (failed || cleanup.length > 0) throw combineFailures(failure, cleanup, failed)
   return result as T
 }
@@ -306,12 +380,18 @@ async function runSqliteTransaction<T>(
 ): Promise<T> {
   const deadline = performance.now() + SQLITE_DEADLINE_MS
   for (;;) {
-    const commit = trackCommit<T>()
+    const attempt: TransactionAttempt<T> = { phase: { status: 'open' } }
     try {
-      return await runSqliteTransactionAttempt(connection, callback, commit)
+      return await runSqliteTransactionAttempt(connection, callback, attempt)
     } catch (error) {
-      if (commit.committed) throw commit.mapTransactionFailure(error)
-      if (!isBusy(error) || performance.now() >= deadline) throw error
+      if (attempt.phase.status === 'committed')
+        throw createPostCommitError(error, attempt.phase.result)
+      if (
+        attempt.phase.status === 'dirty_cleanup' ||
+        !isBusy(error) ||
+        performance.now() >= deadline
+      )
+        throw error
       await new Promise((resolve) =>
         setTimeout(resolve, Math.min(SQLITE_RETRY_MS, Math.max(0, deadline - performance.now())))
       )
@@ -328,7 +408,11 @@ interface TransactionScope {
 /** Set while a package transaction runs, so a nested call fails instead of hanging. */
 const insideTransaction = new AsyncLocalStorage<TransactionScope>()
 
-/** Defer an effect until the database confirms a top-level commit. */
+/**
+ * Defer an effect until the database confirms a top-level commit. Account Kit reports its queued
+ * failures to the caller. An application-owned Lucid transaction logs hook failures and continues
+ * because Lucid suppresses hook rejections and stops running the remaining hooks.
+ */
 export function afterTransactionCommit(trx: Trx, followUp: CommitFollowUp): void {
   const scope = insideTransaction.getStore()
   if (scope?.trx === trx) {
@@ -347,8 +431,7 @@ export function afterTransactionCommit(trx: Trx, followUp: CommitFollowUp): void
     try {
       await followUp()
     } catch {
-      // Lucid stops running after-commit hooks on the first rejection.
-      debugTransaction('Account change committed but a follow-up failed')
+      debugTransaction('Account change committed but an application transaction hook failed')
     }
   })
 }
@@ -413,18 +496,14 @@ async function openTransaction<T>(
   connection: Connection,
   callback: (trx: Trx) => Promise<T>
 ): Promise<T> {
-  if (connection.dialect.name === 'better-sqlite3')
-    return runSqliteTransaction(connection, callback)
+  if (isSQLiteDialect(connection.dialect.name)) return runSqliteTransaction(connection, callback)
 
-  const commit = trackCommit<T>()
+  const attempt: TransactionAttempt<T> = { phase: { status: 'open' } }
   try {
-    return await runAndCommit(
-      await beginTransaction(db, connection),
-      callback,
-      commit.onCommitted,
-      commit.onResult
-    )
+    return await runAndCommit(await beginTransaction(db, connection), callback, attempt)
   } catch (error) {
-    throw commit.mapTransactionFailure(error)
+    if (attempt.phase.status === 'committed')
+      throw createPostCommitError(error, attempt.phase.result)
+    throw error
   }
 }

@@ -30,7 +30,7 @@ import type {
 import type { ServiceDependencies } from './service_dependencies.ts'
 
 function requireSessionManagement(
-  deps: Pick<ServiceDependencies, 'config' | 'db' | 'revocationOutcomes'>
+  deps: Pick<ServiceDependencies, 'config' | 'db'>
 ): ResolvedAuthenticationConfig {
   if (!deps.config.enabled.includes('sessionManagement'))
     throw new E_ACCOUNT_KIT_CAPABILITY_DISABLED('Session management is disabled')
@@ -107,9 +107,7 @@ async function deleteSignIns(
   return ids
 }
 
-export function createSignInRegistry(
-  deps: Pick<ServiceDependencies, 'config' | 'db' | 'revocationOutcomes'>
-) {
+export function createSignInRegistry(deps: Pick<ServiceDependencies, 'config' | 'db'>) {
   /**
    * Authenticate the caller and run `mutate` in one transaction under the account lock.
    *
@@ -231,10 +229,11 @@ export function createSignInRegistry(
         })
       )
       const result = { current: value.current }
-      await deps.revocationOutcomes.record(result, () =>
-        finishCommitted(fault, 'Sign-in revoked but follow-ups failed', () =>
-          announce(value.userId, 1, operationId)
-        )
+      await finishCommitted(
+        fault,
+        'Sign-in revoked but follow-ups failed',
+        () => announce(value.userId, 1, operationId),
+        { kind: 'session_revocation', current: value.current }
       )
       return result
     },
@@ -297,6 +296,9 @@ export function createSignInRegistry(
      * callbacks after the application authorises the operation.
      * Returns the number of deleted rows in the active strategy's sign-in table. With a
      * supplied top-level transaction, the count is provisional and observers wait for commit.
+     * With a caller-owned Lucid transaction, Account Kit logs observer failures through
+     * `NODE_DEBUG=account-kit:transaction` so Lucid can run the remaining after-commit hooks.
+     * When Account Kit owns the transaction, observer failures surface as `E_ACCOUNT_KIT_POST_COMMIT`.
      *
      * @example
      * ```ts

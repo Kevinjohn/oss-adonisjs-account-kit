@@ -1,3 +1,11 @@
+import type { AccountExport } from './types_operations.ts'
+
+/** The operation-specific data needed to recover from a confirmed commit. */
+export type CommittedOperationOutcome =
+  | { kind: 'password_change'; revision: string | null }
+  | { kind: 'session_revocation'; current: boolean }
+  | { kind: 'account_export'; document: AccountExport }
+
 /**
  * A safe HTTP response for an Account Kit error: the status, the headers, the content type and
  * the same `{ errors: [...] }` envelope the managed routes send.
@@ -14,9 +22,8 @@ export interface AccountErrorResponse {
   contentType: 'application/json' | 'application/vnd.api+json'
   /**
    * The error entries. A plain JSON entry carries `message`, plus `field` when the error names
-   * one; a JSON:API entry carries `title` instead. `committed` marks a `E_ACCOUNT_KIT_POST_COMMIT`: the
-   * change was saved and a later step failed. A `E_ACCOUNT_KIT_DELIVERY` also follows a saved change but
-   * carries no marker.
+   * one; a JSON:API entry carries `title` instead. `committed` marks `E_ACCOUNT_KIT_POST_COMMIT` and `E_ACCOUNT_KIT_DELIVERY`:
+   * the change was saved and a later step failed.
    */
   body: {
     errors: Array<
