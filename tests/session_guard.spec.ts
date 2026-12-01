@@ -237,7 +237,8 @@ test.group('accountKitSessionGuard', (group) => {
     })
     const stale = await request(session!, context())
     const { ctx } = stale
-    const invalid = await logout((await request({}, context())).ctx)
+    const anonymous = await request({}, context())
+    const invalid = await logout(anonymous.ctx)
     assert.equal(invalid.body?.errors[0].code, 'E_INVALID_CREDENTIALS')
     assert.propertyVal(invalid, 'status', 401)
 
@@ -248,7 +249,8 @@ test.group('accountKitSessionGuard', (group) => {
     assert.equal(stale.values.size, 0)
     assert.equal(regenerated, 1)
 
-    const repeat = await logout((await request(Object.fromEntries(stale.values), context())).ctx)
+    const cleared = await request(Object.fromEntries(stale.values), context())
+    const repeat = await logout(cleared.ctx)
     assert.propertyVal(repeat, 'status', 401)
     assert.equal(repeat.body?.errors[0].code, 'E_INVALID_CREDENTIALS')
   })
