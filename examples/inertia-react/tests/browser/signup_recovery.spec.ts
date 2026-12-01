@@ -11,7 +11,7 @@ test.group('Signup recovery in the browser', (group) => {
   group.each.setup(setupAccountDatabase)
 
   for (const failure of ['delivery', 'observer'] as const) {
-    test(`signup preserves committed state after ${failure} failure and recovers after cooldown`, async ({
+    test(`signup preserves committed state after ${failure} failure and recovers by resend`, async ({
       visit,
       assert,
     }) => {
@@ -45,7 +45,7 @@ test.group('Signup recovery in the browser', (group) => {
         await page
           .getByText(
             failure === 'delivery'
-              ? 'Your account was created, but the verification email could not be sent. Use the dashboard resend action after one minute if you need a new link.'
+              ? 'Your account was created, but the verification email could not be sent. Use the dashboard resend action. If no new link arrives, try again after one minute.'
               : 'Your account was created, but a follow-up step failed. A verification email may not have been sent. Use the dashboard resend action after one minute if you need a new link.'
           )
           .waitFor()
@@ -63,18 +63,19 @@ test.group('Signup recovery in the browser', (group) => {
             exact: false,
           })
           .waitFor()
-        assert.equal(deliveries, 1)
-        assert.equal((await tokens().first())!.hash, originalHash)
         assert.notInclude(await page.locator('body').innerText(), 'private ')
-        await tokens().update({ created_at: DateTime.utc().minus({ minutes: 2 }).toISO() })
-        const response = page.waitForResponse(
-          (result) =>
-            result.request().method() === 'POST' &&
-            new URL(result.url()).pathname === '/email-verification'
-        )
-        await page.getByRole('button', { name: 'Resend link' }).click()
-        const resendResult = await response
-        assert.isBelow(resendResult.status(), 400)
+        if (failure === 'observer') {
+          assert.equal(deliveries, 1)
+          assert.equal((await tokens().first())!.hash, originalHash)
+          await tokens().update({ created_at: DateTime.utc().minus({ minutes: 2 }).toISO() })
+          const response = page.waitForResponse(
+            (result) =>
+              result.request().method() === 'POST' &&
+              new URL(result.url()).pathname === '/email-verification'
+          )
+          await page.getByRole('button', { name: 'Resend link' }).click()
+          assert.isBelow((await response).status(), 400)
+        }
         assert.equal(deliveries, 2)
         assert.notEqual((await tokens().first())!.hash, originalHash)
         assert.isString(receivedUrl)
