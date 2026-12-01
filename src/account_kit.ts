@@ -335,6 +335,7 @@ export class AccountKit {
     /**
      * Ensures an activation link is current, or returns `already_verified`. A `sent` result
      * inside the one-minute resend cooldown reuses the link without delivering another message.
+     * An unconfirmed address with a pending change throws `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`.
      *
      * @example
      * ```ts

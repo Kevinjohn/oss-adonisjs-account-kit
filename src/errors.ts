@@ -498,7 +498,7 @@ class InvalidSessionException extends AccountKitException {
 /** @reexport */
 export const E_ACCOUNT_KIT_INVALID_SESSION = InvalidSessionException
 
-/** `requireActive` rejected an account that has not confirmed its email address. */
+/** The operation cannot proceed with the account’s unconfirmed address. */
 class UnverifiedEmailException extends AccountKitException {
   static code = 'E_ACCOUNT_KIT_UNVERIFIED_EMAIL'
   static status = 403

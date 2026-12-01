@@ -51,6 +51,11 @@ Activation still requires a fresh password. Changing the password on an unclaime
 preserves its activation proof. Social link and unlink security notices require a confirmed
 sign-in address.
 
+If an unconfirmed account has requested a change to another address, `emailVerification.send`
+throws `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`. Finish the pending change, or cancel it before requesting
+an activation link for the stored address. The pending change retains its existing proof.
+An account with a confirmed sign-in address still receives `already_verified`.
+
 `UsersAdapter.markEmailVerified(id, at, trx)` sets the verification timestamp and clears the pending
 address through the supplied transaction. Generated verification token tables constrain the stored
 purpose to `activation` and `email_change`.

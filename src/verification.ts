@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { sqlTimestamp } from './timestamps.ts'
 import { invalidateChangedCredentials } from './credential_revision.ts'
+import { hasConfirmedAddress } from './account_projection.ts'
 import { expectedActivationProof, type EmailVerificationRow } from './email_verification_proof.ts'
 import { DateTime } from 'luxon'
 import { consumeUserToken, lockUser, transaction } from './db.ts'
@@ -11,7 +12,11 @@ import {
   postCommit,
   settleCommitted,
 } from './effects.ts'
-import { E_ACCOUNT_KIT_INVALID_INPUT, E_ACCOUNT_KIT_INVALID_TOKEN } from './errors.ts'
+import {
+  E_ACCOUNT_KIT_INVALID_INPUT,
+  E_ACCOUNT_KIT_INVALID_TOKEN,
+  E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
+} from './errors.ts'
 import { emitInvitationAccepted } from './invitation_match.ts'
 import { isPasswordAllowed } from './password.ts'
 import { screenAccountEmail, screenPasswordLocally } from './password_screening.ts'
@@ -21,6 +26,7 @@ import { generateToken, hashToken, isTokenShaped } from './tokens.ts'
 import { isRecentIssue, reopenResendOnFailure } from './token_reuse.ts'
 import { expiresAt } from './ttl.ts'
 import type {
+  AccountUser,
   VerificationCompleteInput,
   VerificationInspectInput,
   VerificationSendInput,
@@ -46,6 +52,13 @@ export async function inspectVerification(
   return user !== null && activationMatches(proof, user)
 }
 
+function activationProofForSend(user: AccountUser) {
+  const proof = expectedActivationProof(user)
+  // The pending change occupies the single proof row even when the sign-in address is unconfirmed.
+  if (!proof && !hasConfirmedAddress(user)) throw new E_ACCOUNT_KIT_UNVERIFIED_EMAIL()
+  return proof
+}
+
 /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
 export async function sendVerification(
   deps: ServiceDependencies,
@@ -53,7 +66,7 @@ export async function sendVerification(
 ): Promise<'sent' | 'already_verified'> {
   const user = await deps.config.users.findById(input.userId)
   if (!user) throw new E_ACCOUNT_KIT_INVALID_INPUT('Unknown user')
-  const activation = expectedActivationProof(user)
+  const activation = activationProofForSend(user)
   if (!activation) return 'already_verified'
   await deps.throttler.consume('verification:user', String(user.id), deps.config.throttle)
   const recent = await deps.db
@@ -68,7 +81,7 @@ export async function sendVerification(
     transaction(deps.db, async (trx) => {
       await lockUser(trx, deps.config, user.id)
       const current = await deps.config.users.findById(user.id, trx)
-      const proof = current && expectedActivationProof(current)
+      const proof = current && activationProofForSend(current)
       if (!current || !proof) return { kind: 'already_verified' } as const
       const now = DateTime.utc()
       const previous = await trx
