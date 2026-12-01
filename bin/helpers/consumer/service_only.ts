@@ -157,7 +157,8 @@ try {
   const result = await db.connection().rawQuery('select 1 as value').exec()
   if (!result) throw new Error('Database did not start')
   const users = {
-    findById: async () => ({ id: 1, email: 'active@example.test', unverifiedEmail: null, hasPassword: false, emailVerifiedAt: null }),
+    // The startup smoke uses a confirmed account so no proof table is needed.
+    findById: async () => ({ id: 1, email: 'active@example.test', unverifiedEmail: null, hasPassword: false, emailVerifiedAt: '2020-01-01T00:00:00.000Z' }),
     markEmailVerified: async () => {},
     setPassword: async () => {},
   } as unknown as UsersAdapter
