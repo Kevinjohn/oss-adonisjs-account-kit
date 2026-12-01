@@ -594,10 +594,6 @@ test.group('native account journeys', (group) => {
       const user = await User.findByOrFail('email', 'recovery@example.test')
       assert.isNotNull(user)
       assert.isNull(user.emailVerifiedAt)
-      await db
-        .from('email_verification_tokens')
-        .where('tokenable_id', user.id)
-        .update({ created_at: DateTime.now().minus({ minutes: 2 }).toSQL() })
       accountKitNotifications.notify.accountActivationProvision = notify
       await page.getByRole('button', { name: 'Send a fresh verification link' }).click()
       await page.getByText(/A verification link is on its way/).waitFor()

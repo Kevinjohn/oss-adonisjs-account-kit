@@ -40,6 +40,11 @@ export default class NewAccountController {
         ? 'Your account was created, but the verification email could not be sent.'
         : 'Your account was created, but a follow-up step failed. A verification email may not have been sent.'
 
+    const resendGuidance =
+      followUp === 'delivery'
+        ? 'Use the dashboard resend action. If no new link arrives, try again after one minute.'
+        : 'Use the dashboard resend action after one minute if you need a new link.'
+
     try {
       await kit.authentication.login(
         { email, password, clientKey: request.ip() },
@@ -53,7 +58,7 @@ export default class NewAccountController {
       session.flash(
         'success',
         followUp
-          ? `${committedMessage} We could not sign you in. Please sign in and use the dashboard resend action after one minute if you need a new link.`
+          ? `${committedMessage} We could not sign you in. Please sign in. ${resendGuidance}`
           : 'Your account was created, but we could not sign you in. Please sign in to continue.'
       )
       return response.redirect().toRoute('session.create')
@@ -62,7 +67,7 @@ export default class NewAccountController {
     session.flash(
       'success',
       followUp
-        ? `${committedMessage} Use the dashboard resend action after one minute if you need a new link.`
+        ? `${committedMessage} ${resendGuidance}`
         : 'Account created. Check your email for a verification link.'
     )
     return response.redirect().toRoute('dashboard')
