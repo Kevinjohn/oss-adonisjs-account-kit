@@ -436,6 +436,8 @@ test.group('invitations.accept', (group) => {
   if (locksRows) {
     test('maps a real unique-email race after the transactional precheck', async ({ assert }) => {
       const actor = await createActor()
+      const { account: sender, recorder } = service()
+      const { invitation, token } = await issue(sender, recorder, actor.id)
       const users = makeUsersAdapter(kit.db, kit.hash)
       let checked!: () => void
       let release!: () => void
@@ -445,7 +447,7 @@ test.group('invitations.accept', (group) => {
       const hold = new Promise<void>((resolve) => {
         release = resolve
       })
-      const { account, recorder } = service({
+      const { account } = service({
         users: {
           ...users,
           async findByEmail(email, trx) {
@@ -458,10 +460,12 @@ test.group('invitations.accept', (group) => {
           },
         },
       })
-      const { invitation, token } = await issue(account, recorder, actor.id)
       const accepting = account.invitations.accept({ token, password: 'newPassword123' })
       try {
-        await afterCheck
+        await Promise.race([
+          afterCheck,
+          accepting.then(() => assert.fail('Invitation acceptance skipped the email precheck')),
+        ])
         await transaction(kit.db, (trx) =>
           users.create(
             {
