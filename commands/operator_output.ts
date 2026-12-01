@@ -1,15 +1,9 @@
-// Shared output rules for operator commands: one JSON line on stdout, warnings and errors on stderr.
 import type { BaseCommand } from '@adonisjs/core/ace'
-import { E_ACCOUNT_KIT } from '../src/errors.ts'
+import { E_ACCOUNT_KIT, E_ACCOUNT_KIT_DELIVERY, E_ACCOUNT_KIT_POST_COMMIT } from '../src/errors.ts'
 import type { OperatorFault } from '../src/types.ts'
 
 export const BEARER_WARNING =
   'The printed link is a bearer secret: anyone holding it can use it until it expires. Share it only over a trusted channel.'
-
-/** Write one machine-readable JSON line to stdout. */
-export function writeResult(command: BaseCommand, value: Record<string, unknown>): void {
-  command.logger.log(JSON.stringify(value))
-}
 
 /** Write a warning to stderr so stdout stays parseable. */
 export function writeWarning(command: BaseCommand, message: string): void {
@@ -26,55 +20,83 @@ const FAILURE_MESSAGES: Record<string, string> = {
   E_ACCOUNT_KIT_USER_NOT_FOUND: 'No account uses that email address',
 }
 
-/** Report an Ace runtime failure once, preserving its error and the command's failure code. */
+type Issuance = { kind: 'printed'; url: string } | { kind: 'sent' }
+
+type Issued = {
+  kind: 'issued'
+  issuance: Issuance
+  followUp: { code: string; fault: OperatorFault } | null
+}
+
+type Failed = { kind: 'failed'; code: string }
+
+export type OperatorOutcome = { kind: 'pending' } | Issued | Failed
+
+export function operatorFailure(outcome: OperatorOutcome): string | null {
+  switch (outcome.kind) {
+    case 'pending':
+      return null
+    case 'failed':
+      return outcome.code
+    case 'issued':
+      return outcome.followUp?.code ?? null
+  }
+}
+
+/** Report an Ace runtime failure once, leaving the original thrown value on the command. */
 export function completeOperatorCommand(
-  command: BaseCommand & { failure: string | null }
-): boolean {
+  command: BaseCommand,
+  outcome: OperatorOutcome
+): Failed | undefined {
   // Ace sets the exit code even when the thrown value is falsy.
-  if (command.exitCode === 0 || command.failure !== null) return false
+  if (command.exitCode === 0 || outcome.kind !== 'pending') return
   const error: unknown = command.error
   const code = error instanceof E_ACCOUNT_KIT ? error.code : 'E_ACCOUNT_KIT_OPERATOR'
   const diagnosticCode = Object.hasOwn(FAILURE_MESSAGES, code) ? code : 'E_ACCOUNT_KIT_OPERATOR'
   command.logger.error(`${diagnosticCode}: ${FAILURE_MESSAGES[diagnosticCode]}`)
-  command.failure = code
-  return true
+  return { kind: 'failed', code }
 }
 
-/** What an operator command that saves a link and then emails or prints it reports. */
-export interface OperatorOutcome {
-  /** The operator call's result: the printed URL and any follow-up fault. */
-  result: { url?: string; fault?: OperatorFault }
-  /** Whether the link was printed rather than sent. */
-  printed: boolean
-  /** The JSON fields written between `result` and `url`. */
-  fields: Record<string, unknown>
-  /** What was saved, opening the fault message, for example `Invitation`. */
-  faultLabel: string
-  /** Warnings written after the bearer warning. */
-  warnings?: string[]
+/** The returned URL selects print mode. A committed result can also carry a follow-up fault. */
+export function issuedOperatorOutcome(result: { url?: string; fault?: OperatorFault }): Issued {
+  const { url, fault } = result
+  return {
+    kind: 'issued',
+    issuance: url === undefined ? { kind: 'sent' } : { kind: 'printed', url },
+    followUp: fault
+      ? {
+          code:
+            fault.name === E_ACCOUNT_KIT_DELIVERY.name
+              ? E_ACCOUNT_KIT_DELIVERY.code
+              : E_ACCOUNT_KIT_POST_COMMIT.code,
+          fault,
+        }
+      : null,
+  }
 }
 
-/**
- * Write the warnings and the JSON result line, then report any fault after commit and fail the
- * command. Returns the fault name, or null.
- */
+/** Write a single JSON result, retaining even a printed URL when a follow-up fails. */
 export function reportOperatorOutcome(
   command: BaseCommand,
-  outcome: OperatorOutcome
-): string | null {
-  const { result } = outcome
-  if (result.url) writeWarning(command, BEARER_WARNING)
-  for (const warning of outcome.warnings ?? []) writeWarning(command, warning)
-  writeResult(command, {
-    result: outcome.printed ? 'printed' : 'sent',
-    ...outcome.fields,
-    ...(result.url ? { url: result.url } : {}),
-    ...(result.fault ? { fault: result.fault } : {}),
-  })
-  if (!result.fault) return null
+  outcome: Issued,
+  fields: Record<string, unknown>,
+  faultLabel: string,
+  warnings: string[] = []
+): void {
+  const { issuance, followUp } = outcome
+  if (issuance.kind === 'printed') writeWarning(command, BEARER_WARNING)
+  for (const warning of warnings) writeWarning(command, warning)
+  command.logger.log(
+    JSON.stringify({
+      result: issuance.kind,
+      ...fields,
+      ...(issuance.kind === 'printed' ? { url: issuance.url } : {}),
+      ...(followUp ? { fault: followUp.fault } : {}),
+    })
+  )
+  if (!followUp) return
   command.logger.error(
-    `${outcome.faultLabel} committed but a follow-up failed: ${result.fault.message}`
+    `${followUp.code}: ${faultLabel} committed but a follow-up failed: ${followUp.fault.message}`
   )
   command.exitCode = 1
-  return result.fault.name
 }

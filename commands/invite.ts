@@ -2,7 +2,13 @@ import { BaseCommand, args, flags } from '@adonisjs/core/ace'
 import { invitationRoleLength, invitationScopeLength } from '../src/invitation_input.ts'
 import { AccountKit } from '../src/account_kit.ts'
 import type { OperatorInviteResult } from '../src/types.ts'
-import { reportOperatorOutcome, completeOperatorCommand } from './operator_output.ts'
+import {
+  completeOperatorCommand,
+  issuedOperatorOutcome,
+  operatorFailure,
+  reportOperatorOutcome,
+  type OperatorOutcome,
+} from './operator_output.ts'
 
 /** Operator invitation: no actor authorization, replaces the pending invitation for this address and scope. */
 export default class InviteAccount extends BaseCommand {
@@ -28,11 +34,15 @@ export default class InviteAccount extends BaseCommand {
   @flags.boolean({ description: 'Print the acceptance link instead of emailing it' })
   declare print: boolean
 
-  result: OperatorInviteResult | null = null
-  failure: string | null = null
+  declare result: OperatorInviteResult | undefined
+  #outcome: OperatorOutcome = { kind: 'pending' }
+
+  get failure(): string | null {
+    return operatorFailure(this.#outcome)
+  }
 
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
-  async run(): Promise<void> {
+  async run(): Promise<OperatorInviteResult> {
     const kit = await this.app.container.make(AccountKit)
     const result = await kit.operator.invite({
       email: this.email,
@@ -40,22 +50,26 @@ export default class InviteAccount extends BaseCommand {
       scope: this.scope,
       deliver: this.print ? 'print' : 'send',
     })
-    this.result = result
-    this.failure = reportOperatorOutcome(this, {
-      result,
-      printed: this.print,
-      fields: {
+    this.#outcome = issuedOperatorOutcome(result)
+    reportOperatorOutcome(
+      this,
+      this.#outcome,
+      {
         id: result.invitation.id,
         email: result.invitation.email,
         role: result.invitation.role,
         scope: result.invitation.scope,
         expiresAt: result.invitation.expiresAt.toISO(),
       },
-      faultLabel: 'Invitation',
-    })
+      'Invitation'
+    )
+    return result
   }
 
   completed(): boolean {
-    return completeOperatorCommand(this)
+    const failure = completeOperatorCommand(this, this.#outcome)
+    if (!failure) return false
+    this.#outcome = failure
+    return true
   }
 }

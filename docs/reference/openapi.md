@@ -67,7 +67,10 @@ node ace account-kit:openapi --output=openapi.json
 
 The command boots the app, commits the router (which also runs the managed route collision
 checks), and reads what `managedRoutes.register` recorded. It takes the session cookie name from
-`session.cookieName`. It exits with code 1 when no managed routes are registered.
+`session.cookieName`. Without a host manifest, the default title is `Account API` and the default
+version is `0.0.0`. The command exits with code 1 and reports the failure on stderr if the router
+cannot commit, no managed routes are registered, the host manifest is unreadable or malformed,
+or the output file cannot be written.
 
 From code, after the routes are registered:
 

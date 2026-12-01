@@ -1,4 +1,5 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
+import { RuntimeException } from '@adonisjs/core/exceptions'
 import { resolveAccountKitConfig } from '../src/config_resolution.ts'
 import { pruneExpiredWithScanStatus } from '../src/maintenance.ts'
 
@@ -32,16 +33,20 @@ export default class PruneAccountKit extends BaseCommand {
     this.logger.info(this.dryRun ? 'Expired rows (dry run, nothing deleted)' : 'Pruned rows')
     const table = this.ui.table()
     table.head(['Table', 'Rows'])
-    for (const { key, status } of scans) {
-      const count = counts[key]
-      const rows =
-        status === 'unvisited'
-          ? 'Not scanned'
-          : status === 'partial'
-            ? `${count} (partial)`
-            : String(count)
-      table.row([key, rows])
-    }
+    for (const { key, status } of scans) table.row([key, renderScanRows(status, counts[key])])
     table.render()
+  }
+}
+
+function renderScanRows(status: string, count: number): string {
+  switch (status) {
+    case 'complete':
+      return String(count)
+    case 'partial':
+      return `${count} (partial)`
+    case 'unvisited':
+      return 'Not scanned'
+    default:
+      throw new RuntimeException(`Unexpected prune scan status "${status}"`)
   }
 }
