@@ -1,4 +1,5 @@
 // Decides whether a matching email token was issued recently enough to suppress a resend.
+import { emitWarning } from 'node:process'
 import { DateTime } from 'luxon'
 import type { Database } from '@adonisjs/lucid/database'
 import { readTimestamp, sqlTimestamp } from './timestamps.ts'
@@ -52,13 +53,18 @@ export async function reopenResendOnFailure(
   try {
     await send()
   } catch (error) {
-    await db
-      .from('email_verification_tokens')
-      .where('hash', hashToken(token))
-      .update({ created_at: sqlTimestamp(db, DateTime.utc().minus(RESEND_WINDOW)) })
-      // Best-effort, so the delivery error is the one thrown. If this reset fails, a retry inside
-      // the resend window returns 'sent' without sending.
-      .catch(() => {})
+    try {
+      await db
+        .from('email_verification_tokens')
+        .where('hash', hashToken(token))
+        .update({ created_at: sqlTimestamp(db, DateTime.utc().minus(RESEND_WINDOW)) })
+    } catch {
+      // Keep the delivery error as the operation failure. Report the failed reset without
+      // logging the proof, SQL bindings or delivery details.
+      emitWarning('Account Kit could not reopen the email verification resend window', {
+        code: 'ACCOUNT_KIT_RESEND_WINDOW_RESET_FAILED',
+      })
+    }
     throw error
   }
 }

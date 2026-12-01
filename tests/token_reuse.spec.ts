@@ -1,6 +1,8 @@
+import type { Database } from '@adonisjs/lucid/database'
+import { setImmediate } from 'node:timers/promises'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
-import { isRecentIssue, RESEND_WINDOW } from '../src/token_reuse.ts'
+import { isRecentIssue, reopenResendOnFailure, RESEND_WINDOW } from '../src/token_reuse.ts'
 
 const now = DateTime.utc(2026, 1, 1, 12, 0, 0)
 const expected = { purpose: 'activation', email: 'a@example.test', currentEmail: 'a@example.test' }
@@ -79,5 +81,49 @@ test.group('recent token issue', () => {
         now
       )
     )
+  })
+})
+
+test.group('reopening the verification resend window', () => {
+  test('reports reset failure without replacing delivery failure or disclosing proof details', async ({
+    assert,
+    cleanup,
+  }) => {
+    const delivery = new Error('Diana Prince carrier delivery failed')
+    const dbFailure = new Error('Diana Prince resend update failed')
+    const proof = 'p'.repeat(64)
+    const warnings: NodeJS.ErrnoException[] = []
+    const record = (warning: NodeJS.ErrnoException) => {
+      if (warning.code === 'ACCOUNT_KIT_RESEND_WINDOW_RESET_FAILED') warnings.push(warning)
+    }
+    process.on('warning', record)
+    cleanup(() => {
+      process.off('warning', record)
+    })
+    let updates = 0
+    const db = {
+      dialect: { name: 'better-sqlite3' },
+      from: (table: string) => {
+        assert.equal(table, 'email_verification_tokens')
+        return {
+          where: () => ({
+            update: async () => {
+              updates++
+              throw dbFailure
+            },
+          }),
+        }
+      },
+    } as unknown as Database
+
+    const failure = await reopenResendOnFailure(db, proof, async () => {
+      throw delivery
+    }).catch((error: unknown) => error)
+    assert.strictEqual(failure, delivery)
+    assert.equal(updates, 1)
+    await setImmediate()
+    assert.lengthOf(warnings, 1)
+    assert.notInclude(warnings[0].message, proof)
+    assert.notInclude(warnings[0].message, 'Diana Prince')
   })
 })

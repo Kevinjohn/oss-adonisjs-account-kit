@@ -222,8 +222,10 @@ transaction lock. See the [`UsersAdapter` type](https://github.com/Kevinjohn/oss
 Authorisation callbacks must return exactly `true` to allow. Use `actorId` inputs so the package
 loads the actor via the adapter. Invitation resend performs a preflight authorisation transaction,
 charges limiter budgets after that transaction commits, then locks and reauthorises before changing
-the invitation. Revoke locks and reloads the actor in its deletion transaction. Resend and revoke
-lock the users row before the invitation row, so their callbacks receive current actor state and
+the invitation. Both phases check that the recipient has no account. Send and operator issue
+also check recipient eligibility inside the write transaction. Resend and revoke reject invitations
+that have expired by the time of the write. Revoke locks and reloads the actor in its deletion
+transaction. Resend and revoke lock the users row before the invitation row, so their callbacks receive current actor state and
 keep the same lock order as invitation send. Resend callbacks can run in both phases; SQLite
 transaction retries can call them again. Keep callbacks read-only and repeatable, and use the
 optional authorisation context's `trx` to read current permission state in each phase. The package

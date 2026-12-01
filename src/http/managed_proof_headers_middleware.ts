@@ -49,7 +49,8 @@ export default class ManagedProofHeadersMiddleware {
    * ```
    */
   async handle(context: HttpContext, next: () => Promise<unknown>): Promise<unknown> {
-    const method = context.request.method()
+    const requestMethod = context.request.method()
+    const method = requestMethod === 'HEAD' ? 'GET' : requestMethod
     const path = context.request.url().split('?')[0]
     const routes =
       this.#proofs ??

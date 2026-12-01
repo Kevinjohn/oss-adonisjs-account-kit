@@ -3,6 +3,9 @@ import type { SessionGuardEvents } from '@adonisjs/auth/types/session'
 import { configProvider } from '@adonisjs/core'
 import type { Emitter } from '@adonisjs/core/events'
 import { test } from '@japa/runner'
+import { createManagedGuard } from '../src/http/guard.ts'
+import { ManagedRoutes } from '../src/http/route_registration.ts'
+import { fakeManagedHttp } from './helpers/managed_http_fakes.ts'
 import { defineConfig } from '../src/config.ts'
 import { accountKitSessionGuard } from '../src/auth/session_guard.ts'
 import { E_INVALID_CREDENTIALS, E_ACCOUNT_KIT_INVALID_SESSION } from '../src/errors.ts'
@@ -54,25 +57,28 @@ test.group('accountKitSessionGuard', (group) => {
   }
 
   /** A request whose session holds `data`, with `ctx.auth` over the guard. */
-  async function request(data: Record<string, unknown>) {
+  async function request(data: Record<string, unknown>, http = fakeManagedHttp().context()) {
     const factory = await accountKitSessionGuard({ provider }).resolver('web', kit.app)
     const { context, config } = await protectedContext()
     const values = new Map(Object.entries(data))
+    const session = {
+      config,
+      sessionId: 'session-id',
+      get: (key: string) => values.get(key),
+      put: (key: string, value: unknown) => values.set(key, value),
+      forget: (key: string) => values.delete(key),
+      regenerate() {},
+      clear: () => values.clear(),
+    }
     const ctx = Object.assign(context as object, {
-      response: { clearCookie() {} },
-      session: {
-        config,
-        sessionId: 'session-id',
-        get: (key: string) => values.get(key),
-        put: (key: string, value: unknown) => values.set(key, value),
-        forget: (key: string) => values.delete(key),
-        regenerate() {},
-        clear: () => values.clear(),
-      },
+      ...http,
+      request: Object.assign(http.request, { csrfToken: 'csrf', encryptedCookie: () => undefined }),
+      response: Object.assign(http.response, { clearCookie() {} }),
+      session,
     }) as never
     const auth = new Authenticator(ctx, { default: 'web', guards: { web: factory } })
     Object.assign(ctx, { auth })
-    return { auth, guard: auth.use('web'), values }
+    return { auth, guard: auth.use('web'), values, ctx, session }
   }
 
   async function signedIn() {
@@ -199,6 +205,52 @@ test.group('accountKitSessionGuard', (group) => {
     const newRequest = await request(client.session!)
     await newRequest.auth.authenticateUsing(['web'])
     assert.equal(newRequest.auth.user?.id, user.id)
+  })
+
+  test('managed logout clears a stale native session while anonymous requests stay unauthenticated', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit, { email: 'diana.prince@example.test' })
+    const client = await request({})
+    const { session } = await client.guard.authenticateAsClient(user)
+    const account = await kit.app.container.make('account_kit.manager')
+    const { router, routes, context } = fakeManagedHttp()
+    new ManagedRoutes().register(router, {
+      prefix: '/api/v1',
+      kit: async () => account,
+      enabled: ['authentication'],
+      guard: createManagedGuard({
+        strategy: 'session',
+        name: 'web',
+        loadUser: async () => ({
+          findOrFail: async () => {
+            throw new Error('logout must not establish a session')
+          },
+        }),
+      }),
+    })
+    const logout = routes.get('POST /api/v1/account/logout')! as (
+      ctx: ReturnType<typeof context>
+    ) => Promise<{ status: number; body?: { errors: { code: string }[] } }>
+    assert.deepEqual(await account.authentication.sessions.revokeAllForUser({ userId: user.id }), {
+      revokedCount: 1,
+    })
+    const stale = await request(session!, context())
+    const { ctx } = stale
+    const invalid = await logout((await request({}, context())).ctx)
+    assert.equal(invalid.body?.errors[0].code, 'E_INVALID_CREDENTIALS')
+    assert.propertyVal(invalid, 'status', 401)
+
+    let regenerated = 0
+    Object.assign(stale.session, { regenerate: () => regenerated++ })
+    assert.deepEqual(await logout(ctx), { status: 204 })
+    assert.isTrue(stale.guard.isLoggedOut)
+    assert.equal(stale.values.size, 0)
+    assert.equal(regenerated, 1)
+
+    const repeat = await logout((await request(Object.fromEntries(stale.values), context())).ctx)
+    assert.propertyVal(repeat, 'status', 401)
+    assert.equal(repeat.body?.errors[0].code, 'E_INVALID_CREDENTIALS')
   })
 
   test('administrative revocation also ends an untracked browser session', async ({ assert }) => {

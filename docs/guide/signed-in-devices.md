@@ -72,14 +72,15 @@ Authorise the operation in your application before calling this server-side API.
 const { revokedCount } = await kit.authentication.sessions.revokeAllForUser({ userId })
 ```
 
-With `sessionManagement` enabled, `revokeAllForUser` locks the target account, deletes its rows
-from `account_sessions` or the configured access-token table, and advances the credential
-revision. Browser sessions fail their next authentication check, including sessions without a
-tracking row. The AdonisJS session store retains its normal expiry and cleanup behaviour. New
-sign-ins and other users' sign-ins continue to work.
+With `sessionManagement` enabled, `revokeAllForUser` locks the target account and advances its
+credential revision. The same transaction removes tracked browser sessions, access tokens when
+that strategy is configured, outstanding sign-in links, and pending social proofs and callbacks.
+Browser sessions fail their next authentication check, including sessions without a tracking row.
+The AdonisJS session store retains its normal expiry and cleanup behaviour. New sign-ins and other
+users' sign-ins continue to work.
 
-`revokedCount` counts rows deleted from the sign-in table, including expired rows still in that
-table. It is zero if there are no rows to delete. An unknown user ID throws
+`revokedCount` counts rows deleted from the configured strategy's sign-in table, including expired
+rows still in that table. It is zero if there are no rows to delete. An unknown user ID throws
 `E_ACCOUNT_KIT_USER_NOT_FOUND`.
 
 Pass `trx` to share a top-level transaction with related application writes. On SQLite, use the

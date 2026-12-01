@@ -1,4 +1,4 @@
-import { DateTime } from 'luxon'
+import { DateTime, Settings } from 'luxon'
 import { test } from '@japa/runner'
 import { AccountKit } from '../src/account_kit.ts'
 import { resolveConfig as defineConfig } from '../src/config.ts'
@@ -26,7 +26,6 @@ import {
 } from './helpers/fakes.ts'
 import { faultNthCommit } from './helpers/fault_after_commit.ts'
 import { lockNotAvailableCode, locksRows } from './helpers/dialect.ts'
-import { dbTime } from './helpers/db_time.ts'
 
 test.group('invitations.resend', (group) => {
   const kit = useTestApp(group)
@@ -85,49 +84,94 @@ test.group('invitations.resend', (group) => {
     assert.equal(accepted.email, original.email)
   })
 
-  test('resend refuses an address that has since signed up', async ({ assert }) => {
-    const actor = await createActor()
-    const { account, recorder } = service()
-    const { invitation } = await issue(account, recorder, actor.id)
+  test('resend refuses a registered recipient before charging either resend limit', async ({
+    assert,
+  }) => {
+    const actor = await createActor('bruce.wayne@example.test')
+    const { config, recorder } = service()
+    const charged: string[] = []
+    const account = new AccountKit({
+      config,
+      db: kit.db,
+      limiter: {
+        use: () => ({ consume: async (key: string) => void charged.push(key) }),
+      } as unknown as typeof kit.limiter,
+    })
+    const { invitation } = await issue(account, recorder, actor.id, 'diana.prince@example.test')
+    charged.length = 0
     await insertUser(kit, { email: invitation.email })
     await assert.rejects(
       () => account.invitations.resend({ actorId: actor.id, invitationId: invitation.id }),
       E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED
     )
+    assert.isEmpty(charged)
     assert.lengthOf(recorder.calls, 1)
   })
 
-  test('resend renews an expired invitation and rejects accepted or missing ids', async ({
-    assert,
-  }) => {
-    const actor = await createActor()
-    const { account, recorder } = service({ expiresIn: { invitation: '2d' } })
-    const { invitation, token } = await issue(account, recorder, actor.id)
-    await kit.db
-      .from('account_invitations')
-      .where('id', invitation.id)
-      .update({ expires_at: dbTime(kit, DateTime.utc().minus({ seconds: 1 })) })
-    const renewed = await account.invitations.resend({
-      actorId: actor.id,
-      invitationId: invitation.id,
-    })
-    const renewedBefore = DateTime.utc()
-    assert.isTrue(renewed.expiresAt > renewedBefore.plus({ days: 2, minutes: -1 }))
-    assert.isTrue(renewed.expiresAt <= renewedBefore.plus({ days: 2 }))
-    assert.isNull(await account.invitations.inspect({ token }))
-    await account.invitations.accept({
-      token: tokenFrom(recorder.calls[1].args[1]),
-      password: 'password123',
-    })
-    await assert.rejects(
-      () => account.invitations.resend({ actorId: actor.id, invitationId: invitation.id }),
-      E_ACCOUNT_KIT_INVITATION_NOT_FOUND
+  test('resend rejects accepted or missing ids', async ({ assert }) => {
+    const actor = await createActor('bruce.wayne@example.test')
+    const { account, recorder } = service()
+    const { invitation, token } = await issue(
+      account,
+      recorder,
+      actor.id,
+      'diana.prince@example.test'
     )
-    await assert.rejects(
-      () => account.invitations.resend({ actorId: actor.id, invitationId: 99999 }),
-      E_ACCOUNT_KIT_INVITATION_NOT_FOUND
-    )
+    await account.invitations.accept({ token, password: 'password123' })
+    for (const invitationId of [invitation.id, 99999])
+      await assert.rejects(
+        () => account.invitations.resend({ actorId: actor.id, invitationId }),
+        E_ACCOUNT_KIT_INVITATION_NOT_FOUND
+      )
   })
+
+  for (const action of ['resend', 'revoke'] as const) {
+    test(`${action} refuses expiry at the locked read and after authorisation`, async ({
+      assert,
+      cleanup,
+    }) => {
+      const previousNow = Settings.now
+      let now = DateTime.utc().startOf('second')
+      Settings.now = () => now.toMillis()
+      cleanup(() => {
+        Settings.now = previousNow
+      })
+      const expiry = now.plus({ minutes: 1 })
+      const events: string[] = []
+      const actor = await createActor('bruce.wayne@example.test')
+      let policyChecks = 0
+      const { account, recorder } = service({
+        expiresIn: { invitation: '1m' },
+        authorize: {
+          ...allowAll,
+          manageInvitation: async () => {
+            policyChecks++
+            if (action === 'revoke' || policyChecks === 2) now = expiry
+            return true
+          },
+        },
+        onLifecycleNotification: async ({ type }) => void events.push(type),
+      })
+      const { invitation } = await issue(account, recorder, actor.id, 'diana.prince@example.test')
+      assert.equal(invitation.expiresAt.toMillis(), expiry.toMillis())
+      const original = await kit.db.from('account_invitations').where('id', invitation.id).first()
+      const mutate = () =>
+        account.invitations[action]({ actorId: actor.id, invitationId: invitation.id })
+
+      now = expiry
+      await assert.rejects(mutate, E_ACCOUNT_KIT_INVITATION_NOT_FOUND)
+      assert.equal(policyChecks, 0)
+      now = expiry.minus({ seconds: 1 })
+      await assert.rejects(mutate, E_ACCOUNT_KIT_INVITATION_NOT_FOUND)
+      assert.equal(policyChecks, action === 'resend' ? 2 : 1)
+      assert.deepEqual(
+        await kit.db.from('account_invitations').where('id', invitation.id).first(),
+        original
+      )
+      assert.lengthOf(recorder.calls, 1)
+      assert.deepEqual(events, ['invitation.sent'])
+    })
+  }
 
   test('send and resend return the row they wrote when other invitations exist', async ({
     assert,
