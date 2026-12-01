@@ -14,6 +14,7 @@ As an application operator, I want to write a contract for the managed endpoints
 - **Inputs and result:** `account-kit:openapi` accepts optional `--output`, `--title` and `--api-version`; title and version default to the host package name and version, with `Account API` and `0.0.0` as fallbacks. Without output it prints JSON to stdout. An output path is resolved from the application root. It commits/inspects the host router and refuses when no managed route registration exists.
 
 - For a mounted endpoint that sets a new password, its generated contract describes policy refusals and includes a 503 response for required password screening outages. See [screening configuration](US-ACCOUNT-70-configure-password-screening.md).
+- A mount with the [private signup response option](US-ACCOUNT-02-create-and-verify-account.md) generates signup success as 202 `{ message }` with `Cache-Control: no-store`. The usual 201 account or credential response and the 202 committed-failure body are absent for this signup mode.
 
 ## User flow
 
@@ -21,10 +22,13 @@ As an application operator, I want to write a contract for the managed endpoints
 flowchart TD
  A["Operator runs OpenAPI command"] --> B{"Are managed routes registered?"}
  B -->|No| C["Print actionable error and exit nonzero"]
- B -->|Yes| D["Generate OpenAPI 3.1 for mounted endpoints only"]
- D --> E{"Was output path supplied?"}
+ B -->|Yes| D{"Can the command generate the contract for the mounted endpoints?"}
+ D -->|No: configuration or schema error| C
+ D -->|Yes| E{"Was an output path supplied?"}
  E -->|No| F["Print document to stdout"]
- E -->|Yes| G["Write document to selected file"]
+ E -->|Yes| G{"Can the command write the selected file?"}
+ G -->|Yes| H["Report the written file"]
+ G -->|No| I["Report the write failure"]
 ```
 
 ## Code flow
@@ -38,8 +42,14 @@ flowchart TD
  C -->|No| D["Log error and set exitCode 1"]
  C -->|Yes| S["Resolve session cookie and host package defaults"]
  S -->|Session configuration fails| K0["Propagate configuration error"]
- S -->|Resolved| E["generateManagedOpenApi uses mounted endpoints and adds 503 for schemas marked setsPassword"]
- E --> V{"Generation succeeds?"}
+ S -->|Resolved| E{"generateManagedOpenApi iterates mounted endpoints. Is this private auth.signup?"}
+ E -->|Private auth.signup| O["Document signup success only as 202 with a message and no-store header"]
+ E -->|Other mounted routes| P["Build their standard strategy-specific response schemas"]
+ O --> N["Build error responses and add the endpoint to the document"]
+ P --> N
+ N -->|More endpoints| E
+ N -->|Finish generation| V{"Generation succeeds?"}
+ E -->|Invalid endpoint schema| D
  V -->|No| D
  V -->|Yes| F{"--output supplied?"}
  F -->|No| G["Print JSON"]

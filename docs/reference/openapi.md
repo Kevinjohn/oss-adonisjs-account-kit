@@ -42,10 +42,12 @@ managedRoutes.register(router, {
 })
 ```
 
-- `accountSchema` is required when `extensions.representAccount` is set.
+- `accountSchema` is required when `extensions.representAccount` is set and a mounted route's
+  generated contract uses the account representation.
 - `requestBodies` is required for each mounted endpoint whose validator is replaced:
-  `auth.signup` (`extensions.registration`), `auth.invitation.accept`
-  (`extensions.invitationAcceptance`) and `account.profile.update` (`extensions.profile`).
+  `auth.signup` (`extensions.registration.validate`), `auth.invitation.accept`
+  (`extensions.invitationAcceptance.validate`) and `account.profile.update`
+  (`extensions.profile.validate`).
 - Generation stops with an error naming the missing schema. A replaced validator on a route that
   is not mounted needs no schema.
 
@@ -88,23 +90,26 @@ const document = generateManagedOpenApi({
 
 ### Only mounted routes are documented
 
-The document lists the routes `managedRoutes.register` mounted: the same prefix, capabilities,
-`except` list and guard strategy. Session documents include `auth.csrf`; access-token documents
-include `auth.oauth.complete` and `auth.oauth.token`. Each `operationId` is the endpoint name (for
-example `auth.passwordReset.complete`) and each operation is tagged with its capability.
+The document lists the routes `managedRoutes.register` mounted, using the same prefix, capabilities,
+`except` list and guard strategy. Session documents include `auth.csrf` for a non-empty capability
+selection unless explicitly excluded. Access-token documents can include `auth.oauth.complete`
+and `auth.oauth.token` when social authentication is selected and those endpoints are mounted.
+Each `operationId` is the endpoint name (for example `auth.passwordReset.complete`), and each
+operation is tagged with its capability.
 
 ### Responses
 
-- Success bodies are the bodies the handlers send. Login and signup include `token` only for
-  access-token guards.
-- Every write, and the GET social callback, documents `202 { committed: true }`: the change
-  committed but a notification or hook failed afterwards. `auth.passwordReset.request` returns
-  either its acknowledgement or that body with 202.
+- Login and default signup include `token` only for access-token guards.
+- With [private signup enabled](../guide/registration.md#keep-account-existence-private-on-managed-signup),
+  signup success is documented as 202 `{ message }` with `Cache-Control: no-store`. The
+  response covers eligible new and duplicate signups, including after a reported committed follow-up failure.
+- Other writes and the GET social callback document `202 { committed: true }` for a failed
+  notification or hook after commit. `auth.passwordReset.request` also documents its normal acknowledgement.
 - Errors are documented as `application/json` and `application/vnd.api+json` (selected by
   `Accept`), with `Vary: Accept`. 429 includes `Retry-After`.
 - 422 is either a package error or a validation body
   (`{ errors: [{ field, rule, message }] }`), which is also used for the password policy and for a
-  duplicate signup email.
+  duplicate signup email in default mode.
 - Proof routes document `Cache-Control: no-store` and `Referrer-Policy: no-referrer`;
   `auth.csrf` documents `Cache-Control: no-store`.
 
@@ -130,9 +135,9 @@ Without an application representation, every account body is `SafeAccount`
 
 ### What the schemas do not check
 
-Request schemas match the VineJS validators, but some rules stay on the server and are written in
-the descriptions: confirmation fields must equal their password, passwords must satisfy the
-configured policy, and enumerated values such as `purpose` are checked by the handler.
+The request schemas describe the HTTP contract. Some checks need server context, including
+password confirmation and the configured password policy. Enumerated values such as `purpose`
+can be narrower in the OpenAPI schema than in VineJS because the handler also checks them.
 
 ## Tests
 
@@ -140,8 +145,8 @@ configured policy, and enumerated values such as `purpose` are checked by the ha
   schema and compiles every embedded schema.
 - `tests/managed_openapi_conformance.spec.ts` runs the managed handlers and validates their
   bodies against the generated responses.
-- `tests/managed_openapi_validator_agreement.spec.ts` checks that VineJS and the request schemas
-  accept and reject the same inputs.
+- `tests/managed_openapi_validator_agreement.spec.ts` checks shared validation and the cases
+  where a handler enforces a narrower contract than its VineJS validator alone.
 - `tests/managed_openapi_snapshot.spec.ts` compares the generator with the committed documents in
   `tests/fixtures/openapi/`. After a deliberate change, run `pnpm build` and
   `node --import=@poppinss/ts-exec bin/openapi_snapshot.ts`, then review the diff.

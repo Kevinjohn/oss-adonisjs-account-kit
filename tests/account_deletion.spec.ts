@@ -22,6 +22,7 @@ import {
 import {
   issueRecentProof,
   seedAccountRows,
+  soon,
   userRowCounts,
   userTables,
 } from './helpers/account_rows.ts'
@@ -109,6 +110,10 @@ test.group('account deletion', (group) => {
     const keeping = await insertUser(kit, { email: 'keeper@example.test' })
     await seedAccountRows(kit, revoking.id, 'a')
     await seedAccountRows(kit, keeping.id, 'b')
+    await kit.db
+      .from('account_invitations')
+      .where('email', 'invitee-b@example.test')
+      .update({ expires_at: soon(kit) })
     await remove(service().account, revoking.id)
     assert.lengthOf(
       await kit.db.from('account_invitations').where('email', 'invitee-a@example.test'),

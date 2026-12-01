@@ -46,12 +46,17 @@ length and character variety; a long passphrase can score higher without mixed c
 
 ## Keep account existence private on managed signup
 
+**Available from v0.14.0.** The
+[v0.13.0 guide](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/v0.13.0/docs/guide/registration.md)
+covers the tagged release's default signup.
+
 Set `extensions.registration.hideAccountExistence: true` in the
 `ManagedRoutes.register(router, options)` call for public signup. Keep any existing admission
 callback or replacement validator on the same `registration` object.
 
-Eligible new and duplicate requests return HTTP 202 with a generic `message`. Managed signup
-does not sign in or issue a credential in this mode. New accounts still get activation delivery.
+Eligible new and duplicate requests return HTTP 202 with a generic `message` and
+`Cache-Control: no-store`. The handler leaves sign-in to the user and attempts activation
+delivery after a new account commits.
 After signup, send users to an inbox prompt and let them sign in separately. The application
 can translate `account_kit.registration.accepted` through its request i18n instance.
 

@@ -12,11 +12,12 @@ As a person with a configured provider identity, I want to sign in through Googl
 ## Acceptance criteria
 
 - `begin` accepts `google` or `github` when configured, `intent: 'login'`, a 43-character base64url SHA-256 `clientChallenge` and optional adapter `context`. It returns `{ state, url }`. The host sends the callback as `{ state, callback, provider?, intent?, admit? }`. Managed begin defaults to login and returns `{ authorizationUrl }`. The session strategy generates and retains its verifier, and the access-token client supplies a challenge and retains its verifier. Session POST routes require Shield CSRF.
-- A confirmed linked subject yields `linked` and a handoff. A matching address without that relationship yields `link_required`. Missing email, configured field mapping or application signup policy yields a `new` continuation when signup is available. Submit `completeRegistration({ continuation, email?, registrationData?, admit? })` through trusted host code or managed `auth.oauth.registration`. The stored provider email takes precedence. Application signup requires the trusted `admit({ provider, subject, email }, trx)` callback. An existing email found during continuation can consume the continuation without creating an account.
+- A confirmed linked subject yields `linked` and a handoff. A matching address without that relationship yields `link_required`. Missing email, configured field mapping or application signup policy yields a `new` continuation when signup is available. Submit `completeRegistration({ continuation, email?, registrationData?, admit? })` through trusted host code or managed `auth.oauth.registration`. The stored provider email takes precedence. Application signup requires the trusted `admit({ provider, subject, email }, trx)` callback. The managed mount supplies it as `extensions.social.admit`. An existing email found during continuation can consume the continuation without creating an account.
 - An unverified provider email creates an inactive account with a pending identity. Creation and a repeat login for that pending identity can send an activation provision; `socialAuthentication` configuration requires `emailVerification`. Start confirmation with `beginConfirmation({ provider, verificationToken, clientChallenge, context? })` or managed `auth.oauth.confirmation`. The fresh callback must match the same pending subject. Managed access-token confirmation forwards `intent: 'confirm'` along with the provider code and state to `auth.oauth.complete`.
 - A matching email found inside continuation completion commits consumption and returns `link_required`. A unique-email collision during creation rolls the transaction back and also returns `link_required`, leaving the continuation unconsumed.
 - `redeemHandoff({ code, verifier, guard })` accepts a two-minute one-use code and a 43–128 character unreserved PKCE verifier. The transaction checks the challenge, access decision, current revision and original confirmed association. After it commits, the service issues and rechecks the selected credential and returns `{ account, credential, provider }`. An issuance failure after consumption requires a fresh flow.
 - Managed session completion redeems with the stored verifier and returns `{ status, account }`. Managed access-token completion returns `{ status, code }`; post `{ code, verifier }` to `auth.oauth.token` for `{ account, token }`. A committed callback, registration or token exchange follow-up failure can return 202 `{ committed: true }`; reconcile before restarting with fresh state.
+- Handoff redemption joins the [shared credential issuance path](US-ACCOUNT-03-sign-in.md#code-flow) after consuming the code. The [configured token defaults](../docs/guide/authentication.md#token-guard-requirements) apply at redemption.
 
 ## User flow
 
@@ -36,9 +37,12 @@ flowchart TD
  H -->|Managed browser session| U["Server exchanges the handoff using its stored verifier"]
  U -->|Accepted| S["Receive signed-in account"]
  U -->|Refused| X
- H -->|Client or host| T["Exchange the handoff using the original verifier"]
- T -->|Accepted| S
+ H -->|Managed bearer client| T["Exchange the handoff using the original verifier"]
+ T -->|Accepted| ST["Receive the account and a bearer token"]
  T -->|Refused| X
+ H -->|Direct service| TH["Host exchanges the handoff with the original verifier and its chosen guard"]
+ TH -->|Accepted| SH["Host receives the account and credential"]
+ TH -->|Refused| X
 ```
 
 ## Code flow
@@ -51,12 +55,18 @@ flowchart TD
  B -->|Validation or persistence refusal| X["Return error"]
  B -->|Provider URL creation fails after state commit| X0["Return error; stored state expires without a usable URL"]
  B -->|Managed session URL returned| B0["Retain verifier with the state"]
- B0 --> C["Host passes state and provider callback context; completeOAuthCallback reads code and state and restores saved session context"]
- B -->|Host or managed token URL returned| C
- Y["Host beginConfirmation or auth.oauth.confirmation checks activation proof and pending identity, then stores confirm state and returns provider URL"] --> C
+ B0 --> CS["Managed session GET callback reads code and state and restores saved verifier and intent"]
+ B -->|Host or managed token URL returned| C0{"Who handles the provider response?"}
+ Y["Host beginConfirmation or auth.oauth.confirmation checks activation proof and pending identity, then stores confirm state and returns provider URL"] --> C0
  Y -->|Refusal| X
- C -->|Refusal or denial| X
- C --> B2["completeSocialCallback checks candidate state and resolves the provider profile"]
+ C0 -->|Managed session| CS
+ C0 -->|Managed bearer| CT["POST auth.oauth.complete with code and state. Intent defaults to login."]
+ C0 -->|Direct service| CH["Host calls social.callback with state and provider callback context"]
+ CS -->|Session state or provider response refused| X
+ CT -->|Payload or provider response refused| X
+ CS --> B2["completeSocialCallback checks candidate state and resolves the provider profile"]
+ CT --> B2
+ CH --> B2
  B2 -->|Refusal| X
  B2 --> D["Lock bound or associated account when present and consume state"]
  D -->|Confirm| E["Match pending subject; completeActivationByHash consumes email proof and confirms association"]
