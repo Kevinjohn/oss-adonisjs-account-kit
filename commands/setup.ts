@@ -4,12 +4,12 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { inspectSetup } from '../src/setup/inspect.ts'
-import { planSetup } from '../src/setup/plan.ts'
+import { planParsedSetup } from '../src/setup/plan.ts'
 import { applySetup } from '../src/setup/apply.ts'
 import type { SetupChoices, SetupInspection } from '../src/setup/types.ts'
 import type { RetirementInventory } from '../src/setup/validate.ts'
 import { collectSetupChoices } from '../src/setup/prompts.ts'
-import { requireSetupChoices } from '../src/setup/parse.ts'
+import { parseSetupChoices, type ParsedSetupChoices } from '../src/setup/parse.ts'
 import type RetirementImpact from './retirement_impact.ts'
 import { writeWarning } from './operator_output.ts'
 
@@ -73,18 +73,24 @@ export default class SetupAccountKit extends BaseCommand {
   }
 
   /** Choices from the saved file (--check), the --input file, or the prompts. */
-  async #loadChoices(root: string, state: SetupInspection, mode: SetupMode): Promise<SetupChoices> {
+  async #loadChoices(
+    root: string,
+    state: SetupInspection,
+    mode: SetupMode
+  ): Promise<ParsedSetupChoices> {
     switch (mode.kind) {
       case 'check':
         if (!state.existingChoices)
           throw new InvalidArgumentsException(
             'No config/account_kit_setup.json exists; run setup first'
           )
-        return state.existingChoices
+        return { kind: 'valid', choices: state.existingChoices }
       case 'input':
-        return requireSetupChoices(JSON.parse(await readFile(resolve(root, mode.path), 'utf8')))
+        return parseSetupChoices(JSON.parse(await readFile(resolve(root, mode.path), 'utf8')))
       case 'interactive':
-        return this.interactiveChoices(undefined, state.existingChoices ?? undefined)
+        return parseSetupChoices(
+          await this.interactiveChoices(undefined, state.existingChoices ?? undefined)
+        )
     }
   }
 
@@ -155,11 +161,11 @@ export default class SetupAccountKit extends BaseCommand {
         'No saved setup choices were found; using starter defaults. Provide a reviewed choices file with --input=choices.json to preserve an earlier configuration.'
       )
     }
-    const choices = await this.#loadChoices(root, state, mode)
+    const parsed = await this.#loadChoices(root, state, mode)
     const inventory = state.existingInstallation
-      ? await this.#readRetirementInventory(choices)
+      ? await this.#readRetirementInventory(parsed.choices)
       : { retirementImpact: null, runtimeInventoryUnavailable: false }
-    const plan = await planSetup(choices, state, {
+    const plan = await planParsedSetup(parsed, state, {
       apply: mode.kind !== 'check' && mode.apply,
       production: this.production,
       ...inventory,

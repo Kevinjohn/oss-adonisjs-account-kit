@@ -759,10 +759,12 @@ test.group('setup apply', (group) => {
     assert.equal(await readFile(join(root, 'start/account_kit_routes.ts'), 'utf8'), mount.content)
     assert.deepEqual(next.endpoints, [])
     choices.managed = ['passwordReset']
-    choices.authentication!.guard = 'api'
-    choices.authentication!.strategy = 'access_tokens'
-    delete choices.authentication!.session
-    choices.authentication!.token = { revocation: true, lifetime: '7d', abilities: ['*'] }
+    choices.authentication = {
+      strategy: 'access_tokens',
+      guard: 'api',
+      token: { revocation: true, lifetime: '7d', abilities: ['*'] },
+      applicationRouteRevocation: choices.authentication!.applicationRouteRevocation,
+    }
     const enabled = await planSetup(choices, await inspectSetup(root), {
       apply: true,
       timestamp: 1234,
@@ -790,10 +792,12 @@ test.group('setup apply', (group) => {
     )
     choices.managed = []
     choices.policy.verificationRequired = true
-    choices.authentication!.guard = 'api'
-    choices.authentication!.strategy = 'access_tokens'
-    delete choices.authentication!.session
-    choices.authentication!.token = { revocation: true, lifetime: '1d', abilities: ['*'] }
+    choices.authentication = {
+      strategy: 'access_tokens',
+      guard: 'api',
+      token: { revocation: true, lifetime: '1d', abilities: ['*'] },
+      applicationRouteRevocation: choices.authentication!.applicationRouteRevocation,
+    }
     const disabled = await planSetup(choices, await inspectSetup(root), {
       apply: true,
       timestamp: 1234,

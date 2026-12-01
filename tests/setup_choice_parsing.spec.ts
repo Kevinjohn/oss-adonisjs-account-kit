@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { buildDefaultSetupChoices } from '../src/setup/defaults.ts'
 import { requireSetupChoices } from '../src/setup/parse.ts'
+import type { SetupChoices } from '../src/setup/types.ts'
 
 test.group('setup choice parsing', () => {
   test('standard defaults require explicit invitation and social opt-in', ({ assert }) => {
@@ -53,17 +54,59 @@ test.group('setup choice parsing', () => {
     assert.throws(() => requireSetupChoices({ ...choices, version: 2 }), 'version: expected 1')
   })
 
+  test('rejects the other strategy’s payload even when the selected payload is complete', ({
+    assert,
+  }) => {
+    const choices = buildDefaultSetupChoices()
+    const token = { revocation: true, lifetime: '7d', abilities: ['*'] }
+    const authentication = { ...choices.authentication!, token }
+    assert.throws(
+      () => requireSetupChoices({ ...choices, authentication }),
+      /authentication.token: only supported with access_tokens/
+    )
+    assert.throws(
+      () =>
+        requireSetupChoices({
+          ...choices,
+          authentication: { ...authentication, strategy: 'access_tokens' },
+        }),
+      /authentication.session: only supported with session/
+    )
+  })
+
+  test('the authentication type accepts only the payload for its strategy', ({ expectTypeOf }) => {
+    type Auth = NonNullable<SetupChoices['authentication']>
+    type Session = Extract<Auth, { strategy: 'session' }>
+    type Tokens = Extract<Auth, { strategy: 'access_tokens' }>
+    expectTypeOf<Omit<Session, 'token'> & Pick<Tokens, 'token'>>().not.toExtend<Auth>()
+    expectTypeOf<Omit<Tokens, 'session'> & Pick<Session, 'session'>>().not.toExtend<Auth>()
+    expectTypeOf<Omit<Tokens, 'token'>>().not.toExtend<Auth>()
+  })
+
+  test('reports all missing token fields for absent and partial token payloads', ({ assert }) => {
+    const choices = buildDefaultSetupChoices()
+    const auth = { strategy: 'access_tokens', guard: 'api', applicationRouteRevocation: true }
+    assert.throws(
+      () => requireSetupChoices({ ...choices, authentication: auth }),
+      /authentication.token.revocation, authentication.token.lifetime, authentication.token.abilities/
+    )
+    assert.throws(
+      () =>
+        requireSetupChoices({ ...choices, authentication: { ...auth, token: { lifetime: '7d' } } }),
+      /authentication.token.revocation, authentication.token.abilities/
+    )
+  })
+
   test('rejects an unknown authentication strategy and non-boolean password rules', ({
     assert,
   }) => {
     const choices = buildDefaultSetupChoices()
-    choices.authentication = {
-      strategy: 'jwt' as never,
-      guard: 'web',
-      applicationRouteRevocation: true,
-    }
     assert.throws(
-      () => requireSetupChoices(choices),
+      () =>
+        requireSetupChoices({
+          ...choices,
+          authentication: { ...choices.authentication, strategy: 'jwt' },
+        }),
       'authentication.strategy: choose session or access_tokens'
     )
     for (const key of [

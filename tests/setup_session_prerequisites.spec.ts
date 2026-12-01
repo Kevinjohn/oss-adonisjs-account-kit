@@ -22,7 +22,12 @@ test.group('setup session prerequisites', () => {
         )
       }
       assert.isTrue(await reported())
-      choices.authentication!.strategy = 'access_tokens'
+      choices.authentication = {
+        strategy: 'access_tokens',
+        guard: 'api',
+        token: { revocation: true, lifetime: '7d', abilities: ['*'] },
+        applicationRouteRevocation: choices.authentication!.applicationRouteRevocation,
+      }
       assert.isFalse(await reported())
     })
   })

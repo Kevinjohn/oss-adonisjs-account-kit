@@ -135,7 +135,7 @@ export function addSocialDiagnostics(
         continue
       }
       for (const [key, variable] of Object.entries(refs))
-        if (!env[variable])
+        if (!(selectedOrigins ? selectedOrigins.values[variable] : env[variable]))
           addSetupDiagnostic(
             diagnostics,
             `social.credentials.${provider}.${key}`,

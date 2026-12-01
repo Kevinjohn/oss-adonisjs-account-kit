@@ -1,3 +1,4 @@
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { test } from '@japa/runner'
 import { buildDefaultSetupChoices } from '../src/setup/defaults.ts'
 import { requireSetupChoices } from '../src/setup/parse.ts'
@@ -197,6 +198,119 @@ test.group('setup prompt values', () => {
       []
     )
   })
+
+  test('services that need a guard ask for one without asking about managed routes')
+    .with(['magicLinkLogin', 'sessionManagement'])
+    .run(async ({ assert }, feature) => {
+      const saved = buildDefaultSetupChoices()
+      saved.authentication = null
+      saved.managedExcept = ['auth.signup']
+      saved.routePrefix = '/saved'
+      const questions: string[] = []
+      const choices = await collectFromSavedChoices(
+        async (question) => {
+          questions.push(question)
+          if (question.startsWith('Consumption mode')) return 'services'
+          if (question.startsWith('Enabled services')) return feature
+          return ''
+        },
+        () => {},
+        saved
+      )
+      assert.equal(choices.authentication?.strategy, 'session')
+      assert.isTrue(questions.some((question) => question.startsWith('Existing guard strategy')))
+      assert.isFalse(questions.some((question) => /^Managed (endpoint|route)/.test(question)))
+      assert.deepEqual(choices.managedExcept, [])
+      assert.equal(choices.routePrefix, '/saved')
+    })
+
+  test('blank social providers cannot leave an enabled social feature or route group', async ({
+    assert,
+  }) => {
+    const { choices } = await collectWithTrace({ 'Enabled services': 'socialAuthentication' })
+    assert.equal(choices.social.status, 'not-applicable')
+    assert.notInclude(choices.features, 'socialAuthentication')
+    assert.notInclude(choices.managed, 'socialAuthentication')
+  })
+
+  test('saved exclusions survive when a managed selection initially has no guard', async ({
+    assert,
+  }) => {
+    const saved = buildDefaultSetupChoices()
+    saved.authentication = null
+    saved.managedExcept = ['auth.passwordReset.request']
+    const choices = await collectFromSavedChoices(
+      async () => '',
+      () => {},
+      saved
+    )
+    assert.equal(choices.authentication?.strategy, 'session')
+    assert.deepEqual(choices.managedExcept, saved.managedExcept)
+  })
+
+  test('a separators-only provider list identifies the invalid answer', async ({ assert }) => {
+    await assert.rejects(
+      () => interactive({ 'Social providers to prepare': ',,,' }),
+      InvalidArgumentsException,
+      /social.providers/
+    )
+  })
+
+  test('provider selection activates guard and email questions before constructing choices', async ({
+    assert,
+  }) => {
+    const { choices, questions } = await collectWithTrace({
+      'Consumption mode': 'services',
+      'Enabled services': 'dataExport',
+      'Social providers to prepare': 'github',
+      'Existing guard strategy': 'access_tokens',
+      'Existing guard name': 'api',
+      'Delivery integration': 'custom',
+      'emailVerification relative': 'members/verification',
+    })
+    assert.equal(choices.authentication?.strategy, 'access_tokens')
+    assert.equal(choices.mail.integration, 'custom')
+    assert.equal(choices.mail.destinations.emailVerification, 'members/verification')
+    assert.includeMembers(choices.features, [
+      'dataExport',
+      'socialAuthentication',
+      'registration',
+      'emailVerification',
+      'passwordReset',
+    ])
+    assert.deepEqual(choices.managed, [])
+    assert.equal(choices.policy.registration, 'closed')
+    assert.deepInclude(choices.social, {
+      status: 'enabled',
+      callbackPath: '/auth/oauth/{provider}/callback',
+    })
+    const provider = questions.findIndex((question) => question.startsWith('Social providers'))
+    assert.isAtLeast(provider, 0)
+    assert.isAbove(
+      questions.findIndex((question) => question.startsWith('Existing guard strategy')),
+      provider
+    )
+    assert.isAbove(
+      questions.findIndex((question) => question.startsWith('Delivery integration')),
+      provider
+    )
+  })
+
+  test('invalid numeric and registration JSON answers identify their fields')
+    .with([
+      ['New-password minimum length', 'unknown', 'policy.password.minLength'],
+      ['New-password maximum length', '10.5', 'policy.password.maxLength'],
+      ['Password strength score', '5', 'policy.password.minScore'],
+      ['Additional profile fields', '[', 'policy.registrationFields'],
+      ['Additional profile fields', '{}', 'policy.registrationFields'],
+    ])
+    .run(async ({ assert }, [question, answer, field]) => {
+      await assert.rejects(
+        () => interactive({ [question]: answer }),
+        InvalidArgumentsException,
+        new RegExp(field)
+      )
+    })
 
   test('only prompts for destinations used by selected email flows', async ({ assert }) => {
     for (const [features, expected] of [

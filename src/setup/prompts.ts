@@ -12,11 +12,13 @@ import {
   userAdapters,
   userIdTypes,
   type SetupChoices,
+  type SetupFeature,
 } from './types.ts'
-import { collectSocialChoices } from './prompts_social.ts'
+import { collectSocialChoices, selectSocialProviders } from './prompts_social.ts'
 import { emailDestinations, hasEmailFlow } from './mail_flow.ts'
 import { planSelectedManagedRoutes } from './shared.ts'
-import { requireSetupChoices } from './parse.ts'
+import { parseRegistrationFields, requireSetupChoices } from './parse.ts'
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '../password.ts'
 
 function list(value: string): string[] {
   return value
@@ -49,6 +51,15 @@ function answerChoice<const T extends string>(
   return answer as T
 }
 
+type RouteSelection = { kind: 'services' } | { kind: 'managed'; exclusions: 'saved' | 'explicit' }
+
+function numberAnswer(value: string, field: string, min: number, max: number): number {
+  const number = Number(value)
+  if (!/^\d+$/.test(value) || !Number.isInteger(number) || number < min || number > max)
+    throw new InvalidArgumentsException(`${field}: enter a whole number from ${min} to ${max}`)
+  return number
+}
+
 export async function collectSetupChoices(
   askRaw: (question: string) => Promise<string>,
   log: (message: string) => void,
@@ -61,8 +72,7 @@ export async function collectSetupChoices(
   }
   const hasSavedChoices = initialChoices !== undefined
   const choices = requireSetupChoices(structuredClone(initialChoices ?? buildDefaultSetupChoices()))
-  const savedRoutePrefix = choices.routePrefix
-  const savedStrategy = choices.authentication?.strategy
+  const saved = { routePrefix: choices.routePrefix, authentication: choices.authentication }
   const promptForConfirmation = async (question: string, fallback = false) => {
     const input = await ask(question)
     const answer = input.trim().toLowerCase()
@@ -80,60 +90,75 @@ export async function collectSetupChoices(
   const enabledServices = await ask(
     `Enabled services, comma separated (${featureNames.join(', ')}; current: ${choices.features.join(', ')})`
   )
-  choices.features = requireSelectedOptions(
-    enabledServices.trim() || choices.features.join(','),
+  const selectedFeatures = requireSelectedOptions(
+    enabledServices || choices.features.join(','),
     'features',
     featureNames
   )
-  const registrationEnabled = choices.features.includes('registration')
-  const registrationFieldsApplicable = [
-    'registration',
-    'invitations',
-    'emailPasswordManagement',
-    'socialAuthentication',
-  ].some((feature) => choices.features.includes(feature as (typeof featureNames)[number]))
-  // Social sign-in creates accounts under `closed` or `application` too; only `open` needs
-  // ordinary registration.
-  if (!registrationEnabled && choices.policy.registration === 'open') {
-    choices.policy.registration = 'closed'
+  choices.features = selectedFeatures
+  const social = await selectSocialProviders(choices, ask)
+  const requestedRegistration = selectedFeatures.includes('registration')
+  const selectedGroups =
+    social.kind === 'disabled'
+      ? selectedFeatures.filter((feature) => feature !== 'socialAuthentication')
+      : selectedFeatures
+  choices.features = [...selectedGroups]
+  if (social.kind !== 'disabled') {
+    const requirements = [
+      'socialAuthentication',
+      'registration',
+      'emailVerification',
+      'passwordReset',
+    ] as const
+    const missing = requirements.filter((feature) => !choices.features.includes(feature))
+    choices.features.push(...missing)
+    const prerequisites = missing.filter((feature) => feature !== 'socialAuthentication')
+    if (prerequisites.length)
+      log(`Social sign-in also requires these services: ${prerequisites.join(', ')}`)
   }
-  if (!registrationFieldsApplicable) choices.policy.registrationFields = []
+  // Selecting social sign-in can enable the registration service while ordinary signup stays closed.
+  if (!requestedRegistration && choices.policy.registration === 'open')
+    choices.policy.registration = 'closed'
+  const registrationFieldsApplicable = (
+    ['registration', 'invitations', 'emailPasswordManagement', 'socialAuthentication'] as const
+  ).some((feature) => choices.features.includes(feature))
   const verificationEnabled = choices.features.includes('emailVerification')
   if (!verificationEnabled) {
     choices.policy.verificationRequired = false
     choices.policy.unverifiedActions = []
   }
-  const managedGroups =
-    choices.mode === 'services'
-      ? ''
-      : await ask(
-          `Managed endpoint groups, comma separated (current: ${choices.managed.join(', ') || 'none'})`
-        )
-  choices.managed =
-    choices.mode === 'services'
-      ? []
-      : requireSelectedOptions(
-          managedGroups.trim() ||
-            (hasSavedChoices
-              ? choices.managed.filter((feature) => choices.features.includes(feature))
-              : choices.features
-            ).join(','),
-          'managed',
-          featureNames
-        )
-  const excluded = await ask(
-    `Managed endpoint exclusions, comma separated (current: ${choices.managedExcept?.join(', ') || 'none'}; blank to keep, none to remove)`
-  )
-  const exclusionsProvided = Boolean(excluded.trim())
-  if (excluded.toLowerCase() === 'none') {
+  let routes: RouteSelection
+  if (choices.mode === 'services') {
+    choices.managed = []
     choices.managedExcept = []
-  } else if (exclusionsProvided) {
-    choices.managedExcept = list(excluded) as NonNullable<SetupChoices['managedExcept']>
-  } else if (!choices.managed.length || !choices.authentication) {
-    choices.managedExcept = []
+    routes = { kind: 'services' }
+  } else {
+    const groups = await ask(
+      `Managed endpoint groups, comma separated (current: ${choices.managed.join(', ') || 'none'})`
+    )
+    choices.managed = requireSelectedOptions(
+      groups ||
+        (hasSavedChoices
+          ? choices.managed.filter((feature) => selectedGroups.includes(feature))
+          : selectedGroups
+        ).join(','),
+      'managed',
+      featureNames
+    )
+    if (social.kind === 'disabled')
+      choices.managed = choices.managed.filter((feature) => feature !== 'socialAuthentication')
+    else if (social.kind === 'explicit' && !choices.managed.includes('socialAuthentication'))
+      choices.managed.push('socialAuthentication')
+    const excluded = await ask(
+      `Managed endpoint exclusions, comma separated (current: ${choices.managedExcept?.join(', ') || 'none'}; blank to keep, none to remove)`
+    )
+    routes = { kind: 'managed', exclusions: excluded ? 'explicit' : 'saved' }
+    if (excluded.toLowerCase() === 'none') choices.managedExcept = []
+    else if (excluded)
+      choices.managedExcept = list(excluded) as NonNullable<SetupChoices['managedExcept']>
+    choices.routePrefix =
+      (await ask(`Managed route prefix (${choices.routePrefix})`)) || choices.routePrefix
   }
-  choices.routePrefix =
-    (await ask(`Managed route prefix (${choices.routePrefix})`)) || choices.routePrefix
   choices.user.model =
     (await ask(`User model import (${choices.user.model})`)) || choices.user.model
   choices.user.table = (await ask(`User table (${choices.user.table})`)) || choices.user.table
@@ -149,72 +174,81 @@ export async function collectSetupChoices(
     userIdTypes,
     choices.user.idType
   )
-  if (choices.features.includes('authentication') || choices.managed.length) {
-    const defaults = buildDefaultSetupChoices().authentication!
-    choices.authentication ??= structuredClone(defaults)
-    choices.authentication.strategy = answerChoice(
-      await ask(
-        `Existing guard strategy (session/access_tokens; current: ${choices.authentication.strategy})`
-      ),
+  const guardServices: SetupFeature[] = [
+    'authentication',
+    'magicLinkLogin',
+    'sessionManagement',
+    'socialAuthentication',
+  ]
+  if (
+    choices.managed.length ||
+    guardServices.some((feature) => choices.features.includes(feature))
+  ) {
+    const previous = saved.authentication
+    const currentStrategy = previous?.strategy ?? 'session'
+    const strategy = answerChoice(
+      await ask(`Existing guard strategy (session/access_tokens; current: ${currentStrategy})`),
       'authentication.strategy',
       guardStrategies,
-      choices.authentication.strategy
+      currentStrategy
     )
-    choices.authentication.guard =
-      (await ask(`Existing guard name (${choices.authentication.guard})`)) ||
-      choices.authentication.guard
-    if (choices.authentication.strategy === 'session') {
-      const session =
-        choices.authentication.session ??
-        structuredClone(
-          defaults.session ?? {
-            secureCookie: false,
-            csrf: false,
-            originChecked: false,
-            persistentStore: false,
-          }
-        )
-      choices.authentication.session = session
-      delete choices.authentication.token
-      session.secureCookie = await promptForConfirmation(
-        `Secure session cookie configured? (yes/no; current: ${session.secureCookie ? 'yes' : 'no'})`,
-        session.secureCookie
-      )
-      session.csrf = await promptForConfirmation(
-        `Shield CSRF protection configured? (yes/no; current: ${session.csrf ? 'yes' : 'no'})`,
-        session.csrf
-      )
-      session.originChecked = await promptForConfirmation(
-        `Trusted origin and proxy configuration verified? (yes/no; current: ${session.originChecked ? 'yes' : 'no'})`,
-        session.originChecked
-      )
-      session.persistentStore = await promptForConfirmation(
-        `Persistent session storage verified? (yes/no; current: ${session.persistentStore ? 'yes' : 'no'})`,
-        session.persistentStore
-      )
-    } else {
-      delete choices.authentication.session
-      const token = choices.authentication.token ?? {
-        revocation: false,
-        lifetime: '1h',
-        abilities: [],
+    const defaultGuard =
+      previous?.strategy === strategy ? previous.guard : strategy === 'session' ? 'web' : 'api'
+    const guard = (await ask(`Existing guard name (${defaultGuard})`)) || defaultGuard
+    const revocation = previous?.applicationRouteRevocation ?? false
+    if (strategy === 'session') {
+      const session = previous?.session ?? {
+        secureCookie: false,
+        csrf: false,
+        originChecked: false,
+        persistentStore: false,
       }
-      choices.authentication.token = {
-        revocation: await promptForConfirmation(
-          `Token revocation configured? (yes/no; current: ${token.revocation ? 'yes' : 'no'})`,
-          token.revocation
-        ),
-        lifetime: (await ask(`Token lifetime (${token.lifetime})`)) || token.lifetime,
-        abilities: list(
-          (await ask(
-            `Token abilities, comma separated (${token.abilities.join(', ') || 'none'})`
-          )) || token.abilities.join(',')
-        ),
+      choices.authentication = {
+        strategy,
+        guard,
+        session: {
+          secureCookie: await promptForConfirmation(
+            `Secure session cookie configured? (yes/no; current: ${session.secureCookie ? 'yes' : 'no'})`,
+            session.secureCookie
+          ),
+          csrf: await promptForConfirmation(
+            `Shield CSRF protection configured? (yes/no; current: ${session.csrf ? 'yes' : 'no'})`,
+            session.csrf
+          ),
+          originChecked: await promptForConfirmation(
+            `Trusted origin and proxy configuration verified? (yes/no; current: ${session.originChecked ? 'yes' : 'no'})`,
+            session.originChecked
+          ),
+          persistentStore: await promptForConfirmation(
+            `Persistent session storage verified? (yes/no; current: ${session.persistentStore ? 'yes' : 'no'})`,
+            session.persistentStore
+          ),
+        },
+        applicationRouteRevocation: revocation,
+      }
+    } else {
+      const token = previous?.token ?? { revocation: false, lifetime: '1h', abilities: [] }
+      choices.authentication = {
+        strategy,
+        guard,
+        token: {
+          revocation: await promptForConfirmation(
+            `Token revocation configured? (yes/no; current: ${token.revocation ? 'yes' : 'no'})`,
+            token.revocation
+          ),
+          lifetime: (await ask(`Token lifetime (${token.lifetime})`)) || token.lifetime,
+          abilities: list(
+            (await ask(
+              `Token abilities, comma separated (${token.abilities.join(', ') || 'none'})`
+            )) || token.abilities.join(',')
+          ),
+        },
+        applicationRouteRevocation: revocation,
       }
     }
     choices.authentication.applicationRouteRevocation = await promptForConfirmation(
-      `Application-owned protected routes use account revision checks? (yes/no; current: ${choices.authentication.applicationRouteRevocation ? 'yes' : 'no'})`,
-      choices.authentication.applicationRouteRevocation
+      `Application-owned protected routes use account revision checks? (yes/no; current: ${revocation ? 'yes' : 'no'})`,
+      revocation
     )
   } else {
     choices.authentication = null
@@ -295,7 +329,7 @@ export async function collectSetupChoices(
   } else {
     choices.mail = buildDefaultSetupChoices().mail
   }
-  const askRegistrationPolicy = async () => {
+  if (choices.features.includes('registration')) {
     choices.policy.registration = answerChoice(
       await ask(
         `Registration policy (open/closed/application; current: ${choices.policy.registration})`
@@ -305,16 +339,25 @@ export async function collectSetupChoices(
       choices.policy.registration
     )
   }
-  const registrationPolicyAsked =
-    registrationEnabled || choices.features.includes('socialAuthentication')
-  if (registrationPolicyAsked) await askRegistrationPolicy()
   const minLength = await ask(`New-password minimum length (${choices.policy.password.minLength})`)
-  if (minLength) choices.policy.password.minLength = Number(minLength)
+  if (minLength)
+    choices.policy.password.minLength = numberAnswer(
+      minLength,
+      'policy.password.minLength',
+      MIN_PASSWORD_LENGTH,
+      MAX_PASSWORD_LENGTH
+    )
   const maxLength = await ask(
     `New-password maximum length (${choices.policy.password.maxLength ?? 'none'}; blank to keep, none to remove)`
   )
   if (maxLength.trim().toLowerCase() === 'none') choices.policy.password.maxLength = null
-  else if (maxLength.trim()) choices.policy.password.maxLength = Number(maxLength)
+  else if (maxLength)
+    choices.policy.password.maxLength = numberAnswer(
+      maxLength,
+      'policy.password.maxLength',
+      choices.policy.password.minLength,
+      MAX_PASSWORD_LENGTH
+    )
   for (const key of ['letters', 'mixedCase', 'numbers', 'symbols'] as const)
     choices.policy.password[key] = await promptForConfirmation(
       `Require password ${key}? (yes/no; current: ${choices.policy.password[key] ? 'yes' : 'no'})`,
@@ -323,7 +366,8 @@ export async function collectSetupChoices(
   const minScore = await ask(
     `Password strength score (0-4; current: ${choices.policy.password.minScore})`
   )
-  if (minScore) choices.policy.password.minScore = Number(minScore)
+  if (minScore)
+    choices.policy.password.minScore = numberAnswer(minScore, 'policy.password.minScore', 0, 4)
   if (verificationEnabled) {
     choices.policy.verificationRequired = await promptForConfirmation(
       'Require verified email for account access? (yes/no)',
@@ -338,14 +382,23 @@ export async function collectSetupChoices(
       unverifiedActionNames
     )
   }
-  const askRegistrationFields = async () => {
+  if (registrationFieldsApplicable) {
     const registrationFields = await ask(
       `Additional profile fields for registration, invitations, email changes or social sign-in as JSON array (current: ${JSON.stringify(choices.policy.registrationFields)})`
     )
-    if (registrationFields) choices.policy.registrationFields = JSON.parse(registrationFields)
+    if (registrationFields) {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(registrationFields)
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error
+        throw new InvalidArgumentsException('policy.registrationFields: enter a valid JSON array')
+      }
+      choices.policy.registrationFields = parseRegistrationFields(parsed)
+    }
+  } else {
+    choices.policy.registrationFields = []
   }
-  if (registrationFieldsApplicable) await askRegistrationFields()
-  else choices.policy.registrationFields = []
   if (choices.authentication)
     choices.policy.accessRestrictionHook = await promptForConfirmation(
       `Application restricted-account policy callback provided? (yes/no; current: ${choices.policy.accessRestrictionHook ? 'yes' : 'no'})`,
@@ -356,14 +409,16 @@ export async function collectSetupChoices(
       `Application invitation permission callbacks provided? (yes/no; current: ${choices.policy.invitationPermissionHook ? 'yes' : 'no'})`,
       choices.policy.invitationPermissionHook
     )
-  await collectSocialChoices(choices, ask, log, savedRoutePrefix, savedStrategy)
-  // Naming a provider can turn social sign-in on; ask what it needs that was skipped above.
-  if (choices.features.includes('socialAuthentication')) {
-    if (!registrationPolicyAsked) await askRegistrationPolicy()
-    if (!registrationFieldsApplicable) await askRegistrationFields()
-  }
+  choices.social = await collectSocialChoices(social, choices, saved, ask, log)
   if (
-    !exclusionsProvided &&
+    routes.kind === 'managed' &&
+    routes.exclusions === 'saved' &&
+    (!choices.managed.length || !choices.authentication)
+  )
+    choices.managedExcept = []
+  if (
+    routes.kind === 'managed' &&
+    routes.exclusions === 'saved' &&
     /^\/(?:[\w-]+(?:\/[\w-]+)*)?$/.test(choices.routePrefix) &&
     choices.routePrefix !== '/'
   ) {
@@ -374,5 +429,5 @@ export async function collectSetupChoices(
       availableRoutes.has(name)
     )
   }
-  return choices
+  return requireSetupChoices(choices)
 }

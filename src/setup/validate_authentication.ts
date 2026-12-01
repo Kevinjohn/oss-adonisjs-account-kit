@@ -67,19 +67,13 @@ export function addAuthenticationDiagnostics(
       'Selected token guard must use the model accessTokens provider'
     )
   if (choices.authentication.strategy === 'session') {
-    if (!choices.authentication.session)
-      addSetupDiagnostic(
-        diagnostics,
-        'authentication.session',
-        'Describe cookie, CSRF, origin and session storage checks'
-      )
-    else if (production && Object.values(choices.authentication.session).some((v) => v !== true))
+    if (production && Object.values(choices.authentication.session).some((v) => v !== true))
       addSetupDiagnostic(
         diagnostics,
         'authentication.session',
         'Production requires secure cookie, CSRF, trusted origin and persistent storage verification'
       )
-  } else if (!choices.authentication.token?.revocation)
+  } else if (!choices.authentication.token.revocation)
     addSetupDiagnostic(
       diagnostics,
       'authentication.token.revocation',

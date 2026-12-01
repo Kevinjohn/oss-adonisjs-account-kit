@@ -1,10 +1,5 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import {
-  guardStrategies,
-  registrationAvailabilities,
-  setupModes,
-  type SetupChoices,
-} from './types.ts'
+import { registrationAvailabilities, setupModes, type SetupChoices } from './types.ts'
 import { DateTime } from 'luxon'
 import { expiresAt } from '../ttl.ts'
 import { socialProviderNames } from '../social_providers.ts'
@@ -29,15 +24,15 @@ function record(
   return value
 }
 
-function assertString(value: unknown, path: string): void {
+function assertString(value: unknown, path: string): asserts value is string {
   if (typeof value !== 'string') throw new InvalidArgumentsException(`${path}: expected a string`)
 }
 
-function assertBoolean(value: unknown, path: string): void {
+function assertBoolean(value: unknown, path: string): asserts value is boolean {
   if (typeof value !== 'boolean') throw new InvalidArgumentsException(`${path}: expected a boolean`)
 }
 
-function assertStringArray(value: unknown, path: string): void {
+function assertStringArray(value: unknown, path: string): asserts value is string[] {
   if (!Array.isArray(value) || value.some((item) => typeof item !== 'string'))
     throw new InvalidArgumentsException(`${path}: expected a string array`)
 }
@@ -51,8 +46,14 @@ export const fixedUserFields = {
   verifiedColumn: 'email_verified_at',
 } as const
 
-/** Drops each fixed field holding its supported value; any other value stays for validation. */
-function parseUser(input: unknown): Record<string, unknown> {
+export type LegacyUserField = keyof typeof fixedUserFields
+
+export type ParsedSetupChoices =
+  | { kind: 'valid'; choices: SetupChoices }
+  | { kind: 'legacy-user-fields'; choices: SetupChoices; fields: LegacyUserField[] }
+
+/** Separate incompatible historical fields from the choices that can be used or persisted. */
+function parseUser(input: unknown) {
   const user = record(
     input,
     'user',
@@ -60,11 +61,11 @@ function parseUser(input: unknown): Record<string, unknown> {
     Object.keys(fixedUserFields)
   )
   for (const [key, value] of Object.entries(user)) assertString(value, `user.${key}`)
-  return Object.fromEntries(
-    Object.entries(user).filter(
-      ([key, value]) => fixedUserFields[key as keyof typeof fixedUserFields] !== value
-    )
+  const fields = (Object.keys(fixedUserFields) as LegacyUserField[]).filter(
+    (key) => Object.hasOwn(user, key) && user[key] !== fixedUserFields[key]
   )
+  const { model, table, idType, adapter } = user
+  return { user: { model, table, idType, adapter } as SetupChoices['user'], fields }
 }
 
 function assertAuthenticationChoices(input: unknown): void {
@@ -76,13 +77,14 @@ function assertAuthenticationChoices(input: unknown): void {
     ['session', 'token']
   )
   assertString(auth.strategy, 'authentication.strategy')
-  if (!(guardStrategies as readonly string[]).includes(auth.strategy as string))
+  if (auth.strategy !== 'session' && auth.strategy !== 'access_tokens')
     throw new InvalidArgumentsException('authentication.strategy: choose session or access_tokens')
   assertString(auth.guard, 'authentication.guard')
   assertBoolean(auth.applicationRouteRevocation, 'authentication.applicationRouteRevocation')
-  const optional = input as Record<string, unknown>
-  if ('session' in optional) {
-    const session = record(optional.session, 'authentication.session', [
+  if (auth.strategy === 'session') {
+    if ('token' in auth)
+      throw new InvalidArgumentsException('authentication.token: only supported with access_tokens')
+    const session = record(auth.session, 'authentication.session', [
       'secureCookie',
       'csrf',
       'originChecked',
@@ -90,22 +92,26 @@ function assertAuthenticationChoices(input: unknown): void {
     ])
     for (const [key, value] of Object.entries(session))
       assertBoolean(value, `authentication.session.${key}`)
-  }
-  if ('token' in optional) {
-    const token = record(optional.token, 'authentication.token', [
-      'revocation',
-      'lifetime',
-      'abilities',
-    ])
+  } else {
+    if ('session' in auth)
+      throw new InvalidArgumentsException('authentication.session: only supported with session')
+    const tokenKeys = ['revocation', 'lifetime', 'abilities']
+    const token =
+      auth.token === undefined ? {} : record(auth.token, 'authentication.token', [], tokenKeys)
+    const missing = tokenKeys.filter((key) => !Object.hasOwn(token, key))
+    if (missing.length)
+      throw new InvalidArgumentsException(
+        `${missing.map((key) => `authentication.token.${key}`).join(', ')}: required fields are missing`
+      )
     assertBoolean(token.revocation, 'authentication.token.revocation')
     assertString(token.lifetime, 'authentication.token.lifetime')
     assertStringArray(token.abilities, 'authentication.token.abilities')
-    if ((token.abilities as string[]).some((value) => !value.trim()))
+    if (token.abilities.some((value) => !value.trim()))
       throw new InvalidArgumentsException(
         'authentication.token.abilities: ability names cannot be blank'
       )
     try {
-      expiresAt(DateTime.utc(), token.lifetime as string)
+      expiresAt(DateTime.utc(), token.lifetime)
     } catch {
       throw new InvalidArgumentsException(
         'authentication.token.lifetime: provide a supported positive duration'
@@ -146,22 +152,12 @@ function assertMailChoices(input: unknown): void {
   }
 }
 
-function assertPolicyChoices(input: unknown): void {
-  const policy = record(input, 'policy', [
-    'registration',
-    'registrationFields',
-    'password',
-    'verificationRequired',
-    'unverifiedActions',
-    'invitationPermissionHook',
-    'accessRestrictionHook',
-  ])
-  assertString(policy.registration, 'policy.registration')
-  if (!(registrationAvailabilities as readonly string[]).includes(policy.registration as string))
-    throw new InvalidArgumentsException('policy.registration: choose open, closed or application')
-  if (!Array.isArray(policy.registrationFields))
+export function parseRegistrationFields(
+  input: unknown
+): SetupChoices['policy']['registrationFields'] {
+  if (!Array.isArray(input))
     throw new InvalidArgumentsException('policy.registrationFields: expected an array')
-  for (const [index, inputField] of policy.registrationFields.entries()) {
+  for (const [index, inputField] of input.entries()) {
     const field = record(
       inputField,
       `policy.registrationFields.${index}`,
@@ -176,6 +172,23 @@ function assertPolicyChoices(input: unknown): void {
         `policy.registrationFields.${index}.maxLength: expected a number`
       )
   }
+  return input as SetupChoices['policy']['registrationFields']
+}
+
+function assertPolicyChoices(input: unknown): void {
+  const policy = record(input, 'policy', [
+    'registration',
+    'registrationFields',
+    'password',
+    'verificationRequired',
+    'unverifiedActions',
+    'invitationPermissionHook',
+    'accessRestrictionHook',
+  ])
+  assertString(policy.registration, 'policy.registration')
+  if (!(registrationAvailabilities as readonly string[]).includes(policy.registration as string))
+    throw new InvalidArgumentsException('policy.registration: choose open, closed or application')
+  parseRegistrationFields(policy.registrationFields)
   assertStringArray(policy.unverifiedActions, 'policy.unverifiedActions')
   for (const key of ['verificationRequired', 'invitationPermissionHook', 'accessRestrictionHook'])
     assertBoolean(policy[key], `policy.${key}`)
@@ -229,7 +242,7 @@ function assertSocialChoices(input: unknown): void {
 }
 
 /** Reject unknown fields so a deployment secret cannot be silently written to the setup file. */
-export function requireSetupChoices(input: unknown): SetupChoices {
+export function parseSetupChoices(input: unknown): ParsedSetupChoices {
   const root = record(
     input,
     'setup',
@@ -255,10 +268,22 @@ export function requireSetupChoices(input: unknown): SetupChoices {
     throw new InvalidArgumentsException('mode: choose services or managed')
   if (root.version !== 1) throw new InvalidArgumentsException('version: expected 1')
   assertString(root.routePrefix, 'routePrefix')
-  const user = parseUser(root.user)
+  const { user, fields } = parseUser(root.user)
   assertAuthenticationChoices(root.authentication)
   assertMailChoices(root.mail)
   assertPolicyChoices(root.policy)
   assertSocialChoices(root.social)
-  return { ...root, user } as unknown as SetupChoices
+  const choices = { ...root, user } as SetupChoices
+  return fields.length
+    ? { kind: 'legacy-user-fields', choices, fields }
+    : { kind: 'valid', choices }
+}
+
+export function requireSetupChoices(input: unknown): SetupChoices {
+  const result = parseSetupChoices(input)
+  if (result.kind === 'legacy-user-fields')
+    throw new InvalidArgumentsException(
+      `${result.fields.map((field) => `user.${field}`).join(', ')}: use the supported built-in field values`
+    )
+  return result.choices
 }

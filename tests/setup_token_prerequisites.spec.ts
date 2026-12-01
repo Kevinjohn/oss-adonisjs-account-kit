@@ -13,10 +13,12 @@ test.group('setup token prerequisites', (group) => {
     assert,
   }) => {
     const { root, choices } = await fixture()
-    choices.authentication!.strategy = 'access_tokens'
-    choices.authentication!.guard = 'api'
-    delete choices.authentication!.session
-    choices.authentication!.token = { revocation: true, lifetime: '1d', abilities: ['*'] }
+    choices.authentication = {
+      strategy: 'access_tokens',
+      guard: 'api',
+      token: { revocation: true, lifetime: '1d', abilities: ['*'] },
+      applicationRouteRevocation: choices.authentication!.applicationRouteRevocation,
+    }
     const modelPath = join(root, 'app/models/user.ts')
     const authPath = join(root, 'config/auth.ts')
     const nativeModel = await readFile(modelPath, 'utf8')
@@ -131,14 +133,16 @@ test.group('setup token prerequisites', (group) => {
       JSON.stringify(aliasedGuard.diagnostics)
     )
 
-    choices.authentication!.strategy = 'session'
-    choices.authentication!.guard = 'web'
-    delete choices.authentication!.token
-    choices.authentication!.session = {
-      secureCookie: true,
-      csrf: true,
-      originChecked: true,
-      persistentStore: true,
+    choices.authentication = {
+      strategy: 'session',
+      guard: 'web',
+      session: {
+        secureCookie: true,
+        csrf: true,
+        originChecked: true,
+        persistentStore: true,
+      },
+      applicationRouteRevocation: choices.authentication!.applicationRouteRevocation,
     }
     await writeFile(modelPath, nativeModel.replace('DbAccessTokensProvider.forModel(User)', '{}'))
     const session = await planSetup(choices, await inspectSetup(root), {

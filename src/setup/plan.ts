@@ -2,7 +2,7 @@ import { migrationNames, buildMigrationTemplateData } from './migration_definiti
 import { orderMigrations } from './migration_order.ts'
 import { defaultMigrationDirectory } from './migration_paths.ts'
 import type { SetupChoices, SetupFileChange, SetupInspection, SetupPlan } from './types.ts'
-import { requireSetupChoices } from './parse.ts'
+import { parseSetupChoices, type ParsedSetupChoices } from './parse.ts'
 import { parseSetupSource } from './ts_source.ts'
 import { hasEmailFlow, planSelectedManagedRoutes, addSetupDiagnostic, envName } from './shared.ts'
 import { collectSetupDiagnostics, type RetirementInventory } from './validate.ts'
@@ -37,21 +37,31 @@ import { resolveSelectedEnvironmentValue } from './selected_environment.ts'
 import { E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE } from '../errors.ts'
 import type { SelectedSetupOrigins } from './diagnostics.ts'
 
+type PlanOptions = {
+  apply?: boolean
+  production?: boolean
+  timestamp?: number
+  retirementImpact?: SetupPlan['retirementImpact']
+  retirementMaintenanceWindow?: boolean
+  runtimeInventoryUnavailable?: boolean
+  /** Deployment values read for readiness and callback URLs. */
+  env?: NodeJS.ProcessEnv
+}
+
 export async function planSetup(
-  choices: SetupChoices,
+  input: unknown,
   state: SetupInspection,
-  options: {
-    apply?: boolean
-    production?: boolean
-    timestamp?: number
-    retirementImpact?: SetupPlan['retirementImpact']
-    retirementMaintenanceWindow?: boolean
-    runtimeInventoryUnavailable?: boolean
-    /** Deployment values read for readiness and callback URLs. */
-    env?: NodeJS.ProcessEnv
-  } = {}
+  options: PlanOptions = {}
 ): Promise<SetupPlan> {
-  choices = requireSetupChoices(choices)
+  return planParsedSetup(parseSetupChoices(input), state, options)
+}
+
+export async function planParsedSetup(
+  parsed: ParsedSetupChoices,
+  state: SetupInspection,
+  options: PlanOptions = {}
+): Promise<SetupPlan> {
+  const { choices } = parsed
   const env = options.env ?? {}
   const selectedOrigins: SelectedSetupOrigins = { values: {}, errors: {} }
   const originNames = new Set<string>()
@@ -63,9 +73,20 @@ export async function planSetup(
       for (const name of [choices.mail.senderEnv, choices.mail.transportEnv])
         if (name) originNames.add(name)
   }
-  if (choices.social.status === 'enabled') originNames.add(choices.social.callbackOriginEnv)
+  const selectedNames = new Set(originNames)
+  if (choices.social.status === 'enabled') {
+    originNames.add(choices.social.callbackOriginEnv)
+    selectedNames.add(choices.social.callbackOriginEnv)
+    for (const provider of choices.social.providers) {
+      const refs = choices.social.credentials[provider]
+      if (refs) {
+        selectedNames.add(refs.clientIdEnv)
+        selectedNames.add(refs.clientSecretEnv)
+      }
+    }
+  }
   await Promise.all(
-    [...originNames]
+    [...selectedNames]
       .filter((name) => envName.test(name))
       .map(async (name) => {
         try {
@@ -85,13 +106,18 @@ export async function planSetup(
   const inventory: RetirementInventory = options.runtimeInventoryUnavailable
     ? { runtimeInventoryUnavailable: true, retirementImpact: null }
     : { runtimeInventoryUnavailable: false, retirementImpact: options.retirementImpact ?? null }
-  const diagnostics = collectSetupDiagnostics(choices, state, {
-    production: options.production ?? false,
-    env,
-    selectedOrigins,
-    ...inventory,
-    retirementMaintenanceWindow: options.retirementMaintenanceWindow ?? false,
-  })
+  const diagnostics = collectSetupDiagnostics(
+    choices,
+    state,
+    {
+      production: options.production ?? false,
+      env,
+      selectedOrigins,
+      ...inventory,
+      retirementMaintenanceWindow: options.retirementMaintenanceWindow ?? false,
+    },
+    parsed.kind === 'legacy-user-fields' ? parsed.fields : []
+  )
   // Generators assume valid choices. When validation has already reported an error for the
   // choices a generator reads, its failure leaves the file out instead of hiding that report.
   // Any other failure is a setup bug and still throws.
@@ -105,7 +131,8 @@ export async function planSetup(
       if (
         diagnostics.some(
           ({ field, severity }) =>
-            severity === 'error' && reads.some((prefix) => field.startsWith(prefix))
+            severity === 'error' &&
+            reads.some((prefix) => field === prefix || field.startsWith(`${prefix}.`))
         )
       )
         return null
@@ -120,35 +147,65 @@ export async function planSetup(
     ? state.existingChoices
     : retainedChoices
   const previousChoices = state.existingChoices
-  let previousConfig = previousChoices ? generateAccountConfigSource(previousChoices) : null
-  if (previousChoices) {
-    // Older guided files omitted the diagnostic label. Match the entire old template
-    // before treating the file as setup-owned.
-    const legacyConfig = generateAccountConfigSource(previousChoices, {
-      includeBackendOriginSetting: false,
-    })
-    if (state.files['config/account_kit.ts'] === legacyConfig) previousConfig = legacyConfig
+  const accountFields = ['features', 'authentication', 'user', 'policy', 'mail', 'social']
+  const accountConfig = await generateIfInputsAllow(accountFields, () =>
+    generateAccountConfigSource(choices)
+  )
+  if (accountConfig !== null) {
+    let previousConfig = previousChoices
+      ? await generateIfInputsAllow(accountFields, () =>
+          generateAccountConfigSource(previousChoices)
+        )
+      : null
+    if (previousChoices) {
+      // Older guided files omitted the diagnostic label. Match the entire old template
+      // before treating the file as setup-owned.
+      const legacyConfig = await generateIfInputsAllow(accountFields, () =>
+        generateAccountConfigSource(previousChoices, {
+          includeBackendOriginSetting: false,
+        })
+      )
+      if (state.files['config/account_kit.ts'] === legacyConfig) previousConfig = legacyConfig
+    }
+    recordOwnedChange(
+      changes,
+      state,
+      'config/account_kit.ts',
+      accountConfig,
+      previousConfig,
+      'Configure selected services, account access callbacks and notification adapters'
+    )
   }
-  recordOwnedChange(
-    changes,
-    state,
-    'config/account_kit.ts',
-    generateAccountConfigSource(choices),
-    previousConfig,
-    'Configure selected services, account access callbacks and notification adapters'
+  const environmentFields = ['features', 'mail', 'social']
+  const environment = await generateIfInputsAllow(environmentFields, () =>
+    generateEnvironmentTemplate(choices)
   )
-  recordOwnedChange(
-    changes,
-    state,
-    '.env.account-kit.example',
-    generateEnvironmentTemplate(choices),
-    state.existingChoices ? generateEnvironmentTemplate(state.existingChoices) : null,
-    'Document deployment references'
-  )
+  if (environment !== null) {
+    let previousEnvironment = previousChoices
+      ? await generateIfInputsAllow(environmentFields, () =>
+          generateEnvironmentTemplate(previousChoices)
+        )
+      : null
+    if (previousChoices?.mail.integration === 'custom') {
+      const legacyEnvironment = await generateIfInputsAllow(environmentFields, () =>
+        generateEnvironmentTemplate(previousChoices, { includeCustomMailReferences: true })
+      )
+      if (state.files['.env.account-kit.example'] === legacyEnvironment)
+        previousEnvironment = legacyEnvironment
+    }
+    recordOwnedChange(
+      changes,
+      state,
+      '.env.account-kit.example',
+      environment,
+      previousEnvironment,
+      'Document deployment references'
+    )
+  }
   await planSessionConfigIntegration(changes, state, choices, diagnostics, env)
   if (choices.social.status === 'enabled') {
     if (state.files['config/ally.ts'] === undefined) {
-      const ally = await generateIfInputsAllow(['social.'], () => generateAllyConfigSource(choices))
+      const ally = await generateIfInputsAllow(['social'], () => generateAllyConfigSource(choices))
       if (ally !== null)
         addChange(
           changes,
@@ -158,7 +215,7 @@ export async function planSetup(
           'Configure selected Ally providers using deployment references and exact callbacks'
         )
     } else if (await ownsAllyConfig(state, choices)) {
-      const ally = await generateIfInputsAllow(['social.'], () => generateAllyConfigSource(choices))
+      const ally = await generateIfInputsAllow(['social'], () => generateAllyConfigSource(choices))
       if (ally !== null)
         recordOwnedChange(
           changes,
@@ -202,7 +259,7 @@ export async function planSetup(
     await planSession(choices, state, diagnostics, { ...options, env })
   }
   const migrationTimestamp = options.timestamp ?? Date.now()
-  const schema = await generateIfInputsAllow(['user.'], () =>
+  const schema = await generateIfInputsAllow(['user'], () =>
     buildMigrationTemplateData(choices.user.table, choices.user.idType)
   )
   // Template reads sit outside `generateIfInputsAllow` and run without a schema: no reported choice explains
@@ -321,7 +378,7 @@ export async function planSetup(
     env: {
       ...env,
       ...Object.fromEntries(
-        Object.entries(selectedOrigins.values).map(([name, value]) => [name, value ?? undefined])
+        [...originNames].map((name) => [name, selectedOrigins.values[name] ?? undefined])
       ),
     },
   })

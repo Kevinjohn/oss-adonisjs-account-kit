@@ -341,7 +341,12 @@ test.group('setup model metadata', () => {
           ({ field, severity }) => field === 'user.table' && severity === 'error'
         )
       )
-      choices.authentication!.strategy = 'access_tokens'
+      choices.authentication = {
+        strategy: 'access_tokens',
+        guard: 'api',
+        token: { revocation: true, lifetime: '7d', abilities: ['*'] },
+        applicationRouteRevocation: choices.authentication!.applicationRouteRevocation,
+      }
       const missingTokens = await planSetup(choices, state)
       assert.isTrue(
         missingTokens.diagnostics.some(
@@ -371,7 +376,13 @@ export default class User extends BaseModel { static table = 'users'; static '\u
           )
         )
       }
-      choices.authentication!.strategy = 'access_tokens'
+      const sessionAuthentication = choices.authentication
+      choices.authentication = {
+        strategy: 'access_tokens',
+        guard: 'api',
+        token: { revocation: true, lifetime: '7d', abilities: ['*'] },
+        applicationRouteRevocation: choices.authentication!.applicationRouteRevocation,
+      }
       await writeFile(
         model,
         "import { BaseModel } from '@adonisjs/lucid/orm'\nexport default class User extends BaseModel { static accessTokens = tokens; static { this.accessTokens = otherTokens } }"
@@ -382,7 +393,7 @@ export default class User extends BaseModel { static table = 'users'; static '\u
           ({ field, severity }) => field === 'user.model' && severity === 'error'
         )
       )
-      choices.authentication!.strategy = 'session'
+      choices.authentication = sessionAuthentication
       await writeFile(
         model,
         "export default class User extends BaseModel { static table = 'users' }"

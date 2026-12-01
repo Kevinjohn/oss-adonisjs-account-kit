@@ -99,7 +99,7 @@ export function generateAccountConfigSource(
           '  authentication: {',
           `    strategy: ${JSON.stringify(choices.authentication.strategy)},`,
           `    guard: ${JSON.stringify(choices.authentication.guard)},`,
-          ...(choices.authentication.strategy === 'access_tokens' && choices.authentication.token
+          ...(choices.authentication.strategy === 'access_tokens'
             ? [
                 `    tokenExpiresIn: ${JSON.stringify(choices.authentication.token.lifetime)},`,
                 `    tokenAbilities: ${JSON.stringify(choices.authentication.token.abilities)},`,

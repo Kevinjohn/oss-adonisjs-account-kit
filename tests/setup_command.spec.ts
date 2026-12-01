@@ -263,6 +263,60 @@ test.group('setup Ace command', (group) => {
       assert.isEmpty(outcome.reports)
     })
 
+  test('Ace rejects an input file with incomplete token choices before writing', async ({
+    assert,
+  }) => {
+    const { choices, root } = await fixture()
+    const input = join(root, 'choices.json')
+    await writeFile(
+      input,
+      JSON.stringify({
+        ...choices,
+        authentication: {
+          strategy: 'access_tokens',
+          guard: 'api',
+          applicationRouteRevocation: true,
+          token: { lifetime: '7d' },
+        },
+      })
+    )
+    const ignitor = retirementIgnitor(root, async () => {
+      throw new Error('unexpected retirement inventory')
+    })
+    const outcome = await runSetup(ignitor, [`--input=${input}`, '--apply'])
+    assert.instanceOf(outcome.error, InvalidArgumentsException)
+    assert.include(
+      (outcome.error as Error).message,
+      'authentication.token.revocation, authentication.token.abilities'
+    )
+    assert.isEmpty(outcome.reports)
+    assert.notInclude(await readdir(join(root, 'config')), 'account_kit_setup.json')
+  })
+
+  test('Ace reports invalid historical user fields through the plan', async ({ assert }) => {
+    const { choices, root } = await fixture()
+    const input = join(root, 'choices.json')
+    await writeFile(
+      input,
+      JSON.stringify({
+        ...choices,
+        user: { ...choices.user, connection: 'external', emailColumn: 'login_email' },
+      })
+    )
+    const ignitor = retirementIgnitor(root, async () => {
+      throw new Error('unexpected retirement inventory')
+    })
+    const outcome = await runSetup(ignitor, [`--input=${input}`, '--apply'])
+    assert.equal(outcome.exitCode, 1)
+    assert.isUndefined(outcome.error)
+    assert.lengthOf(outcome.reports, 1)
+    assert.includeMembers(
+      outcome.reports[0].diagnostics.map(({ field }) => field),
+      ['user', 'user.connection']
+    )
+    assert.notInclude(await readdir(join(root, 'config')), 'account_kit_setup.json')
+  })
+
   test('explicit input choices take precedence over saved choices without prompting', async ({
     assert,
   }) => {

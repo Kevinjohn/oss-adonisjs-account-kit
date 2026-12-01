@@ -59,23 +59,27 @@ test.group('setup social providers', (group) => {
       ({ path }) => path === 'app/middleware/account_kit_proof_headers_middleware.ts'
     )!.content
     assert.include(sessionHeaders, 'strategy: "session"')
-    choices.authentication!.strategy = 'access_tokens'
-    choices.authentication!.guard = 'api'
-    delete choices.authentication!.session
-    choices.authentication!.token = { revocation: true, lifetime: '7d', abilities: ['*'] }
+    choices.authentication = {
+      strategy: 'access_tokens',
+      guard: 'api',
+      token: { revocation: true, lifetime: '7d', abilities: ['*'] },
+      applicationRouteRevocation: choices.authentication!.applicationRouteRevocation,
+    }
     const tokenPlan = await planSetup(choices, await inspectSetup(root), { timestamp: 1234 })
     const tokenHeaders = tokenPlan.changes.find(
       ({ path }) => path === 'app/middleware/account_kit_proof_headers_middleware.ts'
     )!.content
     assert.include(tokenHeaders, 'strategy: "access_tokens"')
-    choices.authentication!.strategy = 'session'
-    choices.authentication!.guard = 'web'
-    delete choices.authentication!.token
-    choices.authentication!.session = {
-      secureCookie: true,
-      csrf: true,
-      originChecked: true,
-      persistentStore: true,
+    choices.authentication = {
+      strategy: 'session',
+      guard: 'web',
+      session: {
+        secureCookie: true,
+        csrf: true,
+        originChecked: true,
+        persistentStore: true,
+      },
+      applicationRouteRevocation: choices.authentication!.applicationRouteRevocation,
     }
     assert.notInclude(
       withFallback.diagnostics.map(({ field }) => field),
@@ -248,6 +252,43 @@ test.group('setup social providers', (group) => {
     assert.include(
       missingPlan.diagnostics.find(({ field }) => field === 'dependencies.@adonisjs/ally')?.message,
       'Install @adonisjs/ally explicitly'
+    )
+  })
+
+  test('selected social credentials use dotenv profiles and explicit overrides without exposing values', async ({
+    assert,
+  }) => {
+    const { choices, root } = await fixture()
+    choices.features.push('socialAuthentication', 'registration', 'emailVerification')
+    choices.managed.push('socialAuthentication')
+    choices.social = {
+      status: 'enabled',
+      providers: ['github'],
+      callbackOriginEnv: 'ACCOUNT_KIT_SOCIAL_ORIGIN',
+      callbackPath: '/account/auth/oauth/{provider}/callback',
+      credentials: {
+        github: { clientIdEnv: 'GITHUB_CLIENT_ID', clientSecretEnv: 'GITHUB_CLIENT_SECRET' },
+      },
+    }
+    await writeFile(join(root, '.env'), 'GITHUB_CLIENT_ID=batcave-client\n')
+    await writeFile(join(root, '.env.staging.local'), 'GITHUB_CLIENT_SECRET=fortress-secret\n')
+    const state = await inspectSetup(root)
+    const plan = await planSetup(choices, state, { env: { NODE_ENV: 'staging' } })
+    assert.deepEqual(
+      plan.diagnostics.filter(({ field }) => field.startsWith('social.credentials')),
+      []
+    )
+    for (const value of ['batcave-client', 'fortress-secret'])
+      assert.notInclude(JSON.stringify(plan), value)
+
+    const overridden = await planSetup(choices, state, {
+      env: { NODE_ENV: 'staging', GITHUB_CLIENT_SECRET: '' },
+    })
+    assert.deepEqual(
+      overridden.diagnostics
+        .filter(({ field }) => field.startsWith('social.credentials'))
+        .map(({ field }) => field),
+      ['social.credentials.github.clientSecretEnv']
     )
   })
 
