@@ -249,7 +249,7 @@ test.group('social continuation and handoff', (group) => {
       continuation: pending.continuation,
       email: user.email,
     })
-    assert.deepEqual(result, { status: 'link_required' })
+    assert.deepEqual(result, { kind: 'link_required', status: 'link_required' })
     assert.lengthOf(await kit.db.from('users'), 1)
   })
 
@@ -374,7 +374,7 @@ test.group('social continuation and handoff', (group) => {
       continuation: third,
       email: 'first@example.test',
     })
-    assert.deepEqual(existing, { status: 'link_required' })
+    assert.deepEqual(existing, { kind: 'link_required', status: 'link_required' })
     assert.lengthOf(await kit.db.from('users'), 1)
   })
 

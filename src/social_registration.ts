@@ -10,8 +10,13 @@ import {
   E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID,
 } from './errors.ts'
 import { sendSocialActivation } from './social_activation.ts'
-import { consumeState, isIdentityConflict } from './social_callback.ts'
-import { requireProviderProfile, createAccount } from './social_account_creation.ts'
+import { isIdentityConflict } from './social_callback.ts'
+import { consumeState } from './social_transactions.ts'
+import {
+  requireProviderProfile,
+  createAccount,
+  socialAddressIsTaken,
+} from './social_account_creation.ts'
 import {
   listEnabledSocialProviders,
   type Dependencies,
@@ -32,13 +37,14 @@ export async function completeRegistration(
     ) => Promise<void>
   }
 ): Promise<SocialCallbackResult> {
+  let userCreateFailure: unknown
   let settled: Awaited<ReturnType<typeof settleCommitted<SocialTransactionResult>>>
   try {
     settled = await settleCommitted(
       transaction(deps.db, async (trx): Promise<SocialTransactionResult> => {
+        userCreateFailure = undefined
         const state = await consumeState(trx, input.continuation)
-        if (state.intent !== 'registration' || !state.provider_user_id)
-          throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
+        if (state.intent !== 'registration') throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
         if (!listEnabledSocialProviders(deps.config).includes(state.provider))
           throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
         const email = state.email ?? input.email
@@ -46,20 +52,23 @@ export async function completeRegistration(
         const profile = requireProviderProfile({
           subject: state.provider_user_id,
           email,
-          emailVerified: state.email !== null && Boolean(state.email_verified),
+          emailVerified: state.email_verified,
           name: state.name,
           nickname: state.nickname,
           avatarUrl: state.avatar_url,
         })
-        if (await deps.config.users.findByEmail(profile.email!, trx))
-          return { result: { status: 'link_required' } }
+        if (await socialAddressIsTaken(deps, trx, profile.email!))
+          return { result: { kind: 'link_required', status: 'link_required' } }
         const created = await createAccount(
           deps,
           trx,
           state.provider,
           profile,
           input.registrationData,
-          input.admit
+          input.admit,
+          (error) => {
+            userCreateFailure = error
+          }
         )
         const accepted =
           created.invitationIds.length > 0
@@ -67,7 +76,11 @@ export async function completeRegistration(
             : undefined
         if (!profile.emailVerified) {
           return {
-            result: { status: 'new', emailVerificationRequired: true },
+            result: {
+              kind: 'verification_required',
+              status: 'new',
+              emailVerificationRequired: true,
+            },
             unverified: created.user.id,
             accepted,
           }
@@ -75,12 +88,13 @@ export async function completeRegistration(
         return {
           accepted,
           result: {
+            kind: 'handoff',
             status: 'new',
             userId: created.user.id,
             handoffCode: await createHandoff(
               trx,
               deps.config,
-              created.user.id,
+              created.user,
               created.relation.id,
               state.client_challenge
             ),
@@ -90,8 +104,10 @@ export async function completeRegistration(
     )
   } catch (error) {
     if (isIdentityConflict(error)) throw new E_ACCOUNT_KIT_SOCIAL_IDENTITY_ALREADY_LINKED()
-    if (await isUserEmailUniqueViolation(error, deps.config, deps.db))
-      return { status: 'link_required' }
+    if (await isUserEmailUniqueViolation(error, deps.config, deps.db)) {
+      if (error === userCreateFailure) return { kind: 'link_required', status: 'link_required' }
+      throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
+    }
     throw error
   }
   const { result, unverified, accepted } = settled.value

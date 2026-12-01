@@ -358,8 +358,8 @@ test('committed API migrations support the default users table with integer IDs'
     await kit.db.table('social_transactions').insert({
       hash: `social-transaction-${idType}`,
       provider: 'example',
-      intent: 'login',
-      client_challenge: 'challenge',
+      intent: 'link',
+      client_challenge: 'c'.repeat(43),
       user_id: userId,
       expires_at: later,
       created_at: now,
@@ -367,7 +367,7 @@ test('committed API migrations support the default users table with integer IDs'
     await kit.db.table('social_sensitive_proofs').insert({
       hash: `proof-${idType}`,
       user_id: userId,
-      purpose: 'password-change',
+      purpose: 'password_change',
       expires_at: later,
       created_at: now,
     })

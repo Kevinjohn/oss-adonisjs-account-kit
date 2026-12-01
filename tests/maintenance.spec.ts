@@ -64,6 +64,7 @@ test.group('expired-token pruning', (group) => {
       'socialHandoffCodes|1',
       'loginLinks|0',
       'sessions|0',
+      'socialIdentities|1',
     ]
     await kernel.exec('account-kit:prune', ['--dry-run'])
     assert.deepEqual(output(), ['[ blue(info) ] Expired rows (dry run, nothing deleted)', ...rows])
@@ -84,7 +85,7 @@ test.group('expired-token pruning', (group) => {
     ]) {
       assert.lengthOf(await kit.db.from(table), 0)
     }
-    assert.lengthOf(await kit.db.from('social_identities'), 1)
+    assert.lengthOf(await kit.db.from('social_identities'), 0)
   })
 
   test('Ace dry run distinguishes partial scans, unvisited tables and complete zero counts', async ({
@@ -127,6 +128,7 @@ test.group('expired-token pruning', (group) => {
         'socialHandoffCodes|Not scanned',
         'loginLinks|Not scanned',
         'sessions|Not scanned',
+        'socialIdentities|Not scanned',
       ]
     )
     kernel.ui.logger.flushLogs()
@@ -146,6 +148,7 @@ test.group('expired-token pruning', (group) => {
         'socialHandoffCodes|0',
         'loginLinks|0',
         'sessions|0',
+        'socialIdentities|0',
       ]
     )
     assert.lengthOf(await kit.db.from('account_invitations'), 2)
@@ -201,6 +204,7 @@ test.group('expired-token pruning', (group) => {
       socialHandoffCodes: 0,
       loginLinks: 1,
       sessions: 0,
+      socialIdentities: 0,
     }
     assert.deepEqual(await pruneExpired(kit.db, { batchSize: 1, dryRun: true }), expected)
     assert.lengthOf(await kit.db.from('password_reset_tokens'), 2)
@@ -214,6 +218,7 @@ test.group('expired-token pruning', (group) => {
       socialHandoffCodes: 0,
       loginLinks: 0,
       sessions: 0,
+      socialIdentities: 0,
     })
     assert.lengthOf(await kit.db.from('password_reset_tokens'), 1)
     assert.lengthOf(await kit.db.from('account_invitations'), 1)
@@ -307,6 +312,7 @@ test.group('expired-token pruning', (group) => {
       socialHandoffCodes: 0,
       loginLinks: 0,
       sessions: 0,
+      socialIdentities: 0,
     })
     assert.deepEqual(await pruneExpired(kit.db, { batchSize: 1, maxBatches: 1 }), {
       recovery: 0,
@@ -317,6 +323,7 @@ test.group('expired-token pruning', (group) => {
       socialHandoffCodes: 0,
       loginLinks: 0,
       sessions: 0,
+      socialIdentities: 0,
     })
   })
 

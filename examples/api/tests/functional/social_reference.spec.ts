@@ -10,6 +10,7 @@ import { setSocialFixture } from '#tests/helpers/social_provider_fixture'
 import { ACCESS_TOKENS_ONLY, isSessionStrategy } from '#tests/helpers/strategy'
 import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
+import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
 
 test.group('Social reference', (group) => {
@@ -240,6 +241,7 @@ test.group('Social reference', (group) => {
     const user = await User.create({
       fullName: 'Social Linking User',
       email: `link-social-${randomUUID()}@example.test`,
+      emailVerifiedAt: DateTime.utc(),
       password: 'OriginalPass123!',
     })
     const login = await client.post('/api/v1/auth/login').json({
@@ -349,7 +351,7 @@ test.group('Social reference', (group) => {
     const wrongPurposeProof = await client
       .post('/api/v1/account/social/proof')
       .bearerToken(token)
-      .json({ password: 'OriginalPass123!', purpose: 'email_change' })
+      .json({ password: 'OriginalPass123!', purpose: 'social_link' })
     assert.equal(wrongPurposeProof.status(), 200)
     const wrongProof = await client
       .delete(`/api/v1/account/social/${social[0].id}`)

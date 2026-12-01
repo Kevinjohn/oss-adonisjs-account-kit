@@ -8,6 +8,7 @@
 - Expose the kept sign-in’s credential revision on inactive address correction results and committed errors. Report actual corrections through `registration.email_corrected` and active address change requests through `email_change.requested`.
 - Exclude expired sent invitations and obsolete pending proof records from account exports.
 - Guide setup through matching guard settings and social prerequisites, diagnose unsupported historical fields, and check selected social credentials in deployment environment files. Custom mail templates omit unused sender and mailer references.
+- Social authentication service results expose a `kind` discriminator. Managed HTTP status fields remain compatible and successful managed social sign-ins apply the account representation extension.
 
 ### Fixed
 
@@ -21,6 +22,9 @@
 - Let active accounts with no pending address or verification timestamp confirm their stored address through activation or password reset. Keep outstanding activation proofs on unclaimed accounts when they change passwords.
 - Use the verification lifetime for inactive address corrections and apply the matching proof cooldown on retries. New verification token tables reject unsupported proof purposes.
 - Refuse activation resend while an unconfirmed account has a pending address change, preserving its email-change proof.
+- Enforce social callback intent and proof state, bind activation to the account's current address, and remove pending callback state when provider URL generation fails.
+- Preserve confirmed relationships during activation and pruning, remove abandoned pending identities, and clear outstanding social handoffs during credential invalidation.
+- Restrict password proofs to usable social actions and enforce the account access policy before committing verified social signup or issuing a handoff.
 
 ## 0.14.0 - 2026-12-01
 

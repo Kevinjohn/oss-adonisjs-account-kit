@@ -8,10 +8,16 @@ import { buildAccountProjection } from './account_projection.ts'
 import { lockUser, transaction } from './db.ts'
 import { consumeRows } from './consume_rows.ts'
 import { isClientVerifier, verifierMatches } from './client_challenge.ts'
-import { E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID } from './errors.ts'
+import {
+  E_ACCOUNT_KIT,
+  E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID,
+  E_ACCOUNT_KIT_SOCIAL_USER_NOT_FOUND,
+  isCommittedFailure,
+} from './errors.ts'
 import { listEnabledSocialProviders, readSqlTimestamp, type Dependencies } from './social_shared.ts'
 import { generateToken, hashToken, isTokenShaped } from './tokens.ts'
 import type {
+  AccountUser,
   AuthenticationGuard,
   CurrentAccount,
   ResolvedConfig,
@@ -23,10 +29,20 @@ import type {
 export async function createHandoff(
   trx: Trx,
   config: ResolvedConfig,
-  userId: UserId,
+  user: AccountUser,
   socialIdentityId: number,
   clientChallenge: string
 ): Promise<string> {
+  let allowed: boolean
+  try {
+    allowed = requireAccountAccessDecision(await config.authentication!.canAccess(user, trx))
+  } catch (cause) {
+    if (isCommittedFailure(cause))
+      throw new E_ACCOUNT_KIT('Social handoff access policy failed before commit', { cause })
+    throw cause
+  }
+  if (!allowed) throw new E_ACCOUNT_KIT_SOCIAL_USER_NOT_FOUND()
+  const userId = user.id
   const code = generateToken(32)
   await trx.table('social_handoff_codes').insert({
     hash: hashToken(code),

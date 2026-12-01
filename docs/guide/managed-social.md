@@ -171,9 +171,9 @@ not serialised. There is no idempotency-key contract.
 - `src/http/managed.ts` applies the same guard, CSRF, error, and rate-limit boundary as other
   managed routes.
 
-Social account responses return the service safe account shape; `extensions.representAccount`
-applies to password-managed responses only. The application adds its selected Ally configuration
-and explicit route mount; no social controller is generated for the standard flow.
+Managed social sign-in applies `extensions.representAccount` when returning an account after
+session handoff or access-token exchange. The application adds its selected Ally configuration
+and explicit route mount.
 
 ## Before deployment
 

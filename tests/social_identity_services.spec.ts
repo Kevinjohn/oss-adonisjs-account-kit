@@ -120,13 +120,21 @@ test.group('social identity services', (group) => {
     }
     const activations = () =>
       service.recorder.calls.filter((call) => call.method === 'accountActivationProvision').length
-    assert.deepEqual(await signIn(), { status: 'new', emailVerificationRequired: true })
+    assert.deepEqual(await signIn(), {
+      kind: 'verification_required',
+      status: 'new',
+      emailVerificationRequired: true,
+    })
     assert.equal(activations(), 1)
     // Past the duplicate-send window, so the second sign-in issues a fresh activation.
     await kit.db
       .from('email_verification_tokens')
       .update({ created_at: dbTime(kit, DateTime.utc().minus({ hours: 1 })) })
-    assert.deepEqual(await signIn(), { status: 'new', emailVerificationRequired: true })
+    assert.deepEqual(await signIn(), {
+      kind: 'verification_required',
+      status: 'new',
+      emailVerificationRequired: true,
+    })
     assert.equal(activations(), 2)
     assert.lengthOf(await kit.db.from('users'), 1)
   })

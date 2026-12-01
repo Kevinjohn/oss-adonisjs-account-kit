@@ -61,7 +61,7 @@ test.group('Social reference policy', (group) => {
       code: 'matching-code',
     })
     assert.equal(callback.status(), 200, JSON.stringify(callback.body()))
-    assert.deepEqual(body(callback), { status: 'link_required' })
+    assert.deepEqual(body(callback), { kind: 'link_required', status: 'link_required' })
     assert.lengthOf(await db.from('social_identities').where('user_id', user.id), 0)
   }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
 

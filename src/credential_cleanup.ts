@@ -23,11 +23,13 @@ export async function clearSocialPending(
   userId: UserId,
   socialEnabled: boolean
 ): Promise<void> {
-  // Applications without social sign-in may use a schema that omits either of these tables.
+  // Applications without social sign-in may omit these tables.
   if (socialEnabled || (await trx.schema.hasTable('social_sensitive_proofs')))
     await trx.from('social_sensitive_proofs').where('user_id', userId).delete()
   if (socialEnabled || (await trx.schema.hasTable('social_transactions')))
     await clearSocialTransactions(trx, userId)
+  if (socialEnabled || (await trx.schema.hasTable('social_handoff_codes')))
+    await trx.from('social_handoff_codes').where('user_id', userId).delete()
 }
 
 /** Delete the user's unconfirmed social identities, keeping `exceptId` when given. */

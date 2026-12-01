@@ -225,7 +225,7 @@ test.group('social link and proof binding atomicity', (group) => {
     // The quarantined identity never signs in; a retry only asks for activation again.
     assert.deepEqual(
       await account.socialAuthentication.callback({ state: retry.state, callback: {} }),
-      { status: 'new', emailVerificationRequired: true }
+      { kind: 'verification_required', status: 'new', emailVerificationRequired: true }
     )
     const sent = recorder.calls.find((call) => call.method === 'accountActivationProvision')
     if (!sent) throw new Error('Expected activation proof')
@@ -241,7 +241,7 @@ test.group('social link and proof binding atomicity', (group) => {
       state: afterClaimStart.state,
       callback: {},
     })
-    assert.deepEqual(afterClaim, { status: 'link_required' })
+    assert.deepEqual(afterClaim, { kind: 'link_required', status: 'link_required' })
   })
 
   test('an unconfirmed account cannot start a provider link', async ({ assert }) => {

@@ -126,6 +126,7 @@ test.group('Social session', (group) => {
     const user = await User.create({
       fullName: 'Session Link User',
       email: `session-link-${randomUUID()}@example.test`,
+      emailVerifiedAt: DateTime.utc(),
       password: 'OriginalPass123!',
     })
     const bootstrap = await client.get('/api/v1/auth/csrf')
@@ -188,6 +189,7 @@ test.group('Social session', (group) => {
     const user = await User.create({
       fullName: 'Stale Session User',
       email: `stale-social-${randomUUID()}@example.test`,
+      emailVerifiedAt: DateTime.utc(),
       password: 'OriginalPass123!',
     })
     const bootstrap = await client.get('/api/v1/auth/csrf')

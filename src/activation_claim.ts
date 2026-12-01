@@ -36,17 +36,21 @@ export async function activateClaim(
   await config.users.markEmailVerified(userId, now, trx)
   const invitationIds = await matchInvitation(config, trx, user, now)
   await clearRecoveryTokens(trx, userId, ['password_reset_tokens'])
-  if (config.enabled.includes('socialAuthentication')) {
+  const socialEnabled = config.enabled.includes('socialAuthentication')
+  if (socialEnabled || (await trx.schema.hasTable('social_identities'))) {
     await clearPendingSocialIdentities(trx, userId, confirmedSocialIdentityId)
-    if (confirmedSocialIdentityId !== undefined)
+    if (confirmedSocialIdentityId !== undefined) {
+      const confirmedAt = sqlTimestamp(trx, now)
       await trx
         .from('social_identities')
         .where('user_id', userId)
         .where('id', confirmedSocialIdentityId)
         .whereNull('confirmed_at')
-        .update({ confirmed_at: sqlTimestamp(trx, DateTime.utc()) })
-    await clearSocialTransactions(trx, userId)
+        .update({ confirmed_at: confirmedAt, updated_at: confirmedAt })
+    }
   }
+  if (socialEnabled || (await trx.schema.hasTable('social_transactions')))
+    await clearSocialTransactions(trx, userId)
   return invitationIds
 }
 

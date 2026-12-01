@@ -3,7 +3,7 @@ import type { AccountKit } from '../account_kit.ts'
 import { E_ACCOUNT_KIT_INVALID_INPUT } from '../errors.ts'
 import { isSensitivePurpose } from '../social_enums.ts'
 import type { SensitivePurpose, SocialProviderName } from '../types.ts'
-import type { ManagedGuard } from './managed_types.ts'
+import type { ManagedGuard, ManagedRequest } from './managed_types.ts'
 import type { ManagedEndpointName } from './routes.ts'
 import type { ManagedSocialExtension } from './social.ts'
 import { socialPasswordProofValidator, socialUnlinkValidator } from './validators.ts'
@@ -17,6 +17,7 @@ export interface SocialRequest<Credential> {
   guard: ManagedGuard<Credential>
   extension: ManagedSocialExtension
   methodsEnabled: boolean
+  representIssued?: ManagedRequest<Credential>['representIssued']
 }
 export type SocialHandler = <Credential>(request: SocialRequest<Credential>) => Promise<unknown>
 

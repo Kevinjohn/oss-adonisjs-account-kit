@@ -3,6 +3,8 @@ import type { DateTime } from 'luxon'
 import { E_ACCOUNT_KIT_INVALID_CONFIGURATION, E_ACCOUNT_KIT_INVALID_INPUT } from './errors.ts'
 import { expiresAt } from './ttl.ts'
 
+export const defaultEmailVerificationTtl = '1h'
+
 export function computeConfiguredExpiry(
   field: string,
   now: DateTime,
