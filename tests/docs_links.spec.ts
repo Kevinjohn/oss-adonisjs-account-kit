@@ -163,10 +163,15 @@ test('every anchor in a relative Markdown link names a heading', async ({ assert
 
 /** Paths in the npm tarball; Markdown there is read without the rest of the repository. */
 function packedFiles(): Set<string> {
-  const packed = spawnSync('pnpm', ['pack', '--dry-run', '--json'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-  })
+  // The docs ship from source, so listing them does not need the prepare build.
+  const packed = spawnSync(
+    'pnpm',
+    ['--config.ignore-scripts=true', 'pack', '--dry-run', '--json'],
+    {
+      cwd: repoRoot,
+      encoding: 'utf8',
+    }
+  )
   if (packed.status !== 0) throw new Error(packed.stderr)
   return new Set(JSON.parse(packed.stdout).files.map((file: { path: string }) => file.path))
 }
