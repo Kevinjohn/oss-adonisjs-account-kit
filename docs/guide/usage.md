@@ -96,9 +96,11 @@ does not need `setEmail`. Inactive activation replaces the earlier password with
 active-account email changes retain their separate proof behaviour.
 
 The service methods accept structured inputs. `emailVerification.send` returns `'sent'` when a
-current activation link is available. During the one-minute resend cooldown it preserves the
-link without sending another message, including after an earlier delivery failure. Wait until
-that cooldown ends before retrying delivery. The usual calls are:
+current activation link is available. After successful delivery, requests during the one-minute
+cooldown reuse the link. If delivery fails and Account Kit clears the cooldown, the next request
+can replace the link and attempt delivery immediately. If the reset fails, Account Kit reports
+the original delivery error and emits a diagnostic when `NODE_DEBUG=account-kit:verification-resend`
+is enabled. A retry may then need to wait until the cooldown ends.
 
 ```ts
 await kit.passwordReset.request({ email, clientKey })
