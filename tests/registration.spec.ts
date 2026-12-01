@@ -5,6 +5,7 @@ import {
   E_ACCOUNT_KIT_AUTHORIZATION,
   E_ACCOUNT_KIT_CAPABILITY_DISABLED,
   E_ACCOUNT_KIT_DELIVERY,
+  E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED,
   E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED,
   E_ACCOUNT_KIT_INVALID_INPUT,
   E_ACCOUNT_KIT_INVALID_TOKEN,
@@ -171,7 +172,7 @@ test.group('registration', (group) => {
     assert.equal((await kit.db.from('users')).length, 0)
   })
 
-  test('requires explicit availability when enabled and permits application-owned admission', async ({
+  test('requires an explicit transactional admission policy in application mode', async ({
     assert,
   }) => {
     const users = makeUsersAdapter(kit.db, kit.hash)
@@ -187,11 +188,21 @@ test.group('registration', (group) => {
       enabled: ['registration'],
       registration: { availability: 'application' },
     })
-    const user = await service.account.registration.register({
-      email: 'approved@example.test',
-      password: 'password123',
+    const signup = { email: 'DIANA.PRINCE@Example.test', password: 'password123' }
+    await assert.rejects(
+      () => service.account.registration.register(signup),
+      E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED
+    )
+    assert.isEmpty(await kit.db.from('users'))
+    assert.isEmpty(await kit.db.from('email_verification_tokens'))
+    assert.isEmpty(service.recorder.calls)
+
+    const user = await service.account.registration.register(signup, async ({ email }, trx) => {
+      assert.equal(email, 'diana.prince@example.test')
+      assert.isEmpty(await trx.from('users').where('email', email))
     })
-    assert.equal(user.email, 'approved@example.test')
+    assert.equal(user.email, 'diana.prince@example.test')
+    assert.lengthOf(service.recorder.calls, 1)
   })
 
   test('registration-only leaves activation completion to the host', async ({ assert }) => {

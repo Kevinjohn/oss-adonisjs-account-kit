@@ -43,21 +43,44 @@ test.group('emailVerification.send', (group) => {
     assert.notEqual(proof.hash, token)
   })
 
-  test('issues by pending-email state even when audit timestamps disagree', async ({ assert }) => {
-    const inactiveId = await createUser()
-    const active = await insertUser(kit, { verified: true, email: 'active@example.test' })
-    const activeId = active.id
-    await kit.db
-      .from('users')
-      .where('id', inactiveId)
-      .update({ email_verified_at: dbTime(kit) })
-    await kit.db.from('users').where('id', activeId).update({ email_verified_at: null })
+  test('issues a password claim for an active account with no confirmation or pending address', async ({
+    assert,
+  }) => {
+    const active = await insertUser(kit, { email: 'diana.prince@example.test' })
+    await kit.db.from('users').where('id', active.id).update({ email_verified_at: null })
 
     const { account, recorder } = service()
-    assert.equal(await account.emailVerification.send({ userId: activeId }), 'already_verified')
-    assert.equal(await account.emailVerification.send({ userId: inactiveId }), 'sent')
+    assert.equal(await account.emailVerification.send({ userId: active.id }), 'sent')
     assert.lengthOf(recorder.calls, 1)
-    assert.equal((recorder.calls[0].args[0] as { id: number }).id, inactiveId)
+    const token = tokenFrom(recorder.calls[0].args[1])
+    const proof = await kit.db
+      .from('email_verification_tokens')
+      .where('tokenable_id', active.id)
+      .firstOrFail()
+    assert.equal(proof.email, active.email)
+    assert.equal(proof.current_email, active.email)
+    assert.isTrue(await account.emailVerification.inspect({ token }))
+    assert.equal(
+      await account.emailVerification.complete({ token, password: 'NewPassword123' }),
+      'verified'
+    )
+    const verified = await kit.db.from('users').where('id', active.id).firstOrFail()
+    assert.isNotNull(verified.email_verified_at)
+    assert.isNull(verified.unverified_email)
+    assert.isTrue(await kit.hash.verify(verified.password, 'NewPassword123'))
+  })
+
+  test('issues for an unclaimed account even when a legacy audit timestamp exists', async ({
+    assert,
+  }) => {
+    const inactive = await insertUser(kit, { email: 'bruce.wayne@example.test', verified: false })
+    await kit.db
+      .from('users')
+      .where('id', inactive.id)
+      .update({ email_verified_at: dbTime(kit) })
+    const { account, recorder } = service()
+    assert.equal(await account.emailVerification.send({ userId: inactive.id }), 'sent')
+    assert.lengthOf(recorder.calls, 1)
     assert.lengthOf(await kit.db.from('email_verification_tokens'), 1)
   })
 

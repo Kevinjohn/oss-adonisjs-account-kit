@@ -34,6 +34,47 @@ test.group('identity creation contract', (group) => {
     )
   })
 
+  test('password change preserves the current activation proof for an unclaimed account', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit, { email: 'peter.parker@example.test', verified: false })
+    const { account, recorder } = makeService(kit)
+    await account.emailVerification.send({ userId: user.id })
+    const token = tokenFrom(recorder.calls[0].args[1])
+    await account.emailPasswordManagement.changePassword({
+      actorId: user.id,
+      currentPassword: 'password123',
+      newPassword: 'NewPassword123',
+    })
+    assert.isTrue(await account.emailVerification.inspect({ token }))
+    assert.equal(
+      await account.emailVerification.complete({ token, password: 'ClaimPassword456' }),
+      'verified'
+    )
+  })
+
+  test('the generated verification table rejects an unsupported proof purpose', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit, { email: 'peter.parker@example.test', verified: false })
+    const { account } = makeService(kit)
+    await account.emailVerification.send({ userId: user.id })
+    const proof = await kit.db
+      .from('email_verification_tokens')
+      .where('tokenable_id', user.id)
+      .firstOrFail()
+    for (const purpose of ['unsupported', 'ACTIVATION'])
+      await assert.rejects(
+        () => kit.db.from('email_verification_tokens').where('id', proof.id).update({ purpose }),
+        /check constraint|purpose_check/i
+      )
+    const persisted = await kit.db
+      .from('email_verification_tokens')
+      .where('id', proof.id)
+      .firstOrFail()
+    assert.equal(persisted.purpose, 'activation')
+  })
+
   test('a failed activation write rolls back proof consumption and state together', async ({
     assert,
   }) => {

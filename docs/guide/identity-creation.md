@@ -36,14 +36,24 @@ uses these application user fields:
 | `unverifiedEmail` | `unverified_email`  | Pending address awaiting activation or email-change proof.                                                                         |
 | `emailVerifiedAt` | `email_verified_at` | Last completed verification; it does not decide whether an account is active, but a null value means the address is not confirmed. |
 
-An account is active when `unverified_email` differs from `email`. This includes
-`unverified_email = null`: existing records with a null value are treated as active, regardless of
-`email_verified_at`. A new inactive account stores the same normalised address in both `email` and
-`unverified_email`; a verified or invited account has `unverified_email = null`. Do not infer current
-verification status from `email_verified_at` alone. A confirmed address needs both: an active
-account and a non-null `email_verified_at`. Social link and unlink security notices check for a
-confirmed address. For an active account with a null `email_verified_at`,
-`emailVerification.send` reports `already_verified`.
+An account is active when `unverified_email` differs from `email`. The two fields and the
+verification timestamp determine which address proof is usable.
+
+| Address state                | Stored fields                                                                                                          |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Inactive and unclaimed       | The pending and sign-in addresses are equal.                                                                           |
+| Active and confirmed         | The pending address is null and the verification timestamp is present.                                                 |
+| Active with a pending change | The pending address differs from the sign-in address. The timestamp records whether the sign-in address was confirmed. |
+| Active and unconfirmed       | Both the pending address and verification timestamp are null.                                                          |
+
+Activation or password reset can confirm the stored address for an active, unconfirmed account.
+Activation still requires a fresh password. Changing the password on an unclaimed account
+preserves its activation proof. Social link and unlink security notices require a confirmed
+sign-in address.
+
+`UsersAdapter.markEmailVerified(id, at, trx)` sets the verification timestamp and clears the pending
+address through the supplied transaction. Generated verification token tables constrain the stored
+purpose to `activation` and `email_change`.
 
 ## Fresh installation
 

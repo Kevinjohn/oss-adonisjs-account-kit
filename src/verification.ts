@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { sqlTimestamp } from './timestamps.ts'
 import { invalidateChangedCredentials } from './credential_revision.ts'
-import { isActiveAccount } from './account_projection.ts'
+import { expectedActivationProof, type EmailVerificationRow } from './email_verification_proof.ts'
 import { DateTime } from 'luxon'
 import { consumeUserToken, lockUser, transaction } from './db.ts'
 import {
@@ -26,7 +26,7 @@ import type {
   VerificationSendInput,
 } from './types.ts'
 import type { ServiceDependencies } from './service_dependencies.ts'
-import { activateClaim, activationMatches, type ActivationRow } from './activation_claim.ts'
+import { activateClaim, activationMatches } from './activation_claim.ts'
 
 export { completeActivationByHash } from './activation_claim.ts'
 
@@ -53,46 +53,36 @@ export async function sendVerification(
 ): Promise<'sent' | 'already_verified'> {
   const user = await deps.config.users.findById(input.userId)
   if (!user) throw new E_ACCOUNT_KIT_INVALID_INPUT('Unknown user')
-  if (isActiveAccount(user)) return 'already_verified'
+  const activation = expectedActivationProof(user)
+  if (!activation) return 'already_verified'
   await deps.throttler.consume('verification:user', String(user.id), deps.config.throttle)
   const recent = await deps.db
     .from('email_verification_tokens')
     .select('created_at', 'expires_at', 'purpose', 'email', 'current_email')
     .where('tokenable_id', user.id)
     .first()
-  if (
-    isRecentIssue(
-      recent,
-      { purpose: 'activation', email: user.email, currentEmail: user.email },
-      DateTime.utc()
-    )
-  )
+  if (isRecentIssue(recent, { ...activation, currentEmail: activation.email }, DateTime.utc()))
     return 'sent'
   const token = generateToken(deps.config.tokenSecretLength)
-  const { value: issuedUser, fault } = await settleCommitted(
+  const { value: outcome, fault } = await settleCommitted(
     transaction(deps.db, async (trx) => {
       await lockUser(trx, deps.config, user.id)
       const current = await deps.config.users.findById(user.id, trx)
-      if (!current || isActiveAccount(current)) return null
+      const proof = current && expectedActivationProof(current)
+      if (!current || !proof) return { kind: 'already_verified' } as const
       const now = DateTime.utc()
       const previous = await trx
         .from('email_verification_tokens')
         .select('created_at', 'expires_at', 'purpose', 'email', 'current_email')
         .where('tokenable_id', current.id)
         .first()
-      if (
-        isRecentIssue(
-          previous,
-          { purpose: 'activation', email: current.email, currentEmail: current.email },
-          now
-        )
-      )
-        return false
+      if (isRecentIssue(previous, { ...proof, currentEmail: proof.email }, now))
+        return { kind: 'reused' } as const
       await trx
         .table('email_verification_tokens')
         .insert({
           tokenable_id: current.id,
-          email: current.unverifiedEmail,
+          email: proof.email,
           current_email: current.email,
           purpose: 'activation',
           hash: hashToken(token),
@@ -101,22 +91,18 @@ export async function sendVerification(
         })
         .onConflict('tokenable_id')
         .merge(['email', 'current_email', 'purpose', 'hash', 'expires_at', 'created_at'])
-      return current
+      return { kind: 'issued', user: current } as const
     })
   )
-  if (issuedUser === false) {
+  if (outcome.kind !== 'issued') {
     if (fault) throw fault
-    return 'sent'
-  }
-  if (!issuedUser) {
-    if (fault) throw fault
-    return 'already_verified'
+    return outcome.kind === 'reused' ? 'sent' : 'already_verified'
   }
   await finishCommitted(fault, 'Verification issued but follow-up failed', () =>
     reopenResendOnFailure(deps.db, token, () =>
       deliver('Verification notification failed', () =>
         deps.config.notify.accountActivationProvision(
-          issuedUser,
+          outcome.user,
           deps.config.urls.emailVerification(token)
         )
       )
@@ -141,7 +127,7 @@ export async function completeVerification(
   const password = await preparePassword(deps.config.users, newPassword)
   const { value: claimed, fault } = await settleCommitted(
     transaction(deps.db, async (trx) => {
-      const { user } = await consumeUserToken<ActivationRow>(
+      const { user } = await consumeUserToken<EmailVerificationRow>(
         trx,
         deps.config,
         'email_verification_tokens',

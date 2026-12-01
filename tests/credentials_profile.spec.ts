@@ -1,6 +1,10 @@
 import { test } from '@japa/runner'
+import { readIsoTimestamp, readTimestamp } from '../src/timestamps.ts'
 import {
   E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED,
+  E_ACCOUNT_KIT_DELIVERY,
+  E_ACCOUNT_KIT_POST_COMMIT,
+  isCommittedFailure,
   E_ACCOUNT_KIT_INVALID_INPUT,
 } from '../src/errors.ts'
 import { useTestApp } from './helpers/app.ts'
@@ -37,7 +41,7 @@ test.group('emailPasswordManagement', (group) => {
             email: 'corrected@example.test',
           })
           assert.equal(updated.email, 'corrected@example.test')
-          assert.isUndefined(account.managedHttp.takeCorrectionRevision(updated))
+          assert.isUndefined(updated.revision)
         } else {
           await account.emailPasswordManagement.requestEmailChange({
             ...actor,
@@ -63,6 +67,117 @@ test.group('emailPasswordManagement', (group) => {
       }
     })
   }
+
+  for (const delivery of ['success', 'delivery_failure', 'observer_failure'] as const) {
+    test(`an address correction exposes the kept session revision after ${delivery}`, async ({
+      assert,
+    }) => {
+      const user = await insertUser(kit, { email: 'matt.murdock@example.test', verified: false })
+      const email = 'daredevil@example.test'
+      const events: string[] = []
+      const { account, recorder } = makeService(kit, {
+        enabled: ['emailPasswordManagement', 'emailVerification', 'sessionManagement'],
+        authentication: { strategy: 'session', guard: 'web' },
+        expiresIn: { emailVerification: '2h', emailChange: '10m' },
+        onLifecycleNotification: async ({ type }) => void events.push(type),
+        onCredentialsChanged: async () => {
+          if (delivery === 'observer_failure') throw new Error('Daredevil observer failed')
+        },
+      })
+      let sessionHandle: string | undefined
+      await account.authentication.login(
+        { email: user.email, password: 'password123', clientKey: 'fixture' },
+        {
+          strategy: 'session',
+          name: 'web',
+          establish: async (_userId, _revision, handle) => {
+            sessionHandle = handle
+          },
+          terminate: async () => {},
+        }
+      )
+      assert.isString(sessionHandle)
+      const input = {
+        actorId: user.id,
+        currentPassword: 'password123',
+        email,
+        keepCurrent: { sessionHandle },
+      }
+      if (delivery === 'delivery_failure') recorder.failOn('accountActivationProvision')
+      const outcome = await account.emailPasswordManagement.updateProfile(input).then(
+        (updated) => ({ kind: 'success', updated }) as const,
+        (error: unknown) => ({ kind: 'failure', error }) as const
+      )
+      const row = await kit.db.from('users').where('id', user.id).firstOrFail()
+      const expectedRevision = readIsoTimestamp(row.credentials_changed_at)
+      assert.isNotNull(expectedRevision)
+      if (delivery === 'success') {
+        if (outcome.kind !== 'success') throw outcome.error
+        assert.equal(outcome.updated.email, email)
+        assert.equal(outcome.updated.revision, expectedRevision)
+      } else {
+        if (outcome.kind !== 'failure' || !isCommittedFailure(outcome.error))
+          return assert.fail('Expected a committed correction failure')
+        assert.instanceOf(
+          outcome.error,
+          delivery === 'delivery_failure' ? E_ACCOUNT_KIT_DELIVERY : E_ACCOUNT_KIT_POST_COMMIT
+        )
+        assert.equal(outcome.error.revision, expectedRevision)
+      }
+      const current = await account.authentication.current({
+        userId: user.id,
+        sessionHandle,
+        revision: expectedRevision,
+      })
+      assert.equal(current.email, email)
+      const proof = await kit.db
+        .from('email_verification_tokens')
+        .where('tokenable_id', user.id)
+        .firstOrFail()
+      const issue = readTimestamp(proof.created_at)!
+      const expiry = readTimestamp(proof.expires_at)!
+      assert.approximately(
+        expiry.diff(issue).as('seconds'),
+        delivery === 'delivery_failure' ? 7260 : 7200,
+        2
+      )
+      assert.equal(proof.purpose, 'activation')
+      assert.deepEqual(events, ['registration.email_corrected'])
+      assert.lengthOf(recorder.calls, 1)
+      const initialToken = tokenFrom(recorder.calls[0].args[1])
+
+      recorder.failOn(null)
+      const repeated = await account.emailPasswordManagement.updateProfile(input)
+      assert.isUndefined(repeated.revision)
+      assert.lengthOf(recorder.calls, delivery === 'delivery_failure' ? 2 : 1)
+      const afterRetry = await kit.db.from('users').where('id', user.id).firstOrFail()
+      assert.equal(readIsoTimestamp(afterRetry.credentials_changed_at), expectedRevision)
+      assert.deepEqual(events, ['registration.email_corrected'])
+      assert.equal(
+        await account.emailVerification.inspect({ token: initialToken }),
+        delivery !== 'delivery_failure'
+      )
+    })
+  }
+
+  test('a recent email-change proof cannot suppress issuance after the pending address cleared', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit, { email: 'diana.prince@example.test' })
+    const { account, recorder } = makeService(kit)
+    const input = {
+      actorId: user.id,
+      currentPassword: 'password123',
+      email: 'wonder.woman@example.test',
+    }
+    await account.emailPasswordManagement.updateProfile(input)
+    const stale = tokenFrom(recorder.calls[0].args[2])
+    await kit.db.from('users').where('id', user.id).update({ unverified_email: null })
+    const updated = await account.emailPasswordManagement.updateProfile(input)
+    assert.equal(updated.unverifiedEmail, input.email)
+    assert.lengthOf(recorder.calls, 2)
+    assert.isFalse(await account.emailPasswordManagement.inspectEmailChange({ token: stale }))
+  })
 
   test('profile updates map only configured fields and preserve pending email when omitted', async ({
     assert,
