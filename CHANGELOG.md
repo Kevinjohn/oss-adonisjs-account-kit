@@ -4,8 +4,15 @@
 
 ## 0.14.0 - 2026-12-01
 
+### Changed
+
 - **Breaking:** Managed bearer tokens now default to a one-hour lifetime and no abilities. Set `tokenAbilities: ['*']` to explicitly grant all abilities, or `tokenExpiresIn: 'provider'` to delegate expiry to the host provider. Existing tokens retain their issued abilities and expiry.
+
+### Added
+
 - Managed signup can opt into `extensions.registration.hideAccountExistence`. Eligible requests receive a generic 202 response without sign-in, while new accounts still receive activation delivery.
+
+### Fixed
 
 - Verify retained invitations with a live expiry in the account-deletion test.
 
