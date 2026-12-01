@@ -13,6 +13,7 @@ import fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
+import { E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED } from '../src/errors.ts'
 import { inspectSetup } from '../src/setup/inspect.ts'
 import { planSetup } from '../src/setup/plan.ts'
 import { applySetup } from '../src/setup/apply.ts'
@@ -182,6 +183,64 @@ test.group('setup apply', (group) => {
         .map(({ path }) => path)
     )
     await originalRm(temporaryPath, { force: true })
+  })
+
+  test('reports a later destination conflict before earlier cleanup failures', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    const plan = await planSetup(choices, await inspectSetup(root), {
+      apply: true,
+      timestamp: 1234,
+    })
+    const [published, pending] = plan.changes.filter(({ action }) => action === 'create')
+    const unchanged = {
+      path: 'config/diana_prince.ts',
+      action: 'unchanged',
+      content: '// Diana Prince\n',
+      reason: 'Existing fixture',
+    } as const
+    await writeFile(join(root, unchanged.path), unchanged.content)
+    plan.changes = [published, unchanged, pending]
+    const originalRm = fsPromises.rm
+    const tempFailure = new Error('temporary cleanup failed')
+    const lockFailure = new Error('lock removal failed')
+    fsPromises.rm = async (path, options) => {
+      if (String(path).endsWith('.tmp')) throw tempFailure
+      if (path === join(root, '.account-kit-setup.lock')) throw lockFailure
+      return originalRm(path, options)
+    }
+
+    let error: unknown
+    try {
+      error = await applySetup(root, plan, {
+        beforePublish: async () => originalRm(join(root, unchanged.path)),
+      }).then(
+        () => assert.fail('expected a destination conflict'),
+        (caught: unknown) => caught
+      )
+    } finally {
+      fsPromises.rm = originalRm
+    }
+
+    assert.instanceOf(error, E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED)
+    const interrupted = error as InstanceType<typeof E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED>
+    assert.deepEqual(interrupted.written, [published.path])
+    assert.deepEqual(await snapshotDestinations(root, plan.changes), [
+      { path: published.path, content: Buffer.from(published.content) },
+      { path: unchanged.path, content: null },
+      { path: pending.path, content: null },
+    ])
+    assert.instanceOf(interrupted.cause, AggregateError)
+    const failure = interrupted.cause as AggregateError
+    assert.equal(
+      failure.errors[0].message,
+      `Setup conflict at ${unchanged.path}: application file disappeared`
+    )
+    assert.strictEqual(failure.cause, failure.errors[0])
+    assert.lengthOf(failure.errors, 3)
+    assert.strictEqual(failure.errors[1], tempFailure)
+    assert.strictEqual(failure.errors[2], lockFailure)
   })
 
   test('attempts both lock cleanups and preserves the apply failure', async ({ assert }) => {

@@ -121,7 +121,7 @@ export async function applySetup(
       failures.push(...fileFailures)
     }
   } catch (error) {
-    failures.push(error)
+    failures.unshift(error)
     publication = 'interrupted'
   }
 
