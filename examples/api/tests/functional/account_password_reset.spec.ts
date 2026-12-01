@@ -225,6 +225,65 @@ test.group('Account password reset', (group) => {
     )
   })
 
+  test('only one worker delivers after both select the same pending notice', async ({ assert }) => {
+    const user = await User.create({
+      fullName: 'Billy Batson',
+      email: 'billy@example.test',
+      password: 'StartPass123!',
+    })
+    const operationId = 'billy-password-reset'
+    await db.table('account_kit_outbox').insert({
+      user_id: user.id,
+      operation: 'password_reset',
+      operation_id: operationId,
+      recipient_email: user.email,
+    })
+
+    const bothSelected = Promise.withResolvers<void>()
+    const bothClaimsAttempted = Promise.withResolvers<void>()
+    let selections = 0
+    let claimAttempts = 0
+    const originalFrom = db.from
+    db.from = (table) => {
+      const query = originalFrom.call(db, table)
+      if (table !== 'account_kit_outbox') return query
+      const execute = query.exec.bind(query)
+      query.exec = async () => {
+        const { method } = query.toSQL()
+        const result = await execute()
+        if (method === 'select') {
+          if (++selections === 2) bothSelected.resolve()
+          // Both workers keep the same pending row before either writes a claim.
+          await bothSelected.promise
+        } else if (method === 'update' && ++claimAttempts === 2) {
+          bothClaimsAttempted.resolve()
+        }
+        return result
+      }
+      return query
+    }
+
+    const deliveries: string[] = []
+    const deliver = async (id: string) => {
+      deliveries.push(id)
+      // Keep sent_at unset until the other worker also attempts its claim.
+      await bothClaimsAttempted.promise
+    }
+    try {
+      const counts = await Promise.all([
+        dispatchAccountKitOutbox(1, deliver),
+        dispatchAccountKitOutbox(1, deliver),
+      ])
+      assert.equal(selections, 2)
+      assert.deepEqual(deliveries, [operationId])
+      assert.sameMembers(counts, [0, 1])
+    } finally {
+      db.from = originalFrom
+      bothSelected.resolve()
+      bothClaimsAttempted.resolve()
+    }
+  })
+
   test('the credential notice outbox recovers after a worker process restarts', async ({
     client,
     assert,
@@ -268,6 +327,12 @@ test.group('Account password reset', (group) => {
       const firstDelivery = await interruptedWorker.waitFor('delivery_accepted')
       assert.equal(firstDelivery.operationId, pendingOutbox.operation_id)
 
+      const competingWorker = startOutboxWorkerProcess('complete')
+      workers.push(competingWorker)
+      await competingWorker.waitFor('ready')
+      assert.equal((await competingWorker.waitFor('completed')).delivered, 0)
+      assert.equal((await competingWorker.waitForExit()).code, 0)
+
       const pendingAfterInterruption = await db
         .from('account_kit_outbox')
         .where('id', pendingOutbox.id)
@@ -277,7 +342,7 @@ test.group('Account password reset', (group) => {
       await interruptedWorker.kill()
       assert.equal((await interruptedWorker.waitForExit()).signal, 'SIGKILL')
 
-      const restartedWorker = startOutboxWorkerProcess('complete')
+      const restartedWorker = startOutboxWorkerProcess('complete', Date.now() + 10 * 60_000)
       workers.push(restartedWorker)
       assert.notEqual(restartedWorker.child.pid, interruptedWorker.child.pid)
       await restartedWorker.waitFor('ready')

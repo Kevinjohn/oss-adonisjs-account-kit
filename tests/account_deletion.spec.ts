@@ -134,6 +134,81 @@ test.group('account deletion', (group) => {
     assert.isNull(invited.inviterId)
   })
 
+  test('deletes residual access tokens after switching to sessions', async ({ assert }) => {
+    const user = await insertUser(kit, { email: 'diana@example.test' })
+    const other = await insertUser(kit, { email: 'clark@example.test' })
+    await seedAccountRows(kit, user.id, 'diana')
+    await seedAccountRows(kit, other.id, 'clark')
+    const users = makeUsersAdapter(kit.db, kit.hash)
+    const { account } = service({
+      authentication: { strategy: 'session', guard: 'web' },
+      users: {
+        ...users,
+        async delete(id, trx) {
+          // Inspect the tokens before deleting the user so the cascade cannot mask a missing delete.
+          assert.isEmpty(await trx.from('auth_access_tokens').where('tokenable_id', id))
+          await users.delete!(id, trx)
+        },
+      },
+    })
+    await remove(account, user.id)
+    assert.lengthOf(await kit.db.from('auth_access_tokens').where('tokenable_id', other.id), 1)
+  })
+
+  test('uses the configured token table without touching another guard’s tokens', async ({
+    assert,
+  }) => {
+    const diana = await insertUser(kit, { email: 'diana@example.test' })
+    const clark = await insertUser(kit, { email: 'clark@example.test' })
+    const ids = [diana.id, clark.id]
+    const schema = () => kit.db.connection().schema
+    try {
+      await schema().dropTable('auth_access_tokens')
+      await schema().createTable('independent_accounts', (table) => {
+        table.integer('id').unsigned().primary()
+      })
+      await schema().createTable('auth_access_tokens', (table) => {
+        table.increments('id')
+        table
+          .integer('tokenable_id')
+          .unsigned()
+          .notNullable()
+          .references('id')
+          .inTable('independent_accounts')
+      })
+      await schema().createTable('retained_access_tokens', (table) => {
+        table.increments('id')
+        table.integer('tokenable_id').unsigned().notNullable()
+      })
+      await kit.db.table('independent_accounts').insert(ids.map((id) => ({ id })))
+      const tokens = ids.map((tokenable_id) => ({ tokenable_id }))
+      await kit.db.table('auth_access_tokens').insert(tokens)
+      await kit.db.table('retained_access_tokens').insert(tokens)
+
+      const { account } = service({
+        authentication: { strategy: 'session', guard: 'web', tokenTable: 'retained_access_tokens' },
+      })
+      await remove(account, diana.id)
+      assert.lengthOf(
+        await kit.db.from('retained_access_tokens').where('tokenable_id', diana.id),
+        0
+      )
+      assert.lengthOf(await kit.db.from('auth_access_tokens').where('tokenable_id', diana.id), 1)
+
+      await remove(service({ authentication: undefined }).account, clark.id)
+      assert.lengthOf(
+        await kit.db.from('retained_access_tokens').where('tokenable_id', clark.id),
+        1
+      )
+      assert.lengthOf(await kit.db.from('auth_access_tokens').where('tokenable_id', clark.id), 1)
+    } finally {
+      await schema().dropTableIfExists('retained_access_tokens')
+      await schema().dropTableIfExists('auth_access_tokens')
+      await schema().dropTableIfExists('independent_accounts')
+      await resetSchema(kit)
+    }
+  })
+
   test('session apps without an access-token table delete accounts too', async ({ assert }) => {
     const user = await insertUser(kit)
     try {

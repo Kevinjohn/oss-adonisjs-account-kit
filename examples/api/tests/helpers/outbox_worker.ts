@@ -31,6 +31,8 @@ async function run() {
     await app.boot()
 
     const mode = process.argv.at(-1) as WorkerMode
+    const now = process.env.OUTBOX_WORKER_NOW
+    if (now !== undefined) Date.now = () => Number(now)
     const [{ dispatchAccountKitOutbox }, { notifications }] = await Promise.all([
       import('#services/account_kit_outbox'),
       import('#services/account_kit_notifications'),

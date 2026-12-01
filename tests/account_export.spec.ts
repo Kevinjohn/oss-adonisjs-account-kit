@@ -222,6 +222,39 @@ test.group('account data export', (group) => {
     assert.notProperty(tokens, 'sessions')
   })
 
+  test('exports the earlier of the stored session expiry and the absolute deadline', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit, { email: 'diana@example.test' })
+    const createdAt = dbTime(kit, '2026-10-01T00:00:00.000Z')
+    for (const [label, expiresAt] of [
+      ['Earlier idle deadline', '2026-10-02T00:00:00.000Z'],
+      ['Earlier absolute deadline', '2026-12-01T00:00:00.000Z'],
+    ]) {
+      await kit.db.table('account_sessions').insert({
+        user_id: user.id,
+        handle_hash: label.padEnd(64, '0'),
+        label,
+        created_at: createdAt,
+        last_seen_at: createdAt,
+        expires_at: dbTime(kit, expiresAt),
+      })
+    }
+    const { account } = service({
+      enabled: ['dataExport', 'sessionManagement'],
+      authentication: { strategy: 'session', guard: 'web' },
+      sessionManagement: { idleExpiry: '1d', absoluteExpiry: '7d' },
+    })
+    const document = await account.accountData.export({
+      actorId: user.id,
+      currentPassword: 'password123',
+    })
+    assert.deepEqual(
+      document.sessions!.map(({ expiresAt }) => expiresAt),
+      ['2026-10-02T00:00:00.000Z', '2026-10-08T00:00:00.000Z']
+    )
+  })
+
   test('the credential revision is exported only when login is configured', async ({ assert }) => {
     const user = await insertUser(kit)
     await kit.db

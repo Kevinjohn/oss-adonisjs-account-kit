@@ -39,6 +39,10 @@
 - Clear stale session handles, protect the resolved session configuration from mutation, and reject route collisions before the router marks its routes committed.
 - Report committed password and inactive address changes when session refresh fails, and remember successful password signup in the visitor’s sign-in method hint.
 
+- Preserve unfaked session methods and let applications fake social methods when social sign-in is disabled.
+- Report completed prune batches accurately, and apply the configured absolute session expiry to account exports. Delete retained access tokens when closing an account after a switch to sessions.
+- Report incompatible notification transport and delivery settings as invalid. Claim credential notices before dispatch in the reference outbox, and rebuild git installs when sources or templates change.
+
 ## 0.14.0 - 2026-12-01
 
 ### Changed

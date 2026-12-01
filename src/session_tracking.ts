@@ -4,6 +4,7 @@ import { E_ACCOUNT_KIT_INVALID_SESSION } from './errors.ts'
 import { generateToken, hashToken } from './tokens.ts'
 import { expiresAt } from './ttl.ts'
 import type { ResolvedConfig, Trx, UserId } from './types.ts'
+import { clampSessionExpiry } from './session_expiry.ts'
 import { readIsoTimestamp, readTimestamp, sqlTimestamp } from './timestamps.ts'
 
 export const sessionTable = 'account_sessions'
@@ -20,17 +21,6 @@ export function isSessionTrackingEnabled(config: ResolvedConfig): boolean {
 
 export function generateSessionHandle(): string {
   return generateToken(32)
-}
-
-/** A browser sign-in expires at the earlier of its idle and configured absolute deadlines. */
-export function clampSessionExpiry(
-  idleDeadline: DateTime,
-  createdAt: DateTime,
-  absoluteExpiry?: string | number
-): DateTime {
-  return absoluteExpiry === undefined
-    ? idleDeadline
-    : DateTime.min(idleDeadline, expiresAt(createdAt, absoluteExpiry))
 }
 
 export async function recordSession(

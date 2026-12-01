@@ -52,7 +52,13 @@ export interface CapturedNotification {
 
 /** Partial capability namespaces used by the Account Kit service fake. */
 export type AccountKitOverrides = {
-  [Capability in Exclude<keyof AccountKit, 'managedHttp'>]?: Partial<AccountKit[Capability]>
+  [Capability in Exclude<keyof AccountKit, 'managedHttp' | 'authentication'>]?: Partial<
+    AccountKit[Capability]
+  >
+} & {
+  authentication?: Partial<Omit<AccountKit['authentication'], 'sessions'>> & {
+    sessions?: Partial<AccountKit['authentication']['sessions']>
+  }
 }
 
 /** A test scope that restores the original Account Kit service when disposed. */

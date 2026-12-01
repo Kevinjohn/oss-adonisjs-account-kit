@@ -3,7 +3,7 @@ import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import type { Database } from '@adonisjs/lucid/database'
 import PruneAccountKit from '../commands/prune.ts'
-import { pruneExpired } from '../src/maintenance.ts'
+import { pruneExpired, pruneExpiredWithScanStatus } from '../src/maintenance.ts'
 import { aceKernel } from './helpers/ace_kernel.ts'
 import { useTestApp } from './helpers/app.ts'
 import { insertUser } from './helpers/fakes.ts'
@@ -120,7 +120,7 @@ test.group('expired-token pruning', (group) => {
       [
         '[ blue(info) ] Expired rows (dry run, nothing deleted)',
         'Table|Rows',
-        'recovery|1 (partial)',
+        'recovery|1',
         'invitations|Not scanned',
         'emailVerifications|Not scanned',
         'socialTransactions|Not scanned',
@@ -132,6 +132,17 @@ test.group('expired-token pruning', (group) => {
       ]
     )
     kernel.ui.logger.flushLogs()
+
+    const partial = await pruneExpiredWithScanStatus(kit.db, {
+      dryRun: true,
+      batchSize: 1,
+      maxBatches: 2,
+    })
+    assert.deepEqual(partial.scans.slice(0, 3), [
+      { key: 'recovery', status: 'complete' },
+      { key: 'invitations', status: 'partial' },
+      { key: 'emailVerifications', status: 'unvisited' },
+    ])
 
     const complete = await kernel.exec('account-kit:prune', [...flags, '--max-batches=4'])
     assert.equal(complete.exitCode, 0)
@@ -153,6 +164,10 @@ test.group('expired-token pruning', (group) => {
     )
     assert.lengthOf(await kit.db.from('account_invitations'), 2)
     assert.lengthOf(await kit.db.from('password_reset_tokens'), 1)
+    await kit.db.from('password_reset_tokens').delete()
+    const deleted = await pruneExpiredWithScanStatus(kit.db, { batchSize: 1, maxBatches: 2 })
+    assert.equal(deleted.counts.invitations, 2)
+    assert.deepEqual(deleted.scans[1], { key: 'invitations', status: 'complete' })
   })
 
   test('dry run, bounded deletion, and repeated runs count only expired rows', async ({

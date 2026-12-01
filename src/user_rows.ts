@@ -20,14 +20,16 @@ export const userOwnedRows = [
 
 /**
  * Delete every package row of the user explicitly rather than relying on foreign-key cascades,
- * which a custom schema may lack. Access tokens are deleted only for the token strategy; the
- * user's sent invitations follow `accountDeletion.invitations`.
+ * which a custom schema may lack. A configured guard's token table may still exist after a
+ * switch to sessions. Other guards may use overlapping IDs. The user's sent invitations follow
+ * `accountDeletion.invitations`.
  */
 export async function deleteUserRows(trx: Trx, config: ResolvedConfig, userId: UserId) {
   for (const { table, column } of userOwnedRows)
     await trx.from(table).where(column, userId).delete()
-  if (config.authentication?.strategy === 'access_tokens')
-    await trx.from(config.authentication.tokenTable).where('tokenable_id', userId).delete()
+  const auth = config.authentication
+  if (auth && (auth.strategy === 'access_tokens' || (await trx.schema.hasTable(auth.tokenTable))))
+    await trx.from(auth.tokenTable).where('tokenable_id', userId).delete()
   const sent = trx.from(packageTables.accountInvitations).where('inviter_id', userId)
   if (config.accountDeletion.invitations === 'keep') await sent.update({ inviter_id: null })
   else await sent.delete()

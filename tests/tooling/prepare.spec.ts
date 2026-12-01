@@ -39,21 +39,33 @@ test.group('prepare', () => {
     mkdirSync(join(root, 'bin'))
     mkdirSync(join(root, 'build'))
     mkdirSync(join(root, 'bin-tools'))
+    mkdirSync(join(root, 'src'))
+    mkdirSync(join(root, 'stubs'))
+    writeFileSync(join(root, 'src', 'service.ts'), 'export const value = 1')
+    writeFileSync(join(root, 'stubs', 'account.stub'), 'Account template')
     copyFileSync(script, join(root, 'bin', 'prepare.ts'))
     writeFileSync(join(root, 'build', 'index.js'), '')
 
     const calls = join(root, 'calls')
     const pnpm = join(root, 'bin-tools', 'pnpm')
-    writeFileSync(pnpm, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$PREPARE_CALLS"\n')
+    writeFileSync(
+      pnpm,
+      '#!/bin/sh\nprintf "%s\\n" "$*" >> "$PREPARE_CALLS"\nif [ "$3" = copy:templates ]; then exit "$PREPARE_TEMPLATE_EXIT"; fi\n'
+    )
     chmodSync(pnpm, 0o755)
 
-    const runPrepare = () =>
+    const runPrepare = (templateExit = 0) =>
       spawnSync(
         process.execPath,
         ['--import', import.meta.resolve('@poppinss/ts-exec'), join(root, 'bin', 'prepare.ts')],
         {
           encoding: 'utf8',
-          env: { ...process.env, PATH: join(root, 'bin-tools'), PREPARE_CALLS: calls },
+          env: {
+            ...process.env,
+            PATH: join(root, 'bin-tools'),
+            PREPARE_CALLS: calls,
+            PREPARE_TEMPLATE_EXIT: String(templateExit),
+          },
         }
       )
 
@@ -69,5 +81,29 @@ test.group('prepare', () => {
     assert.equal(secondRun.status, 0, secondRun.stderr)
     assert.match(secondRun.stderr, /build\/ present, nothing to compile/)
     assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 2)
+
+    // Detect a same-length edit to the source.
+    writeFileSync(join(root, 'src', 'service.ts'), 'export const value = 2')
+    const changedSource = runPrepare()
+    assert.equal(changedSource.status, 0, changedSource.stderr)
+    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 4)
+
+    rmSync(join(root, 'stubs', 'account.stub'))
+    const removedTemplate = runPrepare()
+    assert.equal(removedTemplate.status, 0, removedTemplate.stderr)
+    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 6)
+
+    writeFileSync(join(root, 'build', '.prepare-complete'), '')
+    const legacy = runPrepare()
+    assert.equal(legacy.status, 0, legacy.stderr)
+    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 8)
+
+    writeFileSync(join(root, 'stubs', 'account.stub'), 'Updated template')
+    const failed = runPrepare(7)
+    assert.equal(failed.status, 7)
+    assert.equal(existsSync(join(root, 'build', '.prepare-complete')), false)
+    const recovered = runPrepare()
+    assert.equal(recovered.status, 0, recovered.stderr)
+    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 12)
   })
 })
