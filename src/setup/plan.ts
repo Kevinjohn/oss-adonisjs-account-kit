@@ -37,6 +37,8 @@ import { resolveSelectedEnvironmentValue } from './selected_environment.ts'
 import { E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE } from '../errors.ts'
 import type { SelectedSetupOrigins } from './diagnostics.ts'
 
+import { retiredAllyConfigSource } from './generated_ally_config.ts'
+
 type PlanOptions = {
   apply?: boolean
   production?: boolean
@@ -118,6 +120,8 @@ export async function planParsedSetup(
     },
     parsed.kind === 'legacy-user-fields' ? parsed.fields : []
   )
+  for (const [path, { message }] of Object.entries(state.inspectionErrors ?? {}))
+    if (path !== savedSetupChoicesPath) addSetupDiagnostic(diagnostics, path, message)
   // Generators assume valid choices. When validation has already reported an error for the
   // choices a generator reads, its failure leaves the file out instead of hiding that report.
   // Any other failure is a setup bug and still throws.
@@ -140,7 +144,7 @@ export async function planParsedSetup(
     }
   }
   await planMail(choices, state, diagnostics, env)
-  await planUserModel(choices, state, diagnostics)
+  if (!state.inspectionErrors?.['package.json']) await planUserModel(choices, state, diagnostics)
   const changes: SetupFileChange[] = []
   const retainedChoices = readRetainedSetupChoices(state)
   const priorGenerated = state.existingChoices?.authentication
@@ -202,9 +206,15 @@ export async function planParsedSetup(
       'Document deployment references'
     )
   }
-  await planSessionConfigIntegration(changes, state, choices, diagnostics, env)
+  const session = await planSessionConfigIntegration(changes, state, choices, diagnostics, env)
+  const allyConfig = state.files['config/ally.ts']
+  const planAllyConfig =
+    choices.social.status === 'enabled' &&
+    (allyConfig === undefined ||
+      allyConfig === retiredAllyConfigSource ||
+      ownsAllyConfig(state, choices, previousChoices))
   if (choices.social.status === 'enabled') {
-    if (state.files['config/ally.ts'] === undefined) {
+    if (allyConfig === undefined) {
       const ally = await generateIfInputsAllow(['social'], () => generateAllyConfigSource(choices))
       if (ally !== null)
         addChange(
@@ -214,7 +224,7 @@ export async function planParsedSetup(
           ally,
           'Configure selected Ally providers using deployment references and exact callbacks'
         )
-    } else if (await ownsAllyConfig(state, choices)) {
+    } else if (planAllyConfig) {
       const ally = await generateIfInputsAllow(['social'], () => generateAllyConfigSource(choices))
       if (ally !== null)
         recordOwnedChange(
@@ -222,7 +232,7 @@ export async function planParsedSetup(
           state,
           'config/ally.ts',
           ally,
-          state.files['config/ally.ts']!,
+          allyConfig,
           'Configure selected Ally providers using deployment references and exact callbacks'
         )
     } else
@@ -232,6 +242,30 @@ export async function planParsedSetup(
         'Review the existing Ally configuration and add selected providers without replacing existing providers',
         'action'
       )
+  } else {
+    const path = 'config/ally.ts'
+    const existing = state.files[path]
+    if (existing !== undefined && existing !== retiredAllyConfigSource) {
+      if (ownsAllyConfig(state, previousChoices, retainedChoices))
+        recordOwnedChange(
+          changes,
+          state,
+          path,
+          retiredAllyConfigSource,
+          existing,
+          'Retire the setup-owned Ally providers without removing the config export'
+        )
+      else if (
+        previousChoices?.social.status === 'enabled' ||
+        retainedChoices?.social.status === 'enabled'
+      )
+        addSetupDiagnostic(
+          diagnostics,
+          path,
+          'Review and retire any former Account Kit providers in this application-owned Ally configuration',
+          'action'
+        )
+    }
   }
   planManagedFiles(choices, state, diagnostics, changes, priorGenerated, retainedChoices)
   await planArrayImports(changes, state, diagnostics, 'adonisrc.ts', [
@@ -249,14 +283,16 @@ export async function planParsedSetup(
       : []),
   ])
   if (choices.managed.length) {
-    await planRouterMiddleware(
-      changes,
+    const kernel = await planRouterMiddleware(
       state,
       diagnostics,
       choices.authentication?.strategy === 'session'
     )
-    await planServerProofMiddleware(changes, state, diagnostics)
-    await planSession(choices, state, diagnostics, { ...options, env })
+    if (kernel) {
+      await planServerProofMiddleware(kernel, diagnostics)
+      changes.push(kernel)
+    }
+    await planSession(choices, state, diagnostics, session, options.production)
   }
   const migrationTimestamp = options.timestamp ?? Date.now()
   const schema = await generateIfInputsAllow(['user'], () =>
@@ -277,7 +313,7 @@ export async function planParsedSetup(
       state.migrationDirectoryErrorField ?? 'config/database.ts',
       state.migrationDirectoryError
     )
-  else
+  else if (!state.inspectionErrors?.['config/database.ts'])
     try {
       migrations = orderMigrations(state.migrationNames, migrationTimestamp)
     } catch (error) {
@@ -366,11 +402,41 @@ export async function planParsedSetup(
   const endpoints = endpointLocations.map(({ name }) => name)
   const missingPackages = await planDependencies(choices, state, diagnostics)
   await planLimiter(state, diagnostics, env)
+  const requiredPaths = [
+    savedSetupChoicesPath,
+    'config/account_kit.ts',
+    '.env.account-kit.example',
+    'adonisrc.ts',
+    ...(choices.managed.length
+      ? [
+          'start/kernel.ts',
+          'start/routes.ts',
+          'start/account_kit_routes.ts',
+          'app/services/account_kit_guard.ts',
+          'app/middleware/account_kit_access_middleware.ts',
+          'app/middleware/account_kit_proof_headers_middleware.ts',
+        ]
+      : []),
+    ...(choices.managed.length &&
+    choices.authentication?.strategy === 'session' &&
+    session.kind !== 'application-wrapper'
+      ? ['config/session.ts']
+      : []),
+    ...(planAllyConfig ? ['config/ally.ts'] : []),
+  ]
+  const planned = [...changes, ...savedChoiceChanges]
+  const requiredOutputsPlanned =
+    migrationPaths.size === migrationNames.length &&
+    requiredPaths.every((path) => planned.some((change) => change.path === path)) &&
+    !diagnostics.some(
+      ({ field, severity }) => severity === 'error' && requiredPaths.includes(field)
+    )
   return planSummary({
     choices,
     state,
     options: { ...options, retirementImpact: inventory.retirementImpact },
-    changes: [...changes, ...savedChoiceChanges],
+    changes: planned,
+    requiredOutputsPlanned,
     diagnostics,
     endpoints,
     endpointLocations,
@@ -384,16 +450,17 @@ export async function planParsedSetup(
   })
 }
 
-/** Setup owns `config/ally.ts` while it is exactly what setup generates for these or the saved choices. */
-async function ownsAllyConfig(state: SetupInspection, choices: SetupChoices): Promise<boolean> {
+/** Setup owns Ally configuration only when it exactly matches a known generated selection. */
+function ownsAllyConfig(
+  state: SetupInspection,
+  ...selections: Array<SetupChoices | null>
+): boolean {
   const existing = state.files['config/ally.ts']
-  for (const selection of [choices, state.existingChoices]) {
-    if (selection?.social.status !== 'enabled') continue
-    try {
-      if (generateAllyConfigSource(selection) === existing) return true
-    } catch {
-      // Saved choices this version cannot render do not claim the file.
-    }
+  for (const selection of selections) {
+    const social = selection?.social
+    if (social?.status !== 'enabled') continue
+    if (social.providers.some((provider) => !social.credentials[provider])) continue
+    if (selection && generateAllyConfigSource(selection) === existing) return true
   }
   return false
 }

@@ -13,9 +13,10 @@ export type { InspectedColumn } from './model_column_inspection.ts'
 export function hasUnsupportedClassRuntime(
   source: SetupSource,
   selected: TypeScript.ClassDeclaration,
-  schema: boolean
+  kind: 'model' | 'schema'
 ): boolean {
   const { ts } = source
+  const schema = kind === 'schema'
   if (ts.canHaveDecorators(selected) && ts.getDecorators(selected)?.length) return true
   const provider = getImportedBindingName(
     source,

@@ -13,6 +13,29 @@ import { fixture, registerSetupTeardown } from './helpers/setup_project_fixture.
 test.group('guided migration destinations', (group) => {
   registerSetupTeardown(group)
 
+  test('refuses legacy Account Kit migrations in the default adonisrc directory', async ({
+    assert,
+  }) => {
+    const { choices, root } = await fixture()
+    await writeFile(
+      join(root, 'adonisrc.ts'),
+      "export default { providers: [], directories: { migrations: 'database/legacy' } }"
+    )
+    await writeFile(
+      join(root, 'config/database.ts'),
+      "import { defineConfig } from '@adonisjs/lucid'\nexport default defineConfig({ connection: 'sqlite', connections: { sqlite: { client: 'better-sqlite3', migrations: { paths: ['database/custom'] } } } })"
+    )
+    await mkdir(join(root, 'database/legacy'), { recursive: true })
+    await writeFile(
+      join(root, 'database/legacy/123_account_kit_create_account_invitations.ts'),
+      'export default {}'
+    )
+    const state = await inspectSetup(root)
+    assert.equal(state.migrationDirectoryErrorField, 'database/legacy')
+    const plan = await planSetup(choices, state)
+    assert.isFalse(plan.changes.some(({ path }) => path.startsWith('database/custom/')))
+  })
+
   test('reads the selected environment and default application migration directory for empty paths', async ({
     assert,
   }) => {
@@ -469,6 +492,19 @@ export default defineConfig({ connection: 'sqlite', connections: { sqlite: { cli
     assert.throws(
       () => orderMigrations(['999999999999999999999999_create_users.ts'], 1790000000000),
       /safe integer/
+    )
+  })
+
+  test('uses the highest numeric timestamp before checking whether its directory can append safely', ({
+    assert,
+  }) => {
+    assert.throws(
+      () =>
+        orderMigrations(
+          ['earlier-directory/2000_create_users.ts', 'last-directory/1000_seed.ts'],
+          2001
+        ),
+      /Cannot establish migration order/
     )
   })
 })

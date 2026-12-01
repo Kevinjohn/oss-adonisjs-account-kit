@@ -317,6 +317,20 @@ test.group('setup Ace command', (group) => {
     assert.notInclude(await readdir(join(root, 'config')), 'account_kit_setup.json')
   })
 
+  test('--check reports malformed saved JSON as a file-specific argument error', async ({
+    assert,
+  }) => {
+    const { root } = await fixture()
+    await writeFile(join(root, 'config/account_kit_setup.json'), '{ broken')
+    const ignitor = retirementIgnitor(root, async () => {
+      throw new Error('unexpected retirement inventory')
+    })
+    const result = await runSetup(ignitor, ['--check'])
+    assert.instanceOf(result.error, InvalidArgumentsException)
+    assert.include((result.error as Error).message, 'config/account_kit_setup.json')
+    assert.isEmpty(result.reports)
+  })
+
   test('explicit input choices take precedence over saved choices without prompting', async ({
     assert,
   }) => {

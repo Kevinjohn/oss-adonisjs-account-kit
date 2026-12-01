@@ -6,6 +6,37 @@ import { applySetup } from '../src/setup/apply.ts'
 import { withFixture } from './helpers/setup_prerequisites.ts'
 
 test.group('setup mail prerequisites', () => {
+  test('unset and indirect Mail selectors remain runtime actions', async ({ assert }) => {
+    await withFixture(async (choices, state, root) => {
+      choices.mail.integration = 'adonisjs-mail'
+      choices.mail.transportEnv = 'MAIL_MAILER'
+      state.files['config/mail.ts'] = [
+        "import env from '#start/env'",
+        "import { defineConfig, transports } from '@adonisjs/mail'",
+        "export default defineConfig({ default: env.get('MAIL_MAILER'), mailers: { smtp: transports.smtp({}) } })",
+      ].join('\n')
+      const missing = await planSetup(choices, state)
+      assert.isTrue(
+        missing.diagnostics.some(
+          ({ field, severity }) => field === 'config/mail.ts' && severity === 'action'
+        )
+      )
+      await writeFile(join(root, '.env'), 'MAIL_MAILER=$APPLICATION_MAILER\n')
+      const indirect = await planSetup(choices, state)
+      assert.isTrue(
+        indirect.diagnostics.some(
+          ({ field, severity }) => field === 'mail.transportEnv' && severity === 'action'
+        )
+      )
+      assert.isFalse(
+        indirect.diagnostics.some(
+          ({ field, severity }) =>
+            ['mail.transportEnv', 'config/mail.ts'].includes(field) && severity === 'error'
+        )
+      )
+    })
+  })
+
   test('maintained Mail validates brand and sender without leaking values', async ({ assert }) => {
     await withFixture(async (choices, state) => {
       choices.mail.integration = 'adonisjs-mail'

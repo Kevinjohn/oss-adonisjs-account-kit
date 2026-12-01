@@ -58,3 +58,58 @@ export function generateProofHeadersMiddlewareSource(choices: SetupChoices): str
     '',
   ].join('\n')
 }
+
+export function retiredManagedGuardSource(strategy: 'session' | 'access_tokens'): string {
+  const tokens = strategy === 'access_tokens'
+  const credential = tokens ? 'ManagedTokenCredential' : 'undefined'
+  const narrowed = tokens
+    ? "'strategy' | 'forRequest' | 'credentialForRevocation'"
+    : "'strategy' | 'forRequest'"
+  return [
+    '// Account Kit setup retired this guard. Reconfigure setup before using it again.',
+    "import type { HttpContext } from '@adonisjs/core/http'",
+    `import type { ManagedGuard${tokens ? ', ManagedTokenCredential' : ''} } from '@kevinjohn/adonisjs-account-kit/http'`,
+    "import type { AuthenticationGuard } from '@kevinjohn/adonisjs-account-kit/types'",
+    "import { E_ACCOUNT_KIT_INVALID_SESSION } from '@kevinjohn/adonisjs-account-kit/errors'",
+    '',
+    `type RequestGuard = Extract<AuthenticationGuard<${credential}>, { strategy: '${strategy}' }>`,
+    `type RetiredGuard = Omit<ManagedGuard<${credential}>, ${narrowed}> & {`,
+    `  strategy: '${strategy}'`,
+    '  forRequest(context: HttpContext): RequestGuard',
+    ...(tokens
+      ? [
+          '  credentialForRevocation(context: HttpContext): Promise<ManagedTokenCredential>',
+          '  publicCredential(credential: ManagedTokenCredential): string',
+        ]
+      : []),
+    '}',
+    '',
+    'function deny(): never {',
+    '  throw new E_ACCOUNT_KIT_INVALID_SESSION()',
+    '}',
+    '',
+    'export const accountKitGuard: RetiredGuard = {',
+    `  strategy: '${strategy}',`,
+    "  name: 'account-kit-retired',",
+    '  forRequest: deny,',
+    '  current: async () => deny(),',
+    ...(tokens
+      ? ['  credentialForRevocation: async () => deny(),', '  publicCredential: deny,']
+      : []),
+    '}',
+    '',
+  ].join('\n')
+}
+
+export const retiredAccessMiddlewareSource = [
+  '// Account Kit setup retired this middleware. Reconcile application routes that still import it.',
+  "import type { HttpContext } from '@adonisjs/core/http'",
+  "import { E_ACCOUNT_KIT_INVALID_SESSION } from '@kevinjohn/adonisjs-account-kit/errors'",
+  '',
+  'export default class AccountKitAccessMiddleware {',
+  '  async handle(_ctx: HttpContext, _next: () => Promise<unknown>): Promise<unknown> {',
+  '    throw new E_ACCOUNT_KIT_INVALID_SESSION()',
+  '  }',
+  '}',
+  '',
+].join('\n')

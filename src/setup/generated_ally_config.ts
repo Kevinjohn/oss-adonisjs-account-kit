@@ -37,3 +37,11 @@ export function generateAllyConfigSource(choices: SetupChoices): string {
     '',
   ].join('\n')
 }
+
+export const retiredAllyConfigSource = [
+  '// Account Kit setup retired its Ally providers.',
+  "import { defineConfig } from '@adonisjs/ally'",
+  '',
+  'export default defineConfig({})',
+  '',
+].join('\n')

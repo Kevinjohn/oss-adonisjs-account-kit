@@ -14,6 +14,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
 import { E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED } from '../src/errors.ts'
+import ts from 'typescript'
+import {
+  generateAccessMiddlewareSource,
+  generateAllyConfigSource,
+  generateManagedGuardSource,
+} from '../src/setup/generated_sources.ts'
 import { inspectSetup } from '../src/setup/inspect.ts'
 import { planSetup } from '../src/setup/plan.ts'
 import { applySetup } from '../src/setup/apply.ts'
@@ -58,6 +64,106 @@ test.group('setup apply', (group) => {
     assert.deepEqual(await snapshotDestinations(root, plan.changes), before)
     assert.notInclude(await readdir(join(root, 'config')), 'account_kit_setup.json')
     assert.equal(await readFile(join(root, '.env.account-kit.example'), 'utf8'), 'owner value\n')
+  })
+
+  test('an omitted required planner output cannot appear generated on replay', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    const first = await planSetup(choices, await inspectSetup(root), {
+      apply: true,
+      timestamp: 1234,
+    })
+    await applySetup(root, first)
+    const before = await planSetup(choices, await inspectSetup(root), { timestamp: 1234 })
+    assert.isTrue(before.readiness.configurationGenerated)
+    await writeFile(join(root, 'start/kernel.ts'), 'export const router = [')
+    const broken = await planSetup(choices, await inspectSetup(root), { timestamp: 1234 })
+    assert.isUndefined(broken.changes.find(({ path }) => path === 'start/kernel.ts'))
+    assert.isFalse(broken.readiness.configurationGenerated)
+  })
+
+  test('retirement preserves callable exports, denies stale imports and restores only owned files', async ({
+    assert,
+  }) => {
+    const { choices, root } = await fixture()
+    const previous = structuredClone(choices)
+    previous.social = {
+      status: 'enabled',
+      providers: ['github'],
+      callbackOriginEnv: 'ACCOUNT_KIT_SOCIAL_ORIGIN',
+      callbackPath: '/account/auth/oauth/{provider}/callback',
+      credentials: {
+        github: { clientIdEnv: 'GITHUB_CLIENT_ID', clientSecretEnv: 'GITHUB_CLIENT_SECRET' },
+      },
+    }
+    previous.features.push('registration', 'emailVerification', 'socialAuthentication')
+    previous.managed.push('socialAuthentication')
+    const guard = 'app/services/account_kit_guard.ts'
+    const access = 'app/middleware/account_kit_access_middleware.ts'
+    const ally = 'config/ally.ts'
+    const paths = [guard, access, ally]
+    await mkdir(join(root, 'app/middleware'), { recursive: true })
+    await writeFile(join(root, 'config/account_kit_setup.json'), JSON.stringify(previous))
+    for (const [path, content] of [
+      [guard, generateManagedGuardSource(previous)],
+      [access, generateAccessMiddlewareSource(previous)],
+      [ally, generateAllyConfigSource(previous)],
+    ])
+      await writeFile(join(root, path), content)
+    choices.authentication = null
+    choices.managed = []
+    choices.policy.accessRestrictionHook = false
+    const options = {
+      apply: true,
+      timestamp: 1234,
+      retirementMaintenanceWindow: true,
+      retirementImpact: {
+        inspectedAccounts: 1,
+        affectedAccounts: 0,
+        checkedAt: '2026-11-04T00:00:00.000Z',
+      },
+    }
+    const retired = await planSetup(choices, await inspectSetup(root), options)
+    assert.deepEqual(
+      retired.changes.filter(({ path }) => paths.includes(path)).map(({ action }) => action),
+      ['update', 'update', 'update']
+    )
+    await applySetup(root, retired)
+
+    const errors = new URL('../src/errors.ts', import.meta.url).href
+    const importGenerated = async (path: string) => {
+      const source = await readFile(join(root, path), 'utf8')
+      const compiled = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+      }).outputText
+      return import(
+        `data:text/javascript,${encodeURIComponent(compiled.replace('@kevinjohn/adonisjs-account-kit/errors', errors))}`
+      )
+    }
+    const { accountKitGuard } = await importGenerated(guard)
+    const { default: Middleware } = await importGenerated(access)
+    assert.throws(() => accountKitGuard.forRequest({}), /session/i)
+    await assert.rejects(() => accountKitGuard.current({}), /session/i)
+    let forwarded = false
+    await assert.rejects(
+      () =>
+        new Middleware().handle({}, async () => {
+          forwarded = true
+        }),
+      /session/i
+    )
+    assert.isFalse(forwarded)
+    assert.include(await readFile(join(root, ally), 'utf8'), 'export default defineConfig({})')
+
+    await writeFile(
+      join(root, access),
+      (await readFile(join(root, access), 'utf8')) + '// edited middleware\n'
+    )
+    const restored = await planSetup(previous, await inspectSetup(root), options)
+    assert.equal(restored.changes.find(({ path }) => path === guard)?.action, 'update')
+    assert.equal(restored.changes.find(({ path }) => path === ally)?.action, 'update')
+    assert.equal(restored.changes.find(({ path }) => path === access)?.action, 'conflict')
   })
 
   test('refuses disappeared unchanged and conflicting destinations before writing')

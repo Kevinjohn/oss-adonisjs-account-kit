@@ -117,10 +117,16 @@ export interface SetupChoices {
       }
 }
 
+export type SetupInspectionError =
+  | { kind: 'invalid-typescript'; message: string }
+  | { kind: 'invalid-json'; message: string }
+  | { kind: 'invalid-choices'; message: string }
+
 export interface SetupInspection {
   root: string
   existingInstallation: boolean
   files: Record<string, string>
+  inspectionErrors?: Record<string, SetupInspectionError>
   guards: string[]
   guardStrategies: Record<string, GuardStrategy>
   guardModels: Record<string, string>
@@ -143,7 +149,7 @@ export interface SetupInspection {
 export interface SetupDiagnostic {
   field: string
   message: string
-  severity: 'error' | 'warning' | 'action'
+  severity: 'error' | 'action'
 }
 
 export interface SetupFileChange {

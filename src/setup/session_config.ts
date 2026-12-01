@@ -1,3 +1,5 @@
+import { sourceComments } from './strip_source_comments.ts'
+import type { SetupSource } from './ts_source.ts'
 import { resolveEnvironmentNameFromGetter } from './selected_environment.ts'
 import {
   getDefaultImportName,
@@ -29,7 +31,6 @@ export interface NativeSessionConfiguration {
   /** End of the exported `sessionConfig` name, whatever spacing or comments precede it. */
   exportNameEnd: number
   originalStore: string
-  originalSelection: string
   storeStart: number
   /** Server-side stores the managed wrapper accepts; the cookie store is never one. */
   allowedStores: Array<{ name: string; kind: string }>
@@ -47,7 +48,14 @@ export async function inspectNativeSessionConfiguration(
   root: string,
   env?: NodeJS.ProcessEnv
 ): Promise<NativeSessionConfiguration | null> {
-  const source = await parseSetupSource(text)
+  return inspectNativeSessionSource(await parseSetupSource(text), root, env)
+}
+
+async function inspectNativeSessionSource(
+  source: SetupSource,
+  root: string,
+  env?: NodeJS.ProcessEnv
+): Promise<NativeSessionConfiguration | null> {
   const { ts, file } = source
   const defineConfigName = getImportedBindingName(source, '@adonisjs/session', 'defineConfig')
   const storesName = getImportedBindingName(source, '@adonisjs/session', 'stores')
@@ -127,8 +135,7 @@ export async function inspectNativeSessionConfiguration(
     exportStartIndex: target.exportAssignment.getStart(file),
     exportNameEnd: target.exportAssignment.expression.getEnd(),
     originalStore: store.initializer.getText(file),
-    originalSelection: store.getText(file),
-    storeStart: store.getStart(file),
+    storeStart: store.initializer.getStart(file),
     allowedStores,
     selectedName,
     selected,
@@ -138,17 +145,11 @@ export async function inspectNativeSessionConfiguration(
 
 export function renderManagedSessionConfig(
   source: string,
-  inspected: NativeSessionConfiguration
+  inspected: NativeSessionConfiguration,
+  importAt = 0
 ): string {
-  const {
-    configStart,
-    exportStartIndex,
-    exportNameEnd,
-    originalStore,
-    originalSelection,
-    storeStart,
-    allowedStores,
-  } = inspected
+  const { configStart, exportStartIndex, exportNameEnd, originalStore, storeStart, allowedStores } =
+    inspected
   const selector = 'accountKitSelectedSessionStore'
   const selection = `${selectionStart}const ${selector} = ${originalStore}${selectionEnd}`
   const verify = allowedStores
@@ -169,35 +170,97 @@ export function renderManagedSessionConfig(
 })
 ${exportEnd}`
   return (
+    source.slice(0, importAt) +
     sessionImport +
-    source.slice(0, configStart) +
+    source.slice(importAt, configStart) +
     selection +
     source.slice(configStart, storeStart) +
-    `store: ${selector}` +
-    source.slice(storeStart + originalSelection.length, exportStartIndex) +
+    selector +
+    source.slice(storeStart + originalStore.length, exportStartIndex) +
     wrappedExport +
     source.slice(exportNameEnd)
   )
 }
 
-export async function unwrapManagedSessionConfig(
-  source: string,
+type SessionBaseline =
+  | { kind: 'raw'; inspected: NativeSessionConfiguration | null }
+  | { kind: 'managed'; base: string; inspected: NativeSessionConfiguration; importAt: number }
+  | { kind: 'edited' }
+
+/** Locate generated blocks by real comment trivia and verify ownership by exact regeneration. */
+export async function inspectSessionBaseline(
+  parsed: SetupSource,
   root: string,
+  inspectRaw: boolean,
   env?: NodeJS.ProcessEnv
-): Promise<string | null> {
-  if (!source.startsWith(sessionImport)) return null
-  const selectionMatch = source.match(
-    /\/\/ account-kit:session-selection:start\nconst accountKitSelectedSessionStore = ([\s\S]*?)\n\/\/ account-kit:session-selection:end\n/
+): Promise<SessionBaseline> {
+  const { ts, file, text } = parsed
+  const comments = sourceComments(parsed)
+  const markers = comments.filter(({ start, end }) =>
+    /^\/\/ account-kit:session-(import|selection|export):(start|end)[ \t]*$/.test(
+      text.slice(start, end)
+    )
   )
-  const exportMatch = source.match(
-    /\/\/ account-kit:session-export:start\n[\s\S]*?\/\/ account-kit:session-export:end\n/
+  if (!markers.length)
+    return {
+      kind: 'raw',
+      inspected: inspectRaw ? await inspectNativeSessionSource(parsed, root, env) : null,
+    }
+  const expected = [
+    'import:start',
+    'import:end',
+    'selection:start',
+    'selection:end',
+    'export:start',
+    'export:end',
+  ]
+  if (
+    markers.length !== expected.length ||
+    markers.some(
+      ({ start, end }, index) =>
+        text.slice(start, end) !== `// account-kit:session-${expected[index]}` || text[end] !== '\n'
+    )
   )
-  if (!selectionMatch || !exportMatch) return null
-  const base = source
-    .slice(sessionImport.length)
-    .replace(selectionMatch[0], '')
-    .replace('store: accountKitSelectedSessionStore', `store: ${selectionMatch[1]}`)
-    .replace(exportMatch[0], 'export default sessionConfig')
+    return { kind: 'edited' }
+  const [importStart, importEnd, selectedStart, selectedEnd, wrappedStart, wrappedEnd] = markers
+  if (text.slice(importStart.start, importEnd.end + 1) !== sessionImport) return { kind: 'edited' }
+  const declarations = file.statements
+    .filter(ts.isVariableStatement)
+    .flatMap((node) => [...node.declarationList.declarations])
+  const selector = 'accountKitSelectedSessionStore'
+  const selection = declarations.find(({ name }) => ts.isIdentifier(name) && name.text === selector)
+  const config = declarations.find(
+    ({ name }) => ts.isIdentifier(name) && name.text === 'sessionConfig'
+  )?.initializer
+  if (
+    !selection?.initializer ||
+    selection.getStart(file) <= selectedStart.end ||
+    selection.getEnd() > selectedEnd.start ||
+    !config ||
+    !ts.isCallExpression(config) ||
+    config.arguments.length !== 1 ||
+    !ts.isObjectLiteralExpression(config.arguments[0])
+  )
+    return { kind: 'edited' }
+  const store = getDirectProperty(parsed, config.arguments[0], 'store')
+  if (
+    !store ||
+    !ts.isIdentifier(store.initializer) ||
+    store.initializer.text !== selector ||
+    store.getStart(file) <= selectedEnd.end ||
+    store.getEnd() >= wrappedStart.start
+  )
+    return { kind: 'edited' }
+  const base =
+    text.slice(0, importStart.start) +
+    text.slice(importEnd.end + 1, selectedStart.start) +
+    text.slice(selectedEnd.end + 1, store.initializer.getStart(file)) +
+    selection.initializer.getText(file) +
+    text.slice(store.initializer.getEnd(), wrappedStart.start) +
+    'export default sessionConfig' +
+    text.slice(wrappedEnd.end + 1)
   const inspected = await inspectNativeSessionConfiguration(base, root, env)
-  return inspected && renderManagedSessionConfig(base, inspected) === source ? base : null
+  return inspected && renderManagedSessionConfig(base, inspected, importStart.start) === text
+    ? { kind: 'managed', base, inspected, importAt: importStart.start }
+    : { kind: 'edited' }
 }

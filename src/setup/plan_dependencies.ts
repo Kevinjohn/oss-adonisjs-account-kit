@@ -95,7 +95,7 @@ export async function planDependencies(
     )
   for (const name of selectedPackages) {
     const range = supportedRanges[name]
-    if (!range) continue
+    if (!range || missingPackages.includes(name)) continue
     const version = state.installedVersions[name]
     const reportUnknown =
       range.unknownVersion === 'report' ||

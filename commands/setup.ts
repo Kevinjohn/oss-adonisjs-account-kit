@@ -1,3 +1,4 @@
+import { savedSetupChoicesPath } from '../src/setup/changes.ts'
 import { environmentOverrides } from './environment_overrides.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { readFile } from 'node:fs/promises'
@@ -82,7 +83,8 @@ export default class SetupAccountKit extends BaseCommand {
       case 'check':
         if (!state.existingChoices)
           throw new InvalidArgumentsException(
-            'No config/account_kit_setup.json exists; run setup first'
+            state.inspectionErrors?.[savedSetupChoicesPath]?.message ??
+              'No config/account_kit_setup.json exists; run setup first'
           )
         return { kind: 'valid', choices: state.existingChoices }
       case 'input':

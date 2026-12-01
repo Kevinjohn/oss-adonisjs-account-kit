@@ -82,7 +82,14 @@ export function addMailDiagnostics(
       if (!name || !envName.test(name)) continue
       const error = selectedOrigins?.errors[name]
       if (error) {
-        addSetupDiagnostic(diagnostics, `mail.${field}`, `${name}: ${error.message}`)
+        addSetupDiagnostic(
+          diagnostics,
+          `mail.${field}`,
+          error.indirect
+            ? `${name} refers to other values; verify the selected Mail setting at runtime`
+            : `${name}: ${error.message}`,
+          error.indirect ? 'action' : 'error'
+        )
         continue
       }
       const value =

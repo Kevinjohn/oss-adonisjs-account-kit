@@ -26,15 +26,19 @@ function runsBefore(first: string, second: string) {
  * the order cannot be established.
  */
 export function orderMigrations(files: string[], now: number, names = migrationNames) {
-  const hasTimestamp = (file: string) => /^[0-9]+_/.test(posix.basename(file))
-  const timestamped = files.filter(hasTimestamp).sort()
-  const last = timestamped.at(-1)
-  const directory = last ? posix.dirname(last) : '.'
-  let timestamp = now
-  for (const file of timestamped) {
-    const prefix = Number(posix.basename(file).split('_')[0])
-    timestamp = Math.max(timestamp, prefix + 1)
-  }
+  const timestampPrefix = (file: string) => /^[0-9]+(?=_)/.exec(posix.basename(file))?.[0]
+  const timestamped = files.flatMap((file) => {
+    const prefix = timestampPrefix(file)
+    return prefix === undefined ? [] : [{ file, timestamp: Number(prefix) }]
+  })
+  const ordered = timestamped.sort(
+    (first, second) =>
+      first.timestamp - second.timestamp ||
+      (first.file < second.file ? -1 : Number(first.file > second.file))
+  )
+  const last = ordered.at(-1)
+  const directory = last ? posix.dirname(last.file) : '.'
+  let timestamp = last ? Math.max(now, last.timestamp + 1) : now
   const entries = names.map((name) => {
     const matches = files.filter((file) => matchesAccountKitMigration(file, name))
     if (matches.length > 1)
@@ -55,7 +59,8 @@ export function orderMigrations(files: string[], now: number, names = migrationN
   const managedNames = [...migrationNames, ...names]
   const prior = files.filter(
     (file) =>
-      hasTimestamp(file) || !managedNames.some((name) => matchesAccountKitMigration(file, name))
+      timestampPrefix(file) !== undefined ||
+      !managedNames.some((name) => matchesAccountKitMigration(file, name))
   )
   if (
     entries.some(

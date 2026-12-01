@@ -1,3 +1,4 @@
+import { E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE } from '../errors.ts'
 import {
   getDefaultImportName,
   inspectDefaultExportExpression,
@@ -69,23 +70,26 @@ export async function classifyMailerSelection(
   if (mailers.properties.length === 0) return 'missing'
   const selectorValue = getDirectProperty(source, object, 'default')?.initializer
   const selector = selectorValue && unwrapStaticExpression(source, selectorValue)
-  let selected: string | null = null
+  let selected: string
   if (selector && ts.isStringLiteral(selector)) selected = selector.text
   else if (selector && transportEnv) {
     try {
-      selected =
-        (await resolveEnvironmentNameFromGetter(
-          source,
-          root,
-          envBinding,
-          selector,
-          transportEnv,
-          env
-        )) ?? null
-    } catch {
+      const resolved = await resolveEnvironmentNameFromGetter(
+        source,
+        root,
+        envBinding,
+        selector,
+        transportEnv,
+        env
+      )
+      if (resolved === undefined) return 'unsafe'
+      if (resolved === null) return 'unresolved'
+      selected = resolved
+    } catch (error) {
+      if (error instanceof E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE) return 'unresolved'
       return 'unsafe'
     }
-  }
+  } else return 'unsafe'
   if (!selected) return 'unsafe'
   const mailer = getDirectProperty(source, mailers, selected)
   if (!mailer) return 'missing'
