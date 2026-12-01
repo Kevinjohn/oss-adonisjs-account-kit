@@ -148,7 +148,11 @@ test.group('invitation match', (group) => {
     const unverified = setup({ email: 'person@example.test', verified: false })
     await invite(unverified)
     const result = await socialSignIn(unverified)
-    check.deepEqual(result, { status: 'new', emailVerificationRequired: true })
+    check.deepEqual(result, {
+      kind: 'verification_required',
+      status: 'new',
+      emailVerificationRequired: true,
+    })
     check.lengthOf(unverified.accepted, 0)
     check.equal(await invitationCount(), 1)
     // Activation then confirms the address, and picks the invitation up.
