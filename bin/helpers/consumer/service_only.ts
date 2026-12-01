@@ -125,6 +125,7 @@ import { defineConfig as defineLimiterConfig, stores } from '@adonisjs/limiter'
 import { AccountKit, defineConfig, type UsersAdapter } from '@kevinjohn/adonisjs-account-kit'
 import type { AccountAccessInput, AccountAccessSnapshot } from '@kevinjohn/adonisjs-account-kit/types'
 import { E_ACCOUNT_KIT_ACCOUNT_ACCESS_DENIED, E_ACCOUNT_KIT_DELIVERY, E_ACCOUNT_KIT_INVALID_INPUT, E_ACCOUNT_KIT_POST_COMMIT, isCommittedFailure } from '@kevinjohn/adonisjs-account-kit/errors'
+import { DateTime } from 'luxon'
 
 if (
   !isCommittedFailure(new E_ACCOUNT_KIT_DELIVERY()) ||
@@ -158,7 +159,13 @@ try {
   if (!result) throw new Error('Database did not start')
   const users = {
     // The startup smoke uses a confirmed account so no proof table is needed.
-    findById: async () => ({ id: 1, email: 'active@example.test', unverifiedEmail: null, hasPassword: false, emailVerifiedAt: '2020-01-01T00:00:00.000Z' }),
+    findById: async (): ReturnType<UsersAdapter['findById']> => ({
+      id: 1,
+      email: 'active@example.test',
+      unverifiedEmail: null,
+      hasPassword: false,
+      emailVerifiedAt: DateTime.utc(2020, 1, 1),
+    }),
     markEmailVerified: async () => {},
     setPassword: async () => {},
   } as unknown as UsersAdapter
