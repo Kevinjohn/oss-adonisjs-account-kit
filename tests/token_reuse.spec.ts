@@ -1,8 +1,7 @@
-import type { Database } from '@adonisjs/lucid/database'
-import { setImmediate } from 'node:timers/promises'
+import { spawnSync } from 'node:child_process'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
-import { isRecentIssue, reopenResendOnFailure, RESEND_WINDOW } from '../src/token_reuse.ts'
+import { isRecentIssue, RESEND_WINDOW } from '../src/token_reuse.ts'
 
 const now = DateTime.utc(2026, 1, 1, 12, 0, 0)
 const expected = { purpose: 'activation', email: 'a@example.test', currentEmail: 'a@example.test' }
@@ -85,45 +84,51 @@ test.group('recent token issue', () => {
 })
 
 test.group('reopening the verification resend window', () => {
-  test('reports reset failure without replacing delivery failure or disclosing proof details', async ({
+  test('reports reset failure without replacing delivery failure or disclosing proof details', ({
     assert,
-    cleanup,
   }) => {
-    const delivery = new Error('Diana Prince carrier delivery failed')
-    const dbFailure = new Error('Diana Prince resend update failed')
+    const helper = new URL('../src/token_reuse.ts', import.meta.url)
     const proof = 'p'.repeat(64)
-    const warnings: NodeJS.ErrnoException[] = []
-    const record = (warning: NodeJS.ErrnoException) => {
-      if (warning.code === 'ACCOUNT_KIT_RESEND_WINDOW_RESET_FAILED') warnings.push(warning)
-    }
-    process.on('warning', record)
-    cleanup(() => {
-      process.off('warning', record)
-    })
-    let updates = 0
-    const db = {
-      dialect: { name: 'better-sqlite3' },
-      from: (table: string) => {
-        assert.equal(table, 'email_verification_tokens')
-        return {
-          where: () => ({
-            update: async () => {
-              updates++
-              throw dbFailure
-            },
-          }),
-        }
-      },
-    } as unknown as Database
+    const program = `
+      import assert from 'node:assert/strict'
+      import { reopenResendOnFailure } from ${JSON.stringify(helper.href)}
 
-    const failure = await reopenResendOnFailure(db, proof, async () => {
-      throw delivery
-    }).catch((error: unknown) => error)
-    assert.strictEqual(failure, delivery)
-    assert.equal(updates, 1)
-    await setImmediate()
-    assert.lengthOf(warnings, 1)
-    assert.notInclude(warnings[0].message, proof)
-    assert.notInclude(warnings[0].message, 'Diana Prince')
+      const delivery = new Error('Diana Prince carrier delivery failed')
+      const dbFailure = new Error('Diana Prince resend update failed')
+      let updates = 0
+      const db = {
+        dialect: { name: 'better-sqlite3' },
+        from: (table) => {
+          assert.equal(table, 'email_verification_tokens')
+          return {
+            where: () => ({
+              update: async () => {
+                updates++
+                throw dbFailure
+              },
+            }),
+          }
+        },
+      }
+
+      await assert.rejects(
+        () => reopenResendOnFailure(db, '${proof}', async () => { throw delivery }),
+        (error) => error === delivery
+      )
+      assert.equal(updates, 1)
+    `
+    const child = spawnSync(
+      process.execPath,
+      ['--import=@poppinss/ts-exec', '--input-type=module', '--eval', program],
+      {
+        cwd: new URL('../', import.meta.url),
+        env: { ...process.env, NODE_DEBUG: 'account-kit:verification-resend' },
+        encoding: 'utf8',
+      }
+    )
+    assert.equal(child.status, 0, child.stderr)
+    assert.include(child.stderr, 'Could not reopen the email verification resend window')
+    assert.notInclude(child.stderr, proof)
+    assert.notInclude(child.stderr, 'Diana Prince')
   })
 })

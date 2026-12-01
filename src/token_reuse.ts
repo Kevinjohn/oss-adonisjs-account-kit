@@ -1,9 +1,9 @@
 // Decides whether a matching email token was issued recently enough to suppress a resend.
-import { emitWarning } from 'node:process'
 import { DateTime } from 'luxon'
 import type { Database } from '@adonisjs/lucid/database'
 import { readTimestamp, sqlTimestamp } from './timestamps.ts'
 import { hashToken } from './tokens.ts'
+import { debugVerificationResend } from './debug.ts'
 
 /** A matching, unexpired token younger than this is reused instead of reissued. */
 export const RESEND_WINDOW = { minutes: 1 }
@@ -61,9 +61,7 @@ export async function reopenResendOnFailure(
     } catch {
       // Keep the delivery error as the operation failure. Report the failed reset without
       // logging the proof, SQL bindings or delivery details.
-      emitWarning('Account Kit could not reopen the email verification resend window', {
-        code: 'ACCOUNT_KIT_RESEND_WINDOW_RESET_FAILED',
-      })
+      debugVerificationResend('Could not reopen the email verification resend window')
     }
     throw error
   }

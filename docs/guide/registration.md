@@ -129,8 +129,8 @@ The account can request a new activation proof through `emailVerification.send`,
 reset. A failed delivery clears the one-minute resend cooldown so the next request can replace
 the proof and attempt delivery immediately. After successful delivery, a resend inside the window
 returns `'sent'` without calling the notification callback again. If the window cannot be reopened,
-Account Kit emits the Node.js warning `ACCOUNT_KIT_RESEND_WINDOW_RESET_FAILED` and still reports
-the original delivery failure. Applications can establish a limited credential through `authentication.login` immediately
+Account Kit still reports the original delivery failure. Enable
+`NODE_DEBUG=account-kit:verification-resend` to see the resend reset diagnostic. Applications can establish a limited credential through `authentication.login` immediately
 after successful registration. `authentication.requireActive` denies protected access with 403
 `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` in both bearer and session integrations. Verification resend and logout remain
 available to inactive accounts.
