@@ -17,6 +17,7 @@ import { screenBreachedPassword } from './breached_password.ts'
 import { buildPasswordAttributes, preparePassword } from './password_hashing.ts'
 import { mapRegistrationFields } from './registration_fields.ts'
 import { generateToken, hashToken } from './tokens.ts'
+import { reopenResendOnFailure } from './token_reuse.ts'
 import { expiresAt } from './ttl.ts'
 import type { E_ACCOUNT_KIT_POST_COMMIT } from './errors.ts'
 import type { AccountUser, RegistrationInput, Trx } from './types.ts'
@@ -97,9 +98,11 @@ export async function register(
       {
         kind: 'delivery',
         run: () =>
-          deps.config.notify.accountActivationProvision(
-            created,
-            deps.config.urls.emailVerification(token)
+          reopenResendOnFailure(deps.db, token, () =>
+            deps.config.notify.accountActivationProvision(
+              created,
+              deps.config.urls.emailVerification(token)
+            )
           ),
       },
       createLifecycleEffect(deps.config, {

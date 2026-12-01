@@ -1,5 +1,4 @@
 import { test } from '@japa/runner'
-import { DateTime } from 'luxon'
 import { AccountKit } from '../src/account_kit.ts'
 import { resolveConfig as defineConfig } from '../src/config.ts'
 import {
@@ -11,7 +10,6 @@ import {
   E_ACCOUNT_KIT_INVALID_TOKEN,
 } from '../src/errors.ts'
 import { useTestApp } from './helpers/app.ts'
-import { dbTime } from './helpers/db_time.ts'
 import {
   insertUser,
   makeConfig,
@@ -346,7 +344,9 @@ test.group('registration', (group) => {
     )
   })
 
-  test('delivery failure leaves account and proof committed for resend', async ({ assert }) => {
+  test('delivery failure leaves the proof committed and enables immediate resend', async ({
+    assert,
+  }) => {
     const service = makeService(kit, {
       enabled: ['registration', 'emailVerification'],
       registration: { availability: 'open' },
@@ -355,12 +355,12 @@ test.group('registration', (group) => {
     await assert.rejects(
       () =>
         service.account.registration.register({
-          email: 'person@example.test',
+          email: 'diana.prince@example.test',
           password: 'password123',
         }),
       E_ACCOUNT_KIT_DELIVERY
     )
-    const row = await kit.db.from('users').where('email', 'person@example.test').first()
+    const row = await kit.db.from('users').where('email', 'diana.prince@example.test').first()
     assert.exists(row)
     const activationCalls = () =>
       service.recorder.calls.filter((call) => call.method === 'accountActivationProvision')
@@ -374,26 +374,16 @@ test.group('registration', (group) => {
     assert.isTrue(await service.account.emailVerification.inspect({ token: failedToken }))
     service.recorder.failOn(null)
     assert.equal(await service.account.emailVerification.send({ userId: row.id }), 'sent')
-    assert.lengthOf(activationCalls(), 1)
-    assert.equal(
-      // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
-      (await kit.db.from('email_verification_tokens').where('tokenable_id', row.id).first()).hash,
-      committedProof.hash
-    )
-
-    await kit.db
-      .from('email_verification_tokens')
-      .where('tokenable_id', row.id)
-      .update({ created_at: dbTime(kit, DateTime.utc().minus({ minutes: 2 })) })
-    assert.equal(await service.account.emailVerification.send({ userId: row.id }), 'sent')
     assert.lengthOf(activationCalls(), 2)
     const deliveredToken = tokenFrom(activationCalls()[1].args[1])
     assert.notEqual(deliveredToken, failedToken)
-    assert.notEqual(
-      // eslint-disable-next-line @unicorn/no-await-expression-member -- Assert the result at the call site.
-      (await kit.db.from('email_verification_tokens').where('tokenable_id', row.id).first()).hash,
-      committedProof.hash
-    )
+    const replacement = await kit.db
+      .from('email_verification_tokens')
+      .where('tokenable_id', row.id)
+      .first()
+    assert.notEqual(replacement.hash, committedProof.hash)
+    assert.equal(await service.account.emailVerification.send({ userId: row.id }), 'sent')
+    assert.lengthOf(activationCalls(), 2)
     assert.isFalse(await service.account.emailVerification.inspect({ token: failedToken }))
     await assert.rejects(
       () =>

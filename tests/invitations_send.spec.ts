@@ -115,6 +115,53 @@ test.group('invitations.send', (group) => {
     assert.deepEqual(calls, ['admin', 'user', 'user'])
   })
 
+  for (const issuer of ['actor', 'operator'] as const) {
+    test(`${issuer} issuance rejects a registration committed after its first lookup`, async ({
+      assert,
+    }) => {
+      const actor = await createActor('bruce.wayne@example.test')
+      const email = 'diana.prince@example.test'
+      const initialLookup = Promise.withResolvers<void>()
+      const resumeIssuance = Promise.withResolvers<void>()
+      const users = makeUsersAdapter(kit.db, kit.hash)
+      const events: string[] = []
+      const { account, recorder } = service({
+        users: {
+          ...users,
+          async findByEmail(address, trx) {
+            const found = await users.findByEmail(address, trx)
+            if (address === email && !trx) {
+              initialLookup.resolve()
+              await resumeIssuance.promise
+            }
+            return found
+          },
+        },
+        onLifecycleNotification: async ({ type }) => void events.push(type),
+      })
+      const input = { email, role: 'member' }
+      const issuing =
+        issuer === 'actor'
+          ? account.invitations.send({ ...input, actorId: actor.id })
+          : account.operator.invite({ ...input, deliver: 'send' })
+
+      try {
+        await Promise.race([initialLookup.promise, issuing])
+        const signup = service({ enabled: ['registration', 'emailVerification'] }).account
+        const registered = await signup.registration.register({ email, password: 'password123' })
+        assert.equal(registered.email, email)
+        resumeIssuance.resolve()
+        await assert.rejects(() => issuing, E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED)
+        assert.lengthOf(await kit.db.from('account_invitations').where('email', email), 0)
+        assert.isEmpty(recorder.calls)
+        assert.isEmpty(events)
+      } finally {
+        resumeIssuance.resolve()
+        await Promise.allSettled([issuing])
+      }
+    })
+  }
+
   test('re-runs invite inside the insert transaction with context.trx', async ({ assert }) => {
     const actor = await createActor()
     const contexts: unknown[] = []

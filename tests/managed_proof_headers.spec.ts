@@ -27,13 +27,15 @@ test.group('early managed proof headers', () => {
       kit: async () => {
         throw new Error('unexpected service resolution')
       },
-      enabled: ['passwordReset'],
+      enabled: ['passwordReset', 'emailVerification'],
       except: ['auth.passwordReset.inspect'],
     })
 
     for (const [method, url, protect] of [
       ['POST', '/account/auth/password-reset/proof?ignored=true', true],
       ['GET', '/account/auth/password-reset/proof', false],
+      ['HEAD', '/account/auth/password-reset/proof', false],
+      ['HEAD', '/account/auth/email-verification/proof', true],
       ['POST', '/account/auth/login', false],
     ] as const) {
       const context = new HttpContextFactory().merge({ method, url }).create()
@@ -63,7 +65,7 @@ test.group('early managed proof headers', () => {
       enabled: ['passwordReset', 'emailVerification', 'emailPasswordManagement', 'invitations'],
     })
     for (const suffix of ['password-reset', 'email-verification', 'email-change', 'invitations']) {
-      for (const method of ['GET', 'POST']) {
+      for (const method of ['GET', 'HEAD', 'POST']) {
         const headers: Record<string, string> = {}
         const context = {
           request: { method: () => method, url: () => `/api/v1/auth/${suffix}/secret-proof` },
@@ -120,6 +122,8 @@ test.group('early managed proof headers', () => {
       ['POST', '/api/v1/auth/oauth/token', true],
       ['POST', '/api/v1/auth/oauth/google/redirect', false],
       ['GET', '/api/v1/auth/oauth/google/callback', true],
+      ['HEAD', '/api/v1/auth/oauth/google/callback', true],
+      ['HEAD', '/api/v1/auth/oauth/token', false],
     ] as const) {
       const headers: Record<string, string> = {}
       await assert.rejects(() =>

@@ -248,6 +248,8 @@ export async function storeInvitation(
           })) !== true
         )
           throw new E_ACCOUNT_KIT_AUTHORIZATION()
+        if (await deps.config.users.findByEmail(input.email, trx))
+          throw new E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED()
         await trx.table('account_invitations').insert({
           email: input.email,
           role: input.role,

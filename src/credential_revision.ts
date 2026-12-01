@@ -1,6 +1,7 @@
 // Credential revision: reading and advancing `credentials_changed_at`, and the credential-change transition.
 import { DateTime } from 'luxon'
 import { requireUserMetadata } from './db.ts'
+import { countDeletedRowsFromResult } from './consume_rows.ts'
 import { clearSocialPending } from './credential_cleanup.ts'
 import { sessionTable } from './session_tracking.ts'
 import { E_INVALID_CREDENTIALS } from './errors.ts'
@@ -24,7 +25,7 @@ export async function revision(
 export type KeptCredential = ChangePasswordInput['keepCurrent']
 
 /** Advance the revision under the account lock, even across changes in the same clock tick. */
-export async function writeCredentialRevision(
+async function writeCredentialRevision(
   trx: Trx,
   config: ResolvedConfig,
   userId: UserId
@@ -43,27 +44,29 @@ export async function writeCredentialRevision(
   await trx.from(table).where('id', userId).update({ credentials_changed_at: value })
 }
 
-/** Every session and token ends except `keep`; a `keep` that matches nothing ends them all. */
+/** Advance the revision and return the active strategy's count of sign-ins revoked. */
 export async function advanceCredentialRevision(
   trx: Trx,
   config: ResolvedConfig,
   userId: UserId,
   keep?: KeptCredential
-): Promise<void> {
+): Promise<number> {
   await writeCredentialRevision(trx, config, userId)
-  if (config.authentication?.strategy === 'access_tokens') {
-    const tokens = trx.from(config.authentication.tokenTable).where('tokenable_id', userId)
+  const auth = config.authentication
+  if (!auth) return 0
+  let deletedAccessTokens = 0
+  if (auth.strategy === 'access_tokens') {
+    const tokens = trx.from(auth.tokenTable).where('tokenable_id', userId)
     if (keep?.tokenId !== undefined) tokens.whereNot('id', keep.tokenId)
-    await tokens.delete()
+    deletedAccessTokens = countDeletedRowsFromResult(await tokens.delete())
   }
   // The registry table is installed for every application, so sessions end even while
-  // sessionManagement is off.
-  if (config.authentication) {
-    const sessions = trx.from(sessionTable).where('user_id', userId)
-    if (keep?.sessionHandle !== undefined)
-      sessions.whereNot('handle_hash', hashToken(keep.sessionHandle))
-    await sessions.delete()
-  }
+  // sessionManagement is off or after switching to access tokens.
+  const sessions = trx.from(sessionTable).where('user_id', userId)
+  if (keep?.sessionHandle !== undefined)
+    sessions.whereNot('handle_hash', hashToken(keep.sessionHandle))
+  const deletedSessions = countDeletedRowsFromResult(await sessions.delete())
+  return auth.strategy === 'access_tokens' ? deletedAccessTokens : deletedSessions
 }
 
 export async function invalidateChangedCredentials(
@@ -72,10 +75,14 @@ export async function invalidateChangedCredentials(
   user: AccountUser,
   context: Parameters<NonNullable<ResolvedConfig['onCredentialsChangedTransaction']>>[1],
   keep?: KeptCredential
-): Promise<void> {
-  if (config.enabled.includes('socialAuthentication')) await clearSocialPending(trx, user.id)
+): Promise<number> {
+  // Social proofs and callbacks also outlive configuration changes unless deleted here.
+  await clearSocialPending(trx, user.id)
   // The table is installed for every application, so links die even while the capability is off.
   await trx.from('login_link_tokens').where('tokenable_id', user.id).delete()
-  if (config.authentication) await advanceCredentialRevision(trx, config, user.id, keep)
+  const revokedCount = config.authentication
+    ? await advanceCredentialRevision(trx, config, user.id, keep)
+    : 0
   await config.onCredentialsChangedTransaction?.(user, context, trx)
+  return revokedCount
 }

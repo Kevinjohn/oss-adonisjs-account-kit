@@ -126,10 +126,11 @@ of whether the account is verified, inactive, passwordless, or restricted.
 After commit, the configured callback delivers the proof. Delivery or observer failure reports a
 committed failure; the account and proof remain. Do not retry registration as if it rolled back.
 The account can request a new activation proof through `emailVerification.send`, or use password
-reset. After the initial signup delivery fails, wait until one minute after the proof was issued
-before resending. A resend inside that minute returns `'sent'` as an acknowledgement of the
-existing proof and does not call the notification callback again. Once the cooldown expires, a
-resend replaces the proof and attempts delivery. Applications can establish a limited credential through `authentication.login` immediately
+reset. A failed delivery clears the one-minute resend cooldown so the next request can replace
+the proof and attempt delivery immediately. After successful delivery, a resend inside the window
+returns `'sent'` without calling the notification callback again. If the window cannot be reopened,
+Account Kit still reports the original delivery failure. Enable
+`NODE_DEBUG=account-kit:verification-resend` to see the resend reset diagnostic. Applications can establish a limited credential through `authentication.login` immediately
 after successful registration. `authentication.requireActive` denies protected access with 403
 `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` in both bearer and session integrations. Verification resend and logout remain
 available to inactive accounts.
