@@ -502,13 +502,88 @@ test.group('setup middleware edits', () => {
       const plan = await planSetup(choices, state)
       const kernel = plan.changes.find(({ path }) => path === 'start/kernel.ts')
       assert.equal(kernel?.action, 'update')
-      const executable = stripSourceComments(kernel!.content)
+      const executable = stripSourceComments(kernel!.content, await import('typescript'))
       for (const name of [
         '@adonisjs/session/session_middleware',
         '@adonisjs/shield/shield_middleware',
         '@adonisjs/auth/initialize_auth_middleware',
       ])
         assert.equal(executable.split(name).length - 1, 1)
+    })
+  })
+
+  test('router insertion uses the actual comma after a multiline block comment', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      state.files['start/kernel.ts'] = [
+        "import router from '@adonisjs/core/services/router'",
+        "import server from '@adonisjs/core/services/server'",
+        'server.use([])',
+        'router.use([',
+        "  () => import('@adonisjs/core/bodyparser_middleware') /* // keep this",
+        '  whole comment */,',
+        "  () => import('#middleware/application'),",
+        '])',
+      ].join('\n')
+      const plan = await planSetup(choices, state)
+      const kernel = plan.changes.find(({ path }) => path === 'start/kernel.ts')
+      assert.include(
+        kernel?.content,
+        "whole comment */,\n  () => import('@adonisjs/session/session_middleware')"
+      )
+      assert.isFalse(plan.diagnostics.some(({ field }) => field === 'start/kernel.ts'))
+    })
+  })
+
+  test('router failure leaves the kernel without a standalone proof-header edit', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      state.files['start/kernel.ts'] = [
+        "import router from '@adonisjs/core/services/router'",
+        "import server from '@adonisjs/core/services/server'",
+        'server.use([])',
+        'router.use([])',
+      ].join('\n')
+      const plan = await planSetup(choices, state)
+      assert.lengthOf(
+        plan.diagnostics.filter(({ field }) => field === 'start/kernel.ts'),
+        1
+      )
+      assert.isUndefined(plan.changes.find(({ path }) => path === 'start/kernel.ts'))
+    })
+  })
+
+  test('an application factory receiving the managed service name does not count as a mount', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      state.files['start/routes.ts'] = [
+        'const factory = { make: (name: string) => ({ name }) }',
+        "const serviceName = 'account_kit.managed_routes'",
+        'const label = factory.make(serviceName)',
+        "const otherLabel = factory['make']('account_kit.managed_routes')",
+      ].join('\n')
+      const plan = await planSetup(choices, state)
+      assert.equal(plan.changes.find(({ path }) => path === 'start/routes.ts')?.action, 'update')
+      assert.isFalse(plan.diagnostics.some(({ field }) => field === 'start/routes.ts'))
+    })
+  })
+
+  test('a service name in application prose does not count as a direct managed mount', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      state.files['start/routes.ts'] = "const integrationKey = 'account_kit.managed_routes'\n"
+      const plan = await planSetup(choices, state)
+      assert.equal(plan.changes.find(({ path }) => path === 'start/routes.ts')?.action, 'update')
+      assert.isFalse(plan.diagnostics.some(({ field }) => field === 'start/routes.ts'))
+      state.files['start/routes.ts'] +=
+        "const mounts = await app.container['make'](integrationKey)\nmounts.register(router, {})\n"
+      const duplicate = await planSetup(choices, state)
+      assert.isTrue(duplicate.diagnostics.some(({ field }) => field === 'start/routes.ts'))
+      assert.isUndefined(duplicate.changes.find(({ path }) => path === 'start/routes.ts'))
     })
   })
 })

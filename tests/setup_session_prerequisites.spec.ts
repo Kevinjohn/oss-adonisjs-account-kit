@@ -9,6 +9,85 @@ import {
 import { withFixture } from './helpers/setup_prerequisites.ts'
 
 test.group('setup session prerequisites', () => {
+  test('session ownership follows real markers and keeps matching text in literals untouched', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      const session = 'config/session.ts'
+      const source = [
+        "import { defineConfig, stores } from '@adonisjs/session'",
+        "const label = 'store: accountKitSelectedSessionStore // account-kit:session-import:start'",
+        "const sessionConfig = defineConfig({ store: 'database', stores: { database: stores.database() } })",
+        'export default sessionConfig',
+        '',
+      ].join('\n')
+      state.files[session] = source
+      const initial = await planSetup(choices, state)
+      const wrapped = initial.changes.find(({ path }) => path === session)
+      assert.equal(wrapped?.action, 'update')
+      const preamble = '// Daily Planet session configuration\n'
+      state.files[session] = preamble + wrapped?.content
+      const replay = await planSetup(choices, state)
+      assert.equal(replay.changes.find(({ path }) => path === session)?.action, 'unchanged')
+      choices.managed = []
+      const retired = await planSetup(choices, state)
+      assert.equal(retired.changes.find(({ path }) => path === session)?.content, preamble + source)
+    })
+  })
+
+  test('wrapping and retiring a session selector preserves property trivia byte for byte', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      const session = 'config/session.ts'
+      const source = [
+        "import { defineConfig, stores } from '@adonisjs/session'",
+        'const sessionConfig = defineConfig({',
+        '  store  : /* Daily Planet store */',
+        "    'database',",
+        '  stores: { database: stores.database() },',
+        '})',
+        'export default sessionConfig',
+        '',
+      ].join('\n')
+      state.files[session] = source
+      const initial = await planSetup(choices, state)
+      const wrapped = initial.changes.find(({ path }) => path === session)
+      assert.equal(wrapped?.action, 'update')
+      assert.include(
+        wrapped?.content ?? '',
+        'store  : /* Daily Planet store */\n    accountKitSelectedSessionStore'
+      )
+      state.files[session] = wrapped!.content
+      const replay = await planSetup(choices, state)
+      assert.equal(replay.changes.find(({ path }) => path === session)?.action, 'unchanged')
+      choices.managed = []
+      const retired = await planSetup(choices, state)
+      assert.equal(retired.changes.find(({ path }) => path === session)?.content, source)
+    })
+  })
+
+  test('a tampered session wrapper emits one configuration diagnostic', async ({ assert }) => {
+    await withFixture(async (choices, state) => {
+      const path = 'config/session.ts'
+      state.files[path] = [
+        "import { defineConfig, stores } from '@adonisjs/session'",
+        "const sessionConfig = defineConfig({ store: 'database', stores: { database: stores.database() } })",
+        'export default sessionConfig',
+        '',
+      ].join('\n')
+      const first = await planSetup(choices, state)
+      const session = first.changes.find((item) => item.path === path)!
+      state.files[path] = session.content.replace('verifyStore:', 'changedStore:')
+      const next = await planSetup(choices, state, { production: true })
+      assert.deepEqual(
+        next.diagnostics.filter(({ field }) => field === path).map(({ severity }) => severity),
+        ['error']
+      )
+      assert.isUndefined(next.changes.find((item) => item.path === path))
+    })
+  })
+
   test('an uncompilable session config is reported only when setup needs it', async ({
     assert,
   }) => {

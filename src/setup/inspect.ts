@@ -1,3 +1,5 @@
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import { savedSetupChoicesPath } from './changes.ts'
 import { realpath } from 'node:fs/promises'
 import { readRegularFile } from './safe_path.ts'
 import type { SetupChoices, SetupInspection } from './types.ts'
@@ -7,7 +9,7 @@ import { inspectDatabaseKind } from './database_inspection.ts'
 import { readStaticRouteDefinitions } from './route_inspection.ts'
 import { readInstalledPackageVersions } from './installed_packages.ts'
 import { resolveDefaultMigrationDirectory, inspectMigrationDirectory } from './migration_paths.ts'
-import { E_ACCOUNT_KIT_MIGRATION_DIRECTORY } from '../errors.ts'
+import { E_ACCOUNT_KIT_INVALID_SETUP_SOURCE, E_ACCOUNT_KIT_MIGRATION_DIRECTORY } from '../errors.ts'
 
 const inspectedFiles = [
   'package.json',
@@ -49,10 +51,44 @@ export async function inspectSetup(
     const value = await readRegularFile(root, relative)
     if (value !== null) files[relative] = value
   }
-  const packageJson = JSON.parse(files['package.json'] ?? '{}') as {
+  const inspectionErrors: NonNullable<SetupInspection['inspectionErrors']> = {}
+  const inspectSource = async <T>(
+    path: string,
+    inspect: (source: string) => Promise<T>,
+    fallback: T
+  ): Promise<T> => {
+    try {
+      return await inspect(files[path] ?? '')
+    } catch (error) {
+      if (!(error instanceof E_ACCOUNT_KIT_INVALID_SETUP_SOURCE)) throw error
+      inspectionErrors[path] = {
+        kind: 'invalid-typescript',
+        message: `Setup cannot inspect ${path}; fix its TypeScript errors first`,
+      }
+      return fallback
+    }
+  }
+  let parsedPackage: unknown
+  try {
+    parsedPackage = JSON.parse(files['package.json'] ?? '{}')
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+  }
+  let packageJson: {
     dependencies?: Record<string, string>
     devDependencies?: Record<string, string>
-  }
+  } = {}
+  if (!parsedPackage || typeof parsedPackage !== 'object' || Array.isArray(parsedPackage)) {
+    inspectionErrors['package.json'] = {
+      kind: 'invalid-json',
+      message: 'Setup cannot inspect package.json; provide a valid JSON object',
+    }
+  } else packageJson = parsedPackage
+  const database = await inspectSource(
+    'config/database.ts',
+    (source) => inspectDatabaseKind(source, root, options.env),
+    'unknown'
+  )
   const declaredPackages = [
     ...Object.keys(packageJson.dependencies ?? {}),
     ...Object.keys(packageJson.devDependencies ?? {}),
@@ -63,50 +99,67 @@ export async function inspectSetup(
   let migrationDirectory: string | undefined
   let migrationDirectoryError: string | undefined
   let migrationDirectoryErrorField: string | undefined
-  try {
-    const directory = await inspectMigrationDirectory(
-      root,
-      files['config/database.ts'] ?? '',
-      options.migrationDirectory,
-      options.env,
-      await resolveDefaultMigrationDirectory(files['adonisrc.ts'] ?? '')
-    )
-    migrationDirectory = directory.path
-    migrationNames = directory.names
-  } catch (error) {
-    if (!(error instanceof E_ACCOUNT_KIT_MIGRATION_DIRECTORY)) throw error
-    migrationDirectoryError = error.message
-    migrationDirectoryErrorField = error.field
-  }
+  if (!inspectionErrors['config/database.ts'])
+    try {
+      const directory = await inspectMigrationDirectory(
+        root,
+        files['config/database.ts'] ?? '',
+        options.migrationDirectory,
+        options.env,
+        await resolveDefaultMigrationDirectory(files['adonisrc.ts'] ?? '')
+      )
+      migrationDirectory = directory.path
+      migrationNames = directory.names
+    } catch (error) {
+      if (!(error instanceof E_ACCOUNT_KIT_MIGRATION_DIRECTORY)) throw error
+      migrationDirectoryError = error.message
+      migrationDirectoryErrorField = error.field
+    }
   for (const name of migrationNames.filter((filename) => filename.includes('_account_kit_'))) {
     const relative = `${migrationDirectory}/${name}`
     const value = await readRegularFile(root, relative)
     if (value !== null) files[relative] = value
   }
   let existingChoices: SetupChoices | null = null
-  if (files['config/account_kit_setup.json']) {
+  const saved = files[savedSetupChoicesPath]
+  if (saved !== undefined) {
     try {
-      existingChoices = requireSetupChoices(JSON.parse(files['config/account_kit_setup.json']))
+      existingChoices = requireSetupChoices(JSON.parse(saved))
     } catch (error) {
-      if (!options.onInvalidSavedChoices) throw error
-      options.onInvalidSavedChoices(error)
+      if (error instanceof InvalidArgumentsException) {
+        inspectionErrors[savedSetupChoicesPath] = {
+          kind: 'invalid-choices',
+          message: `Invalid saved setup choices in ${savedSetupChoicesPath}: ${error.message}`,
+        }
+      } else if (error instanceof SyntaxError) {
+        inspectionErrors[savedSetupChoicesPath] = {
+          kind: 'invalid-json',
+          message: `Setup cannot inspect ${savedSetupChoicesPath}; provide valid JSON`,
+        }
+      } else throw error
+      options.onInvalidSavedChoices?.(error)
     }
   }
   const existingPrefix = existingChoices?.routePrefix ?? null
-  const routeDefinitions = await readStaticRouteDefinitions(files['start/routes.ts'] ?? '')
+  const routeDefinitions = await inspectSource('start/routes.ts', readStaticRouteDefinitions, [])
   const routePaths = routeDefinitions.map(({ path }) => path)
-  const { strategies, models, tokenProviders } = await inspectGuards(files['config/auth.ts'] ?? '')
+  const { strategies, models, tokenProviders } = await inspectSource(
+    'config/auth.ts',
+    inspectGuards,
+    { strategies: {}, models: {}, tokenProviders: {} }
+  )
   return {
     root,
     existingInstallation: Boolean(
-      files['config/account_kit.ts'] || files['config/account_kit_setup.json']
+      files['config/account_kit.ts'] !== undefined || saved !== undefined
     ),
     files,
+    inspectionErrors,
     guards: Object.keys(strategies),
     guardStrategies: strategies,
     guardModels: models,
     guardTokenProviders: tokenProviders,
-    database: await inspectDatabaseKind(files['config/database.ts'] ?? '', root, options.env),
+    database,
     connection: files['config/database.ts'] ? 'default' : 'unknown',
     installedPackages,
     installedVersions,

@@ -128,18 +128,18 @@ export async function inspectMigrationDirectory(
     )
   const path = await normalize(explicit ?? directory!)
   const names = await readMigrationNames(root, path)
-  if (path !== defaultMigrationDirectory) {
-    const legacy = await readMigrationNames(root, defaultMigrationDirectory)
+  const fallback = await normalize(fallbackDirectory)
+  for (const legacyPath of new Set([defaultMigrationDirectory, fallback])) {
+    if (path === legacyPath) continue
+    const legacy = await readMigrationNames(root, legacyPath)
     if (
       legacy.some(
-        (name) =>
-          name.includes('_account_kit_') &&
-          !`${defaultMigrationDirectory}/${name}`.startsWith(`${path}/`)
+        (name) => name.includes('_account_kit_') && !`${legacyPath}/${name}`.startsWith(`${path}/`)
       )
     )
       throw new E_ACCOUNT_KIT_MIGRATION_DIRECTORY(
-        'Account Kit migrations already exist in database/migrations; reconcile the migration paths and applied history manually before generating another copy',
-        defaultMigrationDirectory
+        `Account Kit migrations already exist in ${legacyPath}; reconcile the migration paths and applied history manually before generating another copy`,
+        legacyPath
       )
   }
   return { path, names }
@@ -158,18 +158,16 @@ async function normalizeMigrationDirectory(root: string, name: string) {
 }
 
 /** A configured literal Lucid path and its normalised form, or the reason it is unusable. */
-interface ConfiguredPath {
-  path: string
-  normalized?: string
-  problem?: string
-}
+type ConfiguredPath =
+  | { kind: 'usable'; path: string; normalized: string }
+  | { kind: 'unusable'; path: string; problem: string }
 
 async function normalizeConfiguredPath(root: string, path: string): Promise<ConfiguredPath> {
   try {
-    return { path, normalized: await normalizeMigrationDirectory(root, path) }
+    return { kind: 'usable', path, normalized: await normalizeMigrationDirectory(root, path) }
   } catch (error) {
     if (!(error instanceof E_ACCOUNT_KIT_MIGRATION_DIRECTORY)) throw error
-    return { path, problem: error.message }
+    return { kind: 'unusable', path, problem: error.message }
   }
 }
 
@@ -191,7 +189,7 @@ async function selectConfiguredPath(
   for (const path of literal) paths.push(await normalizeConfiguredPath(root, path))
   if (explicit) {
     const selected = await normalizeMigrationDirectory(root, explicit)
-    const match = paths.find(({ normalized }) => normalized === selected)
+    const match = paths.find((entry) => entry.kind === 'usable' && entry.normalized === selected)
     // A dynamic entry may be the named directory; it is used as given, as for one dynamic path.
     if (!match && literal.length === configured.length)
       throw new E_ACCOUNT_KIT_MIGRATION_DIRECTORY(
@@ -200,8 +198,9 @@ async function selectConfiguredPath(
     await refuseMigrationsInOtherPaths(root, selected, paths, required)
     return match?.path
   }
-  for (const { path, normalized } of paths) {
-    if (normalized === undefined) continue
+  for (const entry of paths) {
+    if (entry.kind === 'unusable') continue
+    const { path, normalized } = entry
     const names = await readMigrationNames(root, normalized)
     if (required.every((name) => names.some((file) => matchesAccountKitMigration(file, name))))
       return path
@@ -227,12 +226,14 @@ async function refuseMigrationsInOtherPaths(
     (name) => !names.some((file) => matchesAccountKitMigration(file, name))
   )
   if (!missing.length) return
-  for (const { path, normalized, problem } of paths) {
-    if (normalized === selected) continue
+  for (const entry of paths) {
+    const { path } = entry
+    if (entry.kind === 'usable' && entry.normalized === selected) continue
     let other: string[]
     try {
-      if (normalized === undefined) throw new E_ACCOUNT_KIT_MIGRATION_DIRECTORY(problem!, path)
-      other = await readMigrationNames(root, normalized)
+      if (entry.kind === 'unusable')
+        throw new E_ACCOUNT_KIT_MIGRATION_DIRECTORY(entry.problem, path)
+      other = await readMigrationNames(root, entry.normalized)
     } catch (error) {
       if (!(error instanceof E_ACCOUNT_KIT_MIGRATION_DIRECTORY)) throw error
       throw new E_ACCOUNT_KIT_MIGRATION_DIRECTORY(

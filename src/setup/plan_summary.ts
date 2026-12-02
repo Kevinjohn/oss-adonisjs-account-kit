@@ -15,6 +15,7 @@ export function planSummary({
   state,
   options,
   changes,
+  requiredOutputsPlanned,
   diagnostics,
   endpoints,
   endpointLocations,
@@ -25,6 +26,7 @@ export function planSummary({
   state: SetupInspection
   options: { apply?: boolean; retirementImpact?: SetupPlan['retirementImpact'] }
   changes: SetupFileChange[]
+  requiredOutputsPlanned: boolean
   diagnostics: SetupDiagnostic[]
   endpoints: string[]
   endpointLocations: Array<{ name: string; method: string; path: string }>
@@ -95,7 +97,8 @@ export function planSummary({
           ? 'generated-application-unknown'
           : 'partially-generated',
     readiness: {
-      configurationGenerated: changes.every((change) => change.action === 'unchanged'),
+      configurationGenerated:
+        requiredOutputsPlanned && changes.every((change) => change.action === 'unchanged'),
       configurationValid: !hasError,
       migrationsApplied: false,
       externalConfigured: !hasError && !hasAction,

@@ -9,6 +9,8 @@ import {
   generateProofHeadersMiddlewareSource,
 } from './generated_sources.ts'
 
+import { retiredAccessMiddlewareSource, retiredManagedGuardSource } from './generated_http.ts'
+
 export function planManagedFiles(
   choices: SetupChoices,
   state: SetupInspection,
@@ -17,37 +19,80 @@ export function planManagedFiles(
   priorGenerated: SetupChoices | null,
   retainedChoices: SetupChoices | null
 ): void {
-  if (
-    !choices.authentication &&
-    state.existingChoices?.authentication &&
-    state.files['app/middleware/account_kit_access_middleware.ts']
-  )
-    addSetupDiagnostic(
-      diagnostics,
-      'authentication.retirement',
-      'Review application-owned routes for the generated account access middleware and remove or replace their references after authentication retirement',
-      'action'
-    )
+  const guard = 'app/services/account_kit_guard.ts'
+  const access = 'app/middleware/account_kit_access_middleware.ts'
+  const retiredGuards = [
+    retiredManagedGuardSource('session'),
+    retiredManagedGuardSource('access_tokens'),
+  ]
+  const authFiles = [
+    {
+      path: guard,
+      generate: generateManagedGuardSource,
+      retired: retiredGuards,
+      reason: 'Adapt the selected existing AdonisJS guard',
+    },
+    {
+      path: access,
+      generate: generateAccessMiddlewareSource,
+      retired: [retiredAccessMiddlewareSource],
+      reason: 'Offer the same account revision and restriction gate to application-owned routes',
+    },
+  ]
   if (
     choices.authentication &&
-    (choices.managed.length || state.files['app/services/account_kit_guard.ts'])
+    (choices.managed.length ||
+      state.files[guard] !== undefined ||
+      state.files[access] !== undefined)
   ) {
-    recordOwnedChange(
-      changes,
-      state,
-      'app/services/account_kit_guard.ts',
-      generateManagedGuardSource(choices),
-      priorGenerated?.authentication ? generateManagedGuardSource(priorGenerated) : null,
-      'Adapt the selected existing AdonisJS guard'
-    )
-    recordOwnedChange(
-      changes,
-      state,
-      'app/middleware/account_kit_access_middleware.ts',
-      generateAccessMiddlewareSource(choices),
-      priorGenerated?.authentication ? generateAccessMiddlewareSource(priorGenerated) : null,
-      'Offer the same account revision and restriction gate to application-owned routes'
-    )
+    for (const { path, generate, retired, reason } of authFiles) {
+      const existing = state.files[path]
+      recordOwnedChange(
+        changes,
+        state,
+        path,
+        generate(choices),
+        retired.includes(existing)
+          ? existing
+          : priorGenerated?.authentication
+            ? generate(priorGenerated)
+            : null,
+        reason
+      )
+    }
+  } else if (!choices.authentication) {
+    for (const { path, generate, retired } of authFiles) {
+      const existing = state.files[path]
+      if (existing === undefined || retired.includes(existing)) continue
+      const field = path === access ? 'authentication.retirement' : path
+      if (!priorGenerated?.authentication || generate(priorGenerated) !== existing) {
+        addSetupDiagnostic(
+          diagnostics,
+          field,
+          'Review application-owned routes that still call this guard or middleware and reconcile them after authentication retirement',
+          'action'
+        )
+        continue
+      }
+      const content =
+        path === guard
+          ? retiredManagedGuardSource(priorGenerated.authentication.strategy)
+          : retiredAccessMiddlewareSource
+      recordOwnedChange(
+        changes,
+        state,
+        path,
+        content,
+        existing,
+        'Retire the setup-owned authentication integration while preserving its export'
+      )
+      addSetupDiagnostic(
+        diagnostics,
+        field,
+        'Update application-owned routes that still call this retired authentication integration',
+        'action'
+      )
+    }
   }
   if (choices.managed.length && choices.authentication) {
     recordOwnedChange(

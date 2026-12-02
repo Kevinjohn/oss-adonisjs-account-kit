@@ -27,6 +27,73 @@ import { hasConventionalSetupImport } from './package_imports.ts'
 import { inspectUserSchema } from './user_schema_inspection.ts'
 import type * as TypeScript from 'typescript'
 
+type ModelInheritance =
+  | { kind: 'direct' }
+  | { kind: 'composed-base'; reference: TypeScript.Identifier }
+  | { kind: 'composed-schema' }
+  | { kind: 'unresolved' }
+
+function inspectModelInheritance(
+  model: SetupSource,
+  selected: TypeScript.ClassDeclaration | null
+): ModelInheritance {
+  const { ts } = model
+  const baseModel = getImportedBindingName(model, '@adonisjs/lucid/orm', 'BaseModel')
+  const schema = getImportedBindingName(model, '#database/schema', 'UserSchema')
+  const compose = getImportedBindingName(model, '@adonisjs/core/helpers', 'compose')
+  const authFinder = getImportedBindingName(model, '@adonisjs/auth/mixins/lucid', 'withAuthFinder')
+  const hash = getDefaultImportName(model, '@adonisjs/core/services/hash')
+  const heritage = selected?.heritageClauses?.find(
+    (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword
+  )
+  const extended = heritage?.types.length === 1 ? heritage.types[0].expression : null
+  if (extended && ts.isIdentifier(extended) && extended.text === baseModel)
+    return { kind: 'direct' }
+  if (
+    !extended ||
+    !compose ||
+    !authFinder ||
+    !hash ||
+    !ts.isCallExpression(extended) ||
+    !ts.isIdentifier(extended.expression) ||
+    extended.expression.text !== compose ||
+    extended.arguments.length !== 2
+  )
+    return { kind: 'unresolved' }
+  const [base, finder] = extended.arguments
+  if (
+    !ts.isIdentifier(base) ||
+    !ts.isCallExpression(finder) ||
+    !ts.isIdentifier(finder.expression) ||
+    finder.expression.text !== authFinder ||
+    finder.arguments.length !== 1 ||
+    !ts.isIdentifier(finder.arguments[0]) ||
+    finder.arguments[0].text !== hash ||
+    hasUnsafeBindingReferences(model, compose, (call) => call === extended) ||
+    hasUnsafeBindingReferences(model, authFinder, (call) => call === finder) ||
+    hasUnsafeBindingReferences(
+      model,
+      hash,
+      () => false,
+      (reference) => reference === finder.arguments[0]
+    )
+  )
+    return { kind: 'unresolved' }
+  if (base.text === baseModel) return { kind: 'composed-base', reference: base }
+  if (
+    schema &&
+    base.text === schema &&
+    !hasUnsafeBindingReferences(
+      model,
+      schema,
+      () => false,
+      (reference) => reference === base
+    )
+  )
+    return { kind: 'composed-schema' }
+  return { kind: 'unresolved' }
+}
+
 export async function planUserModel(
   choices: SetupChoices,
   state: SetupInspection,
@@ -71,14 +138,6 @@ export async function planUserModel(
     )
     const selectedClass = classes.length === 1 ? classes[0] : null
     const baseModelBinding = getImportedBindingName(model, '@adonisjs/lucid/orm', 'BaseModel')
-    const schemaBinding = getImportedBindingName(model, '#database/schema', 'UserSchema')
-    const composeBinding = getImportedBindingName(model, '@adonisjs/core/helpers', 'compose')
-    const authFinderBinding = getImportedBindingName(
-      model,
-      '@adonisjs/auth/mixins/lucid',
-      'withAuthFinder'
-    )
-    const hashBinding = getDefaultImportName(model, '@adonisjs/core/services/hash')
     const providerBinding = getImportedBindingName(
       model,
       '@adonisjs/auth/access_tokens',
@@ -153,7 +212,7 @@ export async function planUserModel(
     if (
       unsafeMetadata ||
       mutatedModel ||
-      (selectedClass && hasUnsupportedClassRuntime(model, selectedClass, false))
+      (selectedClass && hasUnsupportedClassRuntime(model, selectedClass, 'model'))
     )
       addSetupDiagnostic(
         diagnostics,
@@ -166,69 +225,7 @@ export async function planUserModel(
         'user.model',
         'Token guard model must initialize accessTokens with the supported DbAccessTokensProvider.forModel(User) provider'
       )
-    let schemaClass: TypeScript.ClassDeclaration | null = null
-    let schemaSource: SetupSource | null = null
-    const heritage = selectedClass?.heritageClauses?.find(
-      (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword
-    )
-    const extended = heritage?.types.length === 1 ? heritage.types[0].expression : null
-    const composeCall = extended && ts.isCallExpression(extended) ? extended : null
-    const finderCall =
-      composeCall && ts.isCallExpression(composeCall.arguments[1]) ? composeCall.arguments[1] : null
-    const composesWith = (base: string | null) =>
-      Boolean(
-        composeCall &&
-        ts.isIdentifier(composeCall.expression) &&
-        composeCall.expression.text === composeBinding &&
-        composeCall.arguments.length === 2 &&
-        ts.isIdentifier(composeCall.arguments[0]) &&
-        composeCall.arguments[0].text === base &&
-        finderCall &&
-        ts.isIdentifier(finderCall.expression) &&
-        finderCall.expression.text === authFinderBinding &&
-        finderCall.arguments.length === 1 &&
-        ts.isIdentifier(finderCall.arguments[0]) &&
-        finderCall.arguments[0].text === hashBinding
-      )
-    const composed = composeCall && finderCall && composesWith(schemaBinding)
-    const isSoleImportedReference = (
-      binding: string | null,
-      expected: TypeScript.Node | undefined
-    ) => {
-      if (!binding || !expected) return false
-      let safe = true
-      walk(model, (node) => {
-        if (
-          !ts.isIdentifier(node) ||
-          node.text !== binding ||
-          node === expected ||
-          isTypeOnlyReference(model, node)
-        )
-          return
-        if (
-          ts.isImportSpecifier(node.parent) &&
-          (node.parent.name === node || node.parent.propertyName === node)
-        )
-          return
-        if (ts.isImportClause(node.parent) && node.parent.name === node) return
-        if (ts.isPropertyAssignment(node.parent) && node.parent.name === node) return
-        if (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) return
-        safe = false
-      })
-      return safe
-    }
-    const safeComposition =
-      composed &&
-      !hasUnsafeBindingReferences(model, composeBinding!, (call) => call === composeCall) &&
-      !hasUnsafeBindingReferences(model, authFinderBinding!, (call) => call === finderCall) &&
-      isSoleImportedReference(schemaBinding, composeCall.arguments[0]) &&
-      isSoleImportedReference(hashBinding, finderCall.arguments[0])
-    const composedBase = composeCall && finderCall && composesWith(baseModelBinding)
-    const safeBaseComposition =
-      composedBase &&
-      !hasUnsafeBindingReferences(model, composeBinding!, (call) => call === composeCall) &&
-      !hasUnsafeBindingReferences(model, authFinderBinding!, (call) => call === finderCall) &&
-      isSoleImportedReference(hashBinding, finderCall.arguments[0])
+    const inheritance = inspectModelInheritance(model, selectedClass)
     if (
       baseModelBinding &&
       hasUnsafeBindingReferences(
@@ -238,7 +235,7 @@ export async function planUserModel(
         (reference) =>
           (isDirectClassBaseReference(model, reference) &&
             reference.parent.parent.parent === selectedClass) ||
-          Boolean(safeBaseComposition && reference === composeCall?.arguments[0])
+          (inheritance.kind === 'composed-base' && reference === inheritance.reference)
       )
     )
       addSetupDiagnostic(
@@ -246,17 +243,19 @@ export async function planUserModel(
         'user.connection',
         'Resolve imported BaseModel origins before generated migrations'
       )
-    if (safeComposition && schemaBinding)
-      ({ schemaClass, schemaSource } = await inspectUserSchema(
-        state.root,
-        state.files['package.json'],
-        diagnostics
-      ))
+    const schema =
+      inheritance.kind === 'composed-schema'
+        ? await inspectUserSchema(state.root, state.files['package.json'], diagnostics)
+        : null
     const listInheritedStaticMembers = (name: string) =>
-      schemaSource ? listStaticMembers(schemaSource, schemaClass, name) : []
+      schema?.kind === 'resolved'
+        ? listStaticMembers(schema.schemaSource, schema.schemaClass, name)
+        : []
     const modelColumns = selectedClass ? inspectClassColumns(model, selectedClass) : null
     const inheritedColumns =
-      schemaClass && schemaSource ? inspectClassColumns(schemaSource, schemaClass) : null
+      schema?.kind === 'resolved'
+        ? inspectClassColumns(schema.schemaSource, schema.schemaClass)
+        : null
     const matchesPrimaryKeyMember = (member: TypeScript.Node | undefined) =>
       member &&
       ts.isPropertyDeclaration(member) &&
@@ -308,7 +307,8 @@ export async function planUserModel(
           'Model must expose one physical id primary column with the selected TypeScript id type'
         )
     }
-    const tableMember = listModelStaticMembers('table')
+    const ownTable = listModelStaticMembers('table')
+    const tableMember = ownTable.length ? ownTable : listInheritedStaticMembers('table')
     const tableInitializer =
       tableMember.length === 1 && ts.isPropertyDeclaration(tableMember[0])
         ? tableMember[0].initializer
@@ -362,17 +362,10 @@ export async function planUserModel(
         'user.table',
         'Resolve schema table evaluation before generated migrations'
       )
-    const extendsBase = selectedClass?.heritageClauses?.some(
-      (clause) =>
-        clause.token === ts.SyntaxKind.ExtendsKeyword &&
-        clause.types.some(
-          (item) =>
-            (ts.isIdentifier(item.expression) && item.expression.text === baseModelBinding) ||
-            (composed && schemaClass !== null) ||
-            (safeBaseComposition && item.expression === composeCall)
-        )
+    if (
+      inheritance.kind === 'unresolved' ||
+      (inheritance.kind === 'composed-schema' && schema?.kind !== 'resolved')
     )
-    if (!extendsBase)
       addSetupDiagnostic(
         diagnostics,
         'user.connection',

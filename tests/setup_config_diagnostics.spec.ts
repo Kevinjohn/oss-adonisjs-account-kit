@@ -186,7 +186,11 @@ test.group('setup config diagnostics', (group) => {
       '',
     ]) {
       const text = `import env from '#start/env'\nexport default { store: env.get(${JSON.stringify(variable)}, unknownFallback), stores: { cookie: stores.cookie(), database: stores.database() } }\n`
-      assert.deepEqual(await inspectSelectedSessionStore(text, root), { name: null, kind: null })
+      assert.deepEqual(await inspectSelectedSessionStore(text, root), {
+        name: null,
+        kind: null,
+        configured: false,
+      })
       for (const resolve of [resolveSelectedEnvironment, resolveSelectedEnvironmentValue]) {
         assert.isNull(await resolve(root, variable, {}))
         assert.isNull(await resolve(root, variable, { [variable]: 'cookie' }))
@@ -194,13 +198,9 @@ test.group('setup config diagnostics', (group) => {
       await writeFile(join(root, 'config/session.ts'), text)
       const plan = await planSetup(choices, await inspectSetup(root))
       const diagnostics = plan.diagnostics.filter(({ field }) => field === 'config/session.ts')
-      assert.isTrue(
-        diagnostics.some(
-          ({ message }) =>
-            message ===
-            'Verify the selected runtime session store resolves to a server-side implementation and preserves logout revocation across requests'
-        )
-      )
+      assert.lengthOf(diagnostics, 1)
+      assert.equal(diagnostics[0].severity, 'error')
+      assert.include(diagnostics[0].message, 'custom or unresolved selections')
       assert.isFalse(diagnostics.some(({ message }) => message.includes('Cookie-only sessions')))
       if (variable) assert.isFalse(diagnostics.some(({ message }) => message.includes(variable)))
     }
@@ -219,6 +219,7 @@ test.group('setup config diagnostics', (group) => {
     assert.deepEqual(await inspectSelectedSessionStore(text, root), {
       name: 'cookie',
       kind: 'cookie',
+      configured: true,
     })
     assert.equal(await resolveSelectedEnvironment(root, 'B02_SELECTED_STORE', {}), 'cookie')
     assert.equal(await resolveSelectedEnvironmentValue(root, 'B02_SELECTED_STORE', {}), 'cookie')

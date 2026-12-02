@@ -16,6 +16,7 @@ export async function planRouteImport(
   diagnostics: SetupDiagnostic[]
 ) {
   const path = 'start/routes.ts'
+  if (state.inspectionErrors?.[path]) return
   const previous = state.files[path]
   if (previous === undefined) {
     addSetupDiagnostic(
@@ -99,12 +100,38 @@ export async function planRouteImport(
   const isMountSupported =
     !hasAmbiguousRuntimeModuleImports(source, httpEntry) &&
     !namespaceMounts.some((name) => hasUnsafeBindingReferences(source, name, () => false))
+  const { ts } = source
+  const serviceName = 'account_kit.managed_routes'
+  const isServiceKey = (node: TypeScript.Node) =>
+    (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+    node.text === serviceName
+  const aliases = new Set<string>()
   walk(source, (node) => {
     if (
-      (source.ts.isStringLiteral(node) || source.ts.isNoSubstitutionTemplateLiteral(node)) &&
-      node.text === 'account_kit.managed_routes'
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer &&
+      isServiceKey(node.initializer)
     )
-      directMount = true
+      aliases.add(node.name.text)
+  })
+  const app = getDefaultImportName(source, '@adonisjs/core/services/app') ?? 'app'
+  const receiverOf = (node: TypeScript.Expression, property: string) => {
+    if (ts.isPropertyAccessExpression(node) && node.name.text === property) return node.expression
+    if (
+      ts.isElementAccessExpression(node) &&
+      ts.isStringLiteral(node.argumentExpression) &&
+      node.argumentExpression.text === property
+    )
+      return node.expression
+  }
+  walk(source, (node) => {
+    if (!ts.isCallExpression(node) || node.arguments.length === 0) return
+    const container = receiverOf(node.expression, 'make')
+    const receiver = container && receiverOf(container, 'container')
+    if (!receiver || !ts.isIdentifier(receiver) || receiver.text !== app) return
+    const [key] = node.arguments
+    if (isServiceKey(key) || (ts.isIdentifier(key) && aliases.has(key.text))) directMount = true
   })
   if (directMount || !isMountSupported) {
     addSetupDiagnostic(

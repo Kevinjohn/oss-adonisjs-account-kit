@@ -294,17 +294,31 @@ export function inspectDefaultExportExpression(source: SetupSource): {
     if (matching.length !== 1 || !matching[0].initializer) return null
     declaration = matching[0]
     initializer = matching[0].initializer!
+    const declarationName = declaration.name
+    let checker: TypeScript.TypeChecker | undefined
     let unsafe = false
     walk(source, (node) => {
       if (
-        ts.isIdentifier(node) &&
-        node.text === expression.text &&
-        node !== declaration?.name &&
-        node !== expression &&
-        !isTypeOnlyReference(source, node) &&
-        !(ts.isPropertyAssignment(node.parent) && node.parent.name === node)
+        unsafe ||
+        !ts.isIdentifier(node) ||
+        node.text !== expression.text ||
+        node === declarationName ||
+        node === expression ||
+        isTypeOnlyReference(source, node)
       )
-        unsafe = true
+        return
+      if (!checker) {
+        const options = { noLib: true, noResolve: true, types: [] }
+        const host = ts.createCompilerHost(options)
+        host.getSourceFile = (name) => (name === file.fileName ? file : undefined)
+        host.fileExists = (name) => name === file.fileName
+        host.readFile = (name) => (name === file.fileName ? source.text : undefined)
+        checker = ts.createProgram([file.fileName], options, host).getTypeChecker()
+      }
+      const symbol = ts.isShorthandPropertyAssignment(node.parent)
+        ? checker.getShorthandAssignmentValueSymbol(node.parent)
+        : checker.getSymbolAtLocation(node)
+      unsafe = symbol === checker.getSymbolAtLocation(declarationName)
     })
     if (unsafe) return null
   }

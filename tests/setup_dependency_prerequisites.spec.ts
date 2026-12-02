@@ -8,10 +8,11 @@ test.group('setup dependency prerequisites', () => {
       delete state.installedVersions.typescript
       state.installedPackages = state.installedPackages.filter((name) => name !== 'typescript')
       const missing = await planSetup(choices, state)
-      assert.isTrue(
-        missing.diagnostics.some(
-          ({ field, severity }) => field === 'dependencies.typescript' && severity === 'error'
-        )
+      assert.deepEqual(
+        missing.diagnostics
+          .filter(({ field }) => field === 'dependencies.typescript')
+          .map(({ severity, message }) => [severity, message]),
+        [['error', 'Install typescript explicitly before applying']]
       )
       state.installedPackages.push('typescript')
       state.installedVersions.typescript = '5.8.0'

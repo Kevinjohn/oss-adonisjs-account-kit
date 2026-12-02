@@ -400,6 +400,46 @@ test('workspace store links and hoisted packages count as installed', async ({ a
 test.group('setup database selection', (group) => {
   registerSetupTeardown(group)
 
+  test('malformed inspected sources produce path-specific planning diagnostics')
+    .with([
+      { path: 'start/routes.ts', contents: 'export const routes = [', kind: 'invalid-typescript' },
+      { path: 'config/auth.ts', contents: 'export default {', kind: 'invalid-typescript' },
+      { path: 'config/database.ts', contents: 'export default {', kind: 'invalid-typescript' },
+      { path: 'package.json', contents: '{ invalid JSON', kind: 'invalid-json' },
+      { path: 'package.json', contents: '[]', kind: 'invalid-json' },
+    ])
+    .run(async ({ assert }, { path, contents, kind }) => {
+      const { root, choices } = await fixture()
+      await writeFile(join(root, path), contents)
+      const state = await inspectSetup(root)
+      const plan = await planSetup(choices, state)
+      assert.equal(state.inspectionErrors?.[path]?.kind, kind)
+      assert.lengthOf(
+        plan.diagnostics.filter(({ field, severity }) => field === path && severity === 'error'),
+        1
+      )
+      assert.isFalse(plan.readiness.configurationValid)
+    })
+
+  test('unrelated properties and shadowed bindings do not invalidate exported configs', async ({
+    assert,
+  }) => {
+    const { root } = await fixture()
+    await writeFile(
+      join(root, 'config/database.ts'),
+      [
+        "import { defineConfig } from '@adonisjs/lucid'",
+        "const config = defineConfig({ connection: 'sqlite', connections: { sqlite: { client: 'better-sqlite3' } } })",
+        "const unrelated = { config: 'Daily Planet' }",
+        'const copy = unrelated.config',
+        'const passthrough = (config: unknown) => config',
+        'export default config',
+      ].join('\n')
+    )
+    const state = await inspectSetup(root)
+    assert.equal(state.database, 'sqlite')
+  })
+
   test('selected database client wins over unused connections', async ({ assert }) => {
     const { root, choices } = await fixture()
     await writeFile(

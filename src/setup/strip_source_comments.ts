@@ -1,69 +1,52 @@
-/** Remove JavaScript/TypeScript comments without changing quoted source text or offsets. */
-export function stripSourceComments(source: string): string {
-  let result = ''
-  let mode: 'code' | 'single' | 'double' | 'template' | 'line' | 'block' = 'code'
-  const interpolations: number[] = []
+import type * as TypeScript from 'typescript'
+import type { SetupSource } from './ts_source.ts'
 
-  for (let index = 0; index < source.length; index++) {
-    const char = source[index]
-    const next = source[index + 1]
-
-    if (mode === 'line') {
-      if (char === '\n' || char === '\r') {
-        result += char
-        mode = 'code'
-      } else result += ' '
-      continue
+/** Locate comment trivia while preserving the parser's regex and template literal boundaries. */
+export function sourceComments({ ts, file, text }: SetupSource) {
+  const literalEnds = new Map<number, number>()
+  const visit = (node: TypeScript.Node) => {
+    if (
+      ts.isRegularExpressionLiteral(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    ) {
+      literalEnds.set(node.getStart(file), node.getEnd())
     }
-    if (mode === 'block') {
-      if (char === '*' && next === '/') {
-        result += '  '
-        index++
-        mode = 'code'
-      } else result += char === '\n' || char === '\r' ? char : ' '
-      continue
-    }
-
-    if (mode === 'single' || mode === 'double' || mode === 'template') {
-      result += char
-      if (char === '\\' && next !== undefined) {
-        result += next
-        index++
-      } else if ((mode === 'single' && char === "'") || (mode === 'double' && char === '"')) {
-        mode = 'code'
-      } else if (mode === 'template') {
-        if (char === '`') mode = 'code'
-        else if (char === '$' && next === '{') {
-          result += next
-          index++
-          interpolations.push(1)
-          mode = 'code'
-        }
-      }
-      continue
-    }
-
-    if (char === '/' && (next === '/' || next === '*')) {
-      result += '  '
-      index++
-      mode = next === '/' ? 'line' : 'block'
-      continue
-    }
-    if (char === "'" || char === '"' || char === '`') {
-      result += char
-      mode = char === "'" ? 'single' : char === '"' ? 'double' : 'template'
-      continue
-    }
-    if (interpolations.length) {
-      const top = interpolations.length - 1
-      if (char === '{') interpolations[top]++
-      else if (char === '}' && --interpolations[top] === 0) {
-        interpolations.pop()
-        mode = 'template'
-      }
-    }
-    result += char
+    ts.forEachChild(node, visit)
   }
+  visit(file)
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, text)
+  const comments: Array<{ start: number; end: number }> = []
+  while (scanner.getTextPos() < text.length) {
+    const literalEnd = literalEnds.get(scanner.getTextPos())
+    if (literalEnd !== undefined) {
+      scanner.setTextPos(literalEnd)
+      continue
+    }
+    const token = scanner.scan()
+    if (
+      token === ts.SyntaxKind.SingleLineCommentTrivia ||
+      token === ts.SyntaxKind.MultiLineCommentTrivia
+    )
+      comments.push({ start: scanner.getTokenStart(), end: scanner.getTextPos() })
+  }
+  return comments
+}
 
-  return result
+/** Remove comments without moving tokens, even if a final comment is unterminated. */
+export function stripSourceComments(text: string, ts: SetupSource['ts']): string {
+  const file = ts.createSourceFile(
+    'application.ts',
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS
+  )
+  let result = ''
+  let from = 0
+  for (const { start, end } of sourceComments({ ts, file, text })) {
+    result += text.slice(from, start) + text.slice(start, end).replace(/[^\r\n\u2028\u2029]/g, ' ')
+    from = end
+  }
+  return result + text.slice(from)
 }

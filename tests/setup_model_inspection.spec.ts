@@ -61,6 +61,48 @@ test.group('setup model and schema safety', (group) => {
     )
   })
 
+  test('attributes invalid UserSchema syntax to its actual file', async ({ assert }) => {
+    const { root, choices, schema } = await stockFixture()
+    await writeFile(join(root, 'database/schema.ts'), schema + '\nexport const invalid =')
+    const plan = await planSetup(choices, await inspectSetup(root))
+    assert.isTrue(
+      plan.diagnostics.some(
+        ({ field, message }) =>
+          field === 'database/schema.ts' && message.includes('TypeScript errors')
+      )
+    )
+    assert.isFalse(
+      plan.diagnostics.some(
+        ({ field, message }) => field === 'user.model' && message.includes('TypeScript errors')
+      )
+    )
+  })
+
+  test('the selected model honours the inherited UserSchema table literal', async ({ assert }) => {
+    const { root, choices, schema } = await stockFixture()
+    await writeFile(
+      join(root, 'database/schema.ts'),
+      schema.replace(
+        'class UserSchema extends BaseModel {',
+        "class UserSchema extends BaseModel {\n  static table = 'daily_planet'"
+      )
+    )
+    const state = await inspectSetup(root)
+    const mismatch = await planSetup(choices, state)
+    assert.isTrue(
+      mismatch.diagnostics.some(
+        ({ field, message }) => field === 'user.table' && message.includes('daily_planet')
+      )
+    )
+    choices.user.table = 'daily_planet'
+    const matched = await planSetup(choices, state)
+    assert.isFalse(
+      matched.diagnostics.some(
+        ({ field, severity }) => field === 'user.table' && severity === 'error'
+      )
+    )
+  })
+
   test('runtime config, schema and model mutations block setup', async ({ assert }) => {
     const { root, choices } = await stockFixture()
     for (const [path, mutation, field] of [
@@ -367,7 +409,7 @@ test.group('setup model and schema safety', (group) => {
       apply: true,
       timestamp: 1234,
     })
-    assert.isTrue(
+    assert.isFalse(
       schemaTable.diagnostics.some(
         ({ field, severity }) => field === 'user.table' && severity === 'error'
       )
@@ -377,7 +419,7 @@ test.group('setup model and schema safety', (group) => {
       apply: true,
       timestamp: 1234,
     })
-    assert.isFalse(
+    assert.isTrue(
       defaultUserTable.diagnostics.some(
         ({ field, severity }) => field === 'user.table' && severity === 'error'
       )

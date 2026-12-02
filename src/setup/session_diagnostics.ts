@@ -32,14 +32,15 @@ function extractEnvironmentVariableName(
 
 /** A diagnostic-only classifier; it never authorizes automatic attestation. */
 export async function inspectSelectedSessionStore(
-  text: string,
+  input: string | SetupSource,
   root: string,
   env?: NodeJS.ProcessEnv
 ): Promise<{
   name: string | null
   kind: string | null
+  configured: boolean
 } | null> {
-  const source = await parseSetupSource(text)
+  const source = typeof input === 'string' ? await parseSetupSource(input) : input
   const object = getExportedObject(
     source,
     getImportedBindingName(source, '@adonisjs/session', 'defineConfig') ?? undefined
@@ -53,7 +54,7 @@ export async function inspectSelectedSessionStore(
     const variable = extractEnvironmentVariableName(source, store.initializer)
     if (variable) name = await resolveSelectedEnvironment(root, variable, env)
   }
-  if (!name) return { name: null, kind: null }
+  if (!name) return { name: null, kind: null, configured: false }
   const storesName = getImportedBindingName(source, '@adonisjs/session', 'stores') ?? 'stores'
   const selected = getDirectProperty(source, stores.initializer, name)
   const initializer = selected?.initializer
@@ -65,5 +66,5 @@ export async function inspectSelectedSessionStore(
     initializer.expression.expression.text === storesName
       ? initializer.expression.name.text
       : null
-  return { name, kind }
+  return { name, kind, configured: selected !== undefined && selected !== null }
 }

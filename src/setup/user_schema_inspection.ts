@@ -1,3 +1,4 @@
+import { E_ACCOUNT_KIT_INVALID_SETUP_SOURCE } from '../errors.ts'
 import { RuntimeException } from '@adonisjs/core/exceptions'
 // Setup planning phase: static analysis of the UserSchema class the user model composes.
 import { lstat, readFile } from 'node:fs/promises'
@@ -18,15 +19,16 @@ import { hasConventionalSetupImport } from './package_imports.ts'
 import { hasUnsafeStaticMetadata, hasUnsupportedClassRuntime } from './model_inspection.ts'
 import type * as TypeScript from 'typescript'
 
+type UserSchemaInspection =
+  | { kind: 'resolved'; schemaClass: TypeScript.ClassDeclaration; schemaSource: SetupSource }
+  | { kind: 'unresolved' }
+
 /** Resolve #database/schema to a UserSchema class that is safe to read column metadata from. */
 export async function inspectUserSchema(
   root: string,
   manifestText: string | undefined,
   diagnostics: SetupDiagnostic[]
-): Promise<{
-  schemaClass: TypeScript.ClassDeclaration | null
-  schemaSource: SetupSource | null
-}> {
+): Promise<UserSchemaInspection> {
   const schemaPath = 'database/schema.ts'
   if (
     !hasConventionalSetupImport(
@@ -42,7 +44,7 @@ export async function inspectUserSchema(
       'user.connection',
       'Setup cannot resolve #database/schema to the inspected schema'
     )
-    return { schemaClass: null, schemaSource: null }
+    return { kind: 'unresolved' }
   }
   try {
     const path = await requireSafeSetupPath(root, schemaPath)
@@ -117,20 +119,37 @@ export async function inspectUserSchema(
       'primaryKey',
       'namingStrategy',
     ])
-    if (
-      directBase &&
-      !unsafeBase &&
-      !unsafeColumn &&
-      !escaped &&
-      !metadataUnsafe &&
-      candidate &&
-      !hasUnsupportedClassRuntime(parsed, candidate, true)
-    ) {
-      return { schemaClass: candidate, schemaSource: parsed }
-    }
+    if (!candidate)
+      addSetupDiagnostic(diagnostics, schemaPath, 'Expose one exported UserSchema class')
+    else if (!directBase || unsafeBase)
+      addSetupDiagnostic(
+        diagnostics,
+        schemaPath,
+        'UserSchema must extend the imported Lucid BaseModel directly'
+      )
+    else if (unsafeColumn)
+      addSetupDiagnostic(
+        diagnostics,
+        schemaPath,
+        'Resolve UserSchema column decorator origins before generating migrations'
+      )
+    else if (escaped || metadataUnsafe || hasUnsupportedClassRuntime(parsed, candidate, 'schema'))
+      addSetupDiagnostic(
+        diagnostics,
+        schemaPath,
+        'UserSchema runtime metadata or later class references require manual review'
+      )
+    else return { kind: 'resolved', schemaClass: candidate, schemaSource: parsed }
   } catch (error) {
-    // planUserModel diagnoses a missing schema through unresolved inheritance.
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    if (error instanceof E_ACCOUNT_KIT_INVALID_SETUP_SOURCE)
+      addSetupDiagnostic(
+        diagnostics,
+        schemaPath,
+        `Setup cannot inspect ${schemaPath}; fix its TypeScript errors first`
+      )
+    else if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+      addSetupDiagnostic(diagnostics, schemaPath, `${schemaPath} was not found`)
+    else throw error
   }
-  return { schemaClass: null, schemaSource: null }
+  return { kind: 'unresolved' }
 }

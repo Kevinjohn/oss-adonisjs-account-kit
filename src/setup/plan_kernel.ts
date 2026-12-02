@@ -1,6 +1,5 @@
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import type { SetupDiagnostic, SetupFileChange, SetupInspection } from './types.ts'
-import { stripSourceComments } from './strip_source_comments.ts'
 import {
   getDefaultImportName,
   hasUnsafeObjectEntries,
@@ -76,26 +75,41 @@ export function insertAfterArrayElement(
   const next = array.elements[index + 1]
   const limit = next ? next.getStart(source.file) : array.getEnd() - 1
   const between = source.text.slice(element.getEnd(), limit)
-  const executable = stripSourceComments(between)
-  const comma = executable.indexOf(',')
+  const { ts } = source
+  const scanner = ts.createScanner(
+    ts.ScriptTarget.Latest,
+    false,
+    ts.LanguageVariant.Standard,
+    between
+  )
+  let comma = -1
+  let trailingLineEnd = -1
+  for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+    if (token === ts.SyntaxKind.CommaToken) {
+      comma = scanner.getTokenStart()
+      trailingLineEnd = -1
+    }
+    if (
+      token === ts.SyntaxKind.SingleLineCommentTrivia &&
+      !/[\r\n\u2028\u2029]/.test(between.slice(comma + 1, scanner.getTokenStart()))
+    ) {
+      const end = scanner.getTextPos()
+      if (end < between.length)
+        trailingLineEnd = end + (between.slice(end, end + 2) === '\r\n' ? 2 : 1)
+    }
+  }
+  const elementEnd = element.getEnd()
   const withComma =
-    comma < 0
-      ? source.text.slice(0, element.getEnd()) + ',' + source.text.slice(element.getEnd())
-      : source.text
-  const afterExpression = element.getEnd() + (comma < 0 ? 1 : comma + 1)
-  const lineComment = between.indexOf('//')
-  const newline = between.indexOf('\n', lineComment < 0 ? 0 : lineComment)
+    comma < 0 ? source.text.slice(0, elementEnd) + ',' + source.text.slice(elementEnd) : source.text
   const at =
-    lineComment >= 0 && newline >= 0
-      ? element.getEnd() + newline + 1 + (comma < 0 ? 1 : 0)
-      : afterExpression
+    elementEnd +
+    (trailingLineEnd >= 0 ? trailingLineEnd + (comma < 0 ? 1 : 0) : comma < 0 ? 1 : comma + 1)
   const entry = `  () => import('${importPath}'),`
-  const insertion = at === afterExpression ? `\n${entry}` : `${entry}\n`
+  const insertion = trailingLineEnd >= 0 ? `${entry}\n` : `\n${entry}`
   return withComma.slice(0, at) + insertion + withComma.slice(at)
 }
 
 export async function planRouterMiddleware(
-  changes: SetupFileChange[],
   state: SetupInspection,
   diagnostics: SetupDiagnostic[],
   session: boolean
@@ -205,23 +219,20 @@ export async function planRouterMiddleware(
       return
     }
   }
-  changes.push({
+  return {
     path,
     action: content === previous ? 'unchanged' : 'update',
     expected: previous,
     content,
     reason: 'Keep account middleware after body parsing on registered routes',
-  })
+  } satisfies SetupFileChange
 }
 
 export async function planServerProofMiddleware(
-  changes: SetupFileChange[],
-  state: SetupInspection,
+  change: SetupFileChange,
   diagnostics: SetupDiagnostic[]
 ) {
-  const path = 'start/kernel.ts'
-  const existing = changes.find((change) => change.path === path)
-  const previous = existing?.content ?? state.files[path]
+  const { path, content: previous } = change
   let source: SetupSource | null = null
   try {
     if (previous) source = await parseSetupSource(previous)
@@ -257,16 +268,7 @@ export async function planServerProofMiddleware(
   }
   const at = array.getStart(source.file) + 1
   const content = previous.slice(0, at) + `\n  () => import('${name}'),` + previous.slice(at)
-  if (existing) {
-    existing.content = content
-    existing.action = existing.action === 'unchanged' ? 'update' : existing.action
-    existing.reason += '; install early proof response headers'
-  } else
-    changes.push({
-      path,
-      action: 'update',
-      expected: state.files[path],
-      content,
-      reason: 'Install early proof response headers before body parsing and Shield',
-    })
+  change.content = content
+  change.action = 'update'
+  change.reason += '; install early proof response headers'
 }

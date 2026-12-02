@@ -68,7 +68,7 @@ export function collectSetupDiagnostics(
       'database.client',
       'Only SQLite (better-sqlite3), PostgreSQL 16 and MySQL 8.4 (mysql2) are supported'
     )
-  if (state.database === 'unknown')
+  if (state.database === 'unknown' && !state.inspectionErrors?.['config/database.ts'])
     addSetupDiagnostic(
       diagnostics,
       'database.client',
