@@ -1,8 +1,6 @@
 import { DateTime } from 'luxon'
 import type { PruneInput, PruneCounts } from './types_maintenance.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { expiresAt } from './ttl.ts'
-import { defaultEmailVerificationTtl } from './config_ttl.ts'
 import { sessionCreationCutoff } from './session_expiry.ts'
 import { sqlTimestamp } from './timestamps.ts'
 import type { Database } from '@adonisjs/lucid/database'
@@ -12,7 +10,7 @@ import { packageTables, type PackageTable } from './package_tables.ts'
 type ScanState =
   { status: 'unvisited' } | { status: 'partial'; cursor: number } | { status: 'complete' }
 
-const TABLES: Array<[keyof PruneCounts, PackageTable]> = [
+const TABLES: Array<[Exclude<keyof PruneCounts, 'socialIdentities'>, PackageTable]> = [
   ['recovery', packageTables.passwordResetTokens],
   ['invitations', packageTables.accountInvitations],
   ['emailVerifications', packageTables.emailVerificationTokens],
@@ -21,7 +19,6 @@ const TABLES: Array<[keyof PruneCounts, PackageTable]> = [
   ['socialHandoffCodes', packageTables.socialHandoffCodes],
   ['loginLinks', packageTables.loginLinkTokens],
   ['sessions', packageTables.accountSessions],
-  ['socialIdentities', packageTables.socialIdentities],
 ]
 
 /**
@@ -55,35 +52,29 @@ export async function pruneExpiredWithScanStatus(
     throw new InvalidArgumentsException('maxBatches must be an integer from 1 to 1000')
   const now = DateTime.utc()
   const cutoff = sqlTimestamp(db, now)
-  // Social signup provisions its activation proof after the identity transaction commits.
-  const pendingIdentityCutoff = sqlTimestamp(
-    db,
-    now.minus(expiresAt(now, defaultEmailVerificationTtl).diff(now))
-  )
   const createdCutoff =
     absoluteExpiry === undefined
       ? undefined
       : sqlTimestamp(db, sessionCreationCutoff(now, absoluteExpiry))
   function selectExpiredRows(table: PackageTable) {
     const rows = db.from(table)
-    if (table === packageTables.socialIdentities)
-      return rows
-        .whereNull('confirmed_at')
-        .where('updated_at', '<=', pendingIdentityCutoff)
-        .whereNotExists((proof) =>
-          proof
-            .from(packageTables.emailVerificationTokens)
-            .whereColumn('email_verification_tokens.tokenable_id', 'social_identities.user_id')
-            .where('purpose', 'activation')
-            .where('expires_at', '>', cutoff)
-        )
     if (table !== packageTables.accountSessions || createdCutoff === undefined)
       return rows.where('expires_at', '<=', cutoff)
     return rows.where((query) =>
       query.where('expires_at', '<=', cutoff).orWhere('created_at', '<=', createdCutoff)
     )
   }
-  const counts = Object.fromEntries(TABLES.map(([key]) => [key, 0])) as unknown as PruneCounts
+  const counts: PruneCounts = {
+    recovery: 0,
+    invitations: 0,
+    emailVerifications: 0,
+    socialTransactions: 0,
+    socialSensitiveProofs: 0,
+    socialHandoffCodes: 0,
+    loginLinks: 0,
+    sessions: 0,
+    socialIdentities: 0,
+  }
   const tables = TABLES.map(([key, table]) => ({
     key,
     table,
@@ -123,7 +114,11 @@ export async function pruneExpiredWithScanStatus(
           : { status: 'partial', cursor: ids[ids.length - 1] }
     }
   }
-  const scans = tables.map(({ key, scan }) => ({ key, status: scan.status }))
+  const scans: Array<{ key: keyof PruneCounts; status: ScanState['status'] }> = tables.map(
+    ({ key, scan }) => ({ key, status: scan.status })
+  )
+  // Keep the command's count row for compatibility. Pending identities survive proof expiry.
+  scans.push({ key: 'socialIdentities', status: 'complete' })
   return { counts, scans }
 }
 

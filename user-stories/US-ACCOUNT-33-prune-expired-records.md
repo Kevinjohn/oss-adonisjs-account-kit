@@ -1,4 +1,4 @@
-# US-ACCOUNT-33 — Prune expired records and stale pending identities
+# US-ACCOUNT-33 — Prune expired records
 
 As an application operator, I want to remove eligible expired rows in bounded batches so that I can control storage growth without deleting accounts or host records.
 
@@ -11,8 +11,8 @@ As an application operator, I want to remove eligible expired rows in bounded ba
 
 ## Acceptance criteria
 
-- **Inputs and result:** `account-kit:prune` accepts `--dry-run`, `--batch-size` and `--max-batches`, and `maintenance.prune` takes the matching `dryRun`, `batchSize` and `maxBatches` options (all optional); invalid values throw `InvalidArgumentsException`. Batch values are integers from 1 to 1,000, with defaults of 100. Reported counts cover this run only; `max-batches` is shared across all tables and dry-run batches use the same budget. It reports eligible rows in dry-run or rows actually deleted across the package's proof, browser sign-in and pending social identity tables.
-- Both entry points use the configured [absolute expiry](../docs/guide/signed-in-devices.md#configuration), when present, to count or delete tracked browser sign-ins that reached their maximum age since creation. This also covers older rows whose stored expiry is still in the future. Other scanned proof rows use their stored expiry. Unconfirmed social identities are eligible only after the default verification TTL since their last update and when no live activation proof exists for the user.
+- **Inputs and result:** `account-kit:prune` accepts `--dry-run`, `--batch-size` and `--max-batches`, and `maintenance.prune` takes the matching `dryRun`, `batchSize` and `maxBatches` options (all optional); invalid values throw `InvalidArgumentsException`. Batch values are integers from 1 to 1,000, with defaults of 100. Reported counts cover this run only; `max-batches` is shared across all tables and dry-run batches use the same budget. It reports eligible rows in dry-run or rows actually deleted across the package's proof and browser sign-in tables. The compatibility count for social identities remains zero.
+- Both entry points use the configured [absolute expiry](../docs/guide/signed-in-devices.md#configuration), when present, to count or delete tracked browser sign-ins that reached their maximum age since creation. This also covers older rows whose stored expiry is still in the future. Other scanned proof rows use their stored expiry. Pending social identities survive proof expiry so an unclaimed account can request fresh activation with its original provider and subject.
 
 ## User flow
 
@@ -39,8 +39,8 @@ flowchart TD
  W --> S
  S --> B{"Valid batchSize and maxBatches?"}
  B -->|No| X["Throw InvalidArgumentsException before scanning"]
- B -->|Yes| C["Capture expiry cutoff, pending social identity cutoff and optional session creation cutoff"]
- C --> P["selectExpiredRows pages expired proofs and sessions, plus old unconfirmed identities without a live activation proof"]
+ B -->|Yes| C["Capture expiry cutoff and optional session creation cutoff"]
+ C --> P["selectExpiredRows pages expired proofs and sessions"]
  P --> D{"dryRun?"}
  D -->|Yes| E["Recheck eligibility and count; no deletes"]
  D -->|No| F["Delete only rows still eligible; count actual removals"]
