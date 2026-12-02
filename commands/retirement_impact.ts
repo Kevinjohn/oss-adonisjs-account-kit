@@ -1,13 +1,11 @@
 import { E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG } from '../src/errors.ts'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { AccountKit } from '../src/account_kit.ts'
 import { isSocialProviderName, socialProviderNames } from '../src/social_providers.ts'
 import type { SocialProviderName } from '../src/types.ts'
 
-/**
- * Parses `--providers`: absent keeps every configured provider; `none` or an empty list retires
- * them all. Throws an {@link E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG} for an unsupported or repeated name.
- */
+/** Omit the flag to keep configured providers. Only `none` retires all of them. */
 function parseProviders(value?: string): SocialProviderName[] | undefined {
   if (value === undefined) return undefined
   if (value.trim() === 'none') return []
@@ -16,6 +14,10 @@ function parseProviders(value?: string): SocialProviderName[] | undefined {
     .map((name) => name.trim())
     .filter(Boolean)
   const usage = `use a comma-separated list of ${socialProviderNames.join(', ')}, or none`
+  if (names.length === 0)
+    throw new E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG(
+      `Invalid --providers: the list is empty; ${usage}`
+    )
   for (const [index, name] of names.entries()) {
     if (!isSocialProviderName(name))
       throw new E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG(
@@ -28,6 +30,8 @@ function parseProviders(value?: string): SocialProviderName[] | undefined {
   }
   return names as SocialProviderName[]
 }
+
+const invalidRetirementFlags = 'E_ACCOUNT_KIT_INVALID_RETIREMENT_FLAGS'
 
 /** Booted, read-only inventory for proposed login-method retirement. */
 export default class RetirementImpact extends BaseCommand {
@@ -46,20 +50,26 @@ export default class RetirementImpact extends BaseCommand {
   @flags.boolean({ description: 'Password login remains enabled after this change' })
   declare keepPasswordLogin: boolean
 
-  @flags.string({ description: 'Comma-separated provider names remaining after this change' })
-  declare providers: string
+  @flags.string({
+    description: 'Comma-separated provider names remaining after this change, or none',
+    allowEmptyValue: true,
+  })
+  declare providers?: string
 
   impact: Awaited<ReturnType<AccountKit['authentication']['retirementImpact']>> | null = null
-  /** `invalid_providers` for a rejected `--providers` value; `inventory_unavailable` otherwise. */
-  failure: 'inventory_unavailable' | 'invalid_providers' | null = null
+  failure: 'inventory_unavailable' | 'invalid_providers' | 'invalid_flags' | null = null
 
   async run(): Promise<void> {
+    if (this.onlyWhenRetiring && !this.quiet)
+      throw new InvalidArgumentsException('--only-when-retiring requires --quiet', {
+        code: invalidRetirementFlags,
+      })
     const providers = parseProviders(this.providers)
     const kit = await this.app.container.make(AccountKit)
     this.impact = await kit.authentication.retirementImpact({
       passwordLogin: this.keepPasswordLogin === true,
       providers,
-      ...(this.quiet && this.onlyWhenRetiring ? { onlyWhenRetiring: true } : {}),
+      ...(this.onlyWhenRetiring ? { onlyWhenRetiring: true } : {}),
     })
     if (!this.quiet) this.logger.log(JSON.stringify(this.impact))
   }
@@ -67,16 +77,22 @@ export default class RetirementImpact extends BaseCommand {
   completed(): boolean {
     if (this.exitCode === 0) return false
     const error: unknown = this.error
-    this.failure =
-      error instanceof E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG
-        ? 'invalid_providers'
-        : 'inventory_unavailable'
-    if (!this.quiet)
-      this.logger.error(
-        error instanceof E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG
-          ? error.message
-          : 'Account inventory unavailable; verify Account Kit configuration and database access'
-      )
+    if (error instanceof E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG) {
+      this.failure = 'invalid_providers'
+      if (!this.quiet) this.logger.error(error.message)
+    } else if (
+      error instanceof InvalidArgumentsException &&
+      error.code === invalidRetirementFlags
+    ) {
+      this.failure = 'invalid_flags'
+      this.logger.error(error.message)
+    } else {
+      this.failure = 'inventory_unavailable'
+      if (!this.quiet)
+        this.logger.error(
+          'Account inventory unavailable; verify Account Kit configuration and database access'
+        )
+    }
     return true
   }
 }

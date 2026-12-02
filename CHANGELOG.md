@@ -26,6 +26,7 @@
 - Preserve confirmed relationships during activation and pruning, remove abandoned pending identities, and clear outstanding social handoffs during credential invalidation.
 - Restrict password proofs to usable social actions and enforce the account access policy before committing verified social signup or issuing a handoff.
 - Report setup source errors by file and require all managed outputs for generated readiness. Preserve application-owned files while retiring and restoring setup-owned authentication and Ally files.
+- Reject ambiguous retirement flags, report operator failures with stable codes, and identify OpenAPI generation failures without printing a partial document.
 
 ## 0.14.0 - 2026-12-01
 

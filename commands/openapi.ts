@@ -2,7 +2,14 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { configProvider } from '@adonisjs/core'
+import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
 import { generateManagedOpenApi } from '../src/http/openapi.ts'
+
+const openApiErrorCode = 'E_ACCOUNT_KIT_OPENAPI_COMMAND'
+
+function openApiError(message: string, cause?: unknown): RuntimeException {
+  return new RuntimeException(message, { cause, code: openApiErrorCode })
+}
 
 export default class ManagedOpenApi extends BaseCommand {
   static commandName = 'account-kit:openapi'
@@ -24,19 +31,18 @@ export default class ManagedOpenApi extends BaseCommand {
   async run(): Promise<void> {
     const router = await this.app.container.make('router')
     // Routes are queued until commit; committing also runs the managed collision checks.
-    if (!router.commited) router.commit()
+    try {
+      if (!router.commited) router.commit()
+    } catch (cause) {
+      throw openApiError('Cannot commit application routes for OpenAPI', cause)
+    }
     const managedRoutes = await this.app.container.make('account_kit.managed_routes')
     const registration = managedRoutes.registration(router)
-    if (!registration) {
-      this.logger.error(
+    if (!registration)
+      throw openApiError(
         'No Account Kit managed routes are registered. Register them with ManagedRoutes.register in start/routes.ts.'
       )
-      this.exitCode = 1
-      return
-    }
-    const host = await readFile(this.app.makePath('package.json'), 'utf8')
-      .then((text) => JSON.parse(text) as { name?: string; version?: string })
-      .catch(() => ({}) as { name?: string; version?: string })
+    const host = await this.#readHostMetadata()
     const sessionCookieName = await this.#readSessionCookieName()
     let document
     try {
@@ -48,10 +54,9 @@ export default class ManagedOpenApi extends BaseCommand {
         },
         sessionCookieName,
       })
-    } catch (error) {
-      this.logger.error((error as Error).message)
-      this.exitCode = 1
-      return
+    } catch (cause) {
+      if (!(cause instanceof InvalidArgumentsException)) throw cause
+      throw openApiError(cause.message, cause)
     }
     const json = `${JSON.stringify(document, null, 2)}\n`
     if (!this.output) {
@@ -59,8 +64,46 @@ export default class ManagedOpenApi extends BaseCommand {
       return
     }
     const target = resolve(this.app.makePath(), this.output)
-    await writeFile(target, json)
+    try {
+      await writeFile(target, json)
+    } catch (cause) {
+      throw openApiError(`Cannot write OpenAPI document to ${target}`, cause)
+    }
     this.logger.success(`Wrote ${target}`)
+  }
+
+  completed(): boolean {
+    const error: unknown = this.error
+    if (!(error instanceof RuntimeException) || error.code !== openApiErrorCode) return false
+    this.logger.error(error.message)
+    return true
+  }
+
+  async #readHostMetadata(): Promise<{ name?: string; version?: string }> {
+    let source: string
+    try {
+      source = await readFile(this.app.makePath('package.json'), 'utf8')
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return {}
+      throw openApiError('Cannot read package.json for OpenAPI metadata', cause)
+    }
+    const invalid =
+      'Invalid package.json for OpenAPI metadata; provide a JSON object with string name and version fields when set'
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(source)
+    } catch (cause) {
+      if (!(cause instanceof SyntaxError)) throw cause
+      throw openApiError(invalid, cause)
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw openApiError(invalid)
+    const { name, version } = parsed as { name?: unknown; version?: unknown }
+    if (
+      (name !== undefined && typeof name !== 'string') ||
+      (version !== undefined && typeof version !== 'string')
+    )
+      throw openApiError(invalid)
+    return { name, version }
   }
 
   /** `config/session.ts` exports a lazy config provider, so it must be resolved for the name. */

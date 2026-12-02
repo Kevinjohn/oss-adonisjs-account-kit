@@ -156,13 +156,42 @@ test.group('operator commands', (group) => {
     const output = JSON.parse(stdout()[0].message)
     assert.isString(output.url)
     assert.equal(output.fault.name, 'PostCommitException')
-    assert.equal(command.failure, 'PostCommitException')
+    assert.equal(command.failure, 'E_ACCOUNT_KIT_POST_COMMIT')
+    assert.equal(output.result, 'printed')
+    assert.equal(command.result?.url, output.url)
     assert.isUndefined(command.error)
     assert.lengthOf(stderr(), 2)
     assert.include(stderr()[0].message, 'bearer secret')
     assert.include(stderr()[1].message, 'committed but a follow-up failed')
     assert.notInclude(stderr()[1].message, output.url)
     assert.notInclude(stderr()[1].message, 'observer down')
+  })
+
+  test('reset-link returns the committed result and reports a stable delivery failure code', async ({
+    assert,
+  }) => {
+    await insertUser(kit, { email: 'selina.kyle@example.test' })
+    const { kernel, service, stdout, stderr } = kernelFor(kit)
+    service.recorder.failOn('passwordResetProvision')
+    const command = await kernel.exec<typeof ResetLink>('account-kit:reset-link', [
+      'selina.kyle@example.test',
+    ])
+    assert.equal(command.exitCode, 1)
+    assert.equal(command.failure, 'E_ACCOUNT_KIT_DELIVERY')
+    assert.equal(command.result?.user.email, 'selina.kyle@example.test')
+    assert.lengthOf(
+      await kit.db.from('password_reset_tokens').where('email', 'selina.kyle@example.test'),
+      1
+    )
+    assert.isUndefined(command.error)
+    assert.lengthOf(stdout(), 1)
+    const output = JSON.parse(stdout()[0].message)
+    assert.equal(output.result, 'sent')
+    assert.notProperty(output, 'url')
+    assert.equal(output.fault.name, 'DeliveryException')
+    assert.lengthOf(stderr(), 1)
+    assert.include(stderr()[0].message, 'E_ACCOUNT_KIT_DELIVERY')
+    assert.notInclude(stderr()[0].message, 'notify.passwordResetProvision failed')
   })
 
   test('reset-link sends by default and --print prints a working link', async ({ assert }) => {

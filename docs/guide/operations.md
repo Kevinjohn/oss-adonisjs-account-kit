@@ -135,6 +135,14 @@ schedule still needs enough total throughput to keep up with arriving expired ro
 Run `pnpm exec node ace account-kit:prune --help` in the configured application to see the
 installed command options.
 
+### Login-method retirement inventory
+
+`node ace account-kit:retirement-impact` counts accounts affected by a proposed retirement.
+Omit `--providers` to keep the configured providers, supply a comma-separated list to keep only
+those providers, or use `--providers=none` to retire all of them. Empty lists are rejected.
+`--only-when-retiring` requires `--quiet` and skips account enumeration if the proposal keeps
+every current login method.
+
 ### Operator commands
 
 Two booted Ace commands let someone with shell access act without the HTTP surface, for example to
@@ -172,7 +180,10 @@ prints one safe diagnostic to stderr.
 
 If the row commits but a follow-up (delivery or `onLifecycleEvent`) fails, the command still prints
 the committed result, including the link with `--print`, adds a `fault` with the error name and
-message, and exits with status 1. Lifecycle events from these commands carry `source: 'operator'`.
+message, and exits with status 1. The error on stderr uses `E_ACCOUNT_KIT_DELIVERY` for a delivery
+failure or `E_ACCOUNT_KIT_POST_COMMIT` for a failed follow-up. A result of `sent` selects the email
+delivery path. Check `fault` before assuming delivery succeeded. Lifecycle events from these
+commands carry `source: 'operator'`.
 
 For an unscoped invitation, trusted integrations can pass
 `onIssuedTransaction: async (invitation, trx) => { ... }` in `kit.operator.invite` and omit

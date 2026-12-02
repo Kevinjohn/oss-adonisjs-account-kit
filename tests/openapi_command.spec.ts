@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
@@ -92,6 +92,69 @@ test.group('account-kit:openapi', (group) => {
     const document = JSON.parse(await readFile(target, 'utf8'))
     assert.equal(document.openapi, '3.1.0')
     assert.include(logs()[0].message, target)
+  })
+
+  test('reports a router commit failure once and preserves its cause', async ({ assert }) => {
+    const router = await mounted(kit)
+    const cause = new Error('private route hook detail')
+    router.commit = () => {
+      throw cause
+    }
+    const { kernel, logs } = kernelFor(kit, router)
+    const command = await kernel.exec('account-kit:openapi', [])
+    assert.equal(command.exitCode, 1)
+    assert.strictEqual(command.error?.cause, cause)
+    assert.lengthOf(logs(), 1)
+    assert.equal(logs()[0].stream, 'stderr')
+    assert.include(logs()[0].message, 'Cannot commit application routes for OpenAPI')
+    assert.notInclude(logs()[0].message, cause.message)
+  })
+
+  test('reports an unwritable output path once instead of printing success', async ({
+    assert,
+    cleanup,
+  }) => {
+    const directory = await mkdtemp(join(tmpdir(), 'account-kit-openapi-'))
+    cleanup(() => rm(directory, { recursive: true, force: true }))
+    const target = join(directory, 'missing', 'openapi.json')
+    const { kernel, logs } = kernelFor(kit, await mounted(kit))
+    const command = await kernel.exec('account-kit:openapi', [`--output=${target}`])
+    assert.equal(command.exitCode, 1)
+    assert.equal(command.error?.cause?.code, 'ENOENT')
+    assert.lengthOf(logs(), 1)
+    assert.equal(logs()[0].stream, 'stderr')
+    assert.include(logs()[0].message, `Cannot write OpenAPI document to ${target}`)
+  })
+
+  test('distinguishes a missing host manifest from malformed metadata', async ({
+    assert,
+    cleanup,
+  }) => {
+    const directory = await mkdtemp(join(tmpdir(), 'account-kit-openapi-'))
+    const manifest = join(directory, 'package.json')
+    const makePath = kit.app.makePath
+    kit.app.makePath = (...parts) =>
+      parts.length === 1 && parts[0] === 'package.json'
+        ? manifest
+        : makePath.call(kit.app, ...parts)
+    cleanup(async () => {
+      kit.app.makePath = makePath
+      await rm(directory, { recursive: true, force: true })
+    })
+    const { kernel, logs } = kernelFor(kit, await mounted(kit))
+    const missing = await kernel.exec('account-kit:openapi', [])
+    assert.equal(missing.exitCode, 0)
+    assert.deepEqual(JSON.parse(logs()[0].message).info, { title: 'Account API', version: '0.0.0' })
+
+    for (const contents of ['{ invalid JSON', '[]', '{"name":42}']) {
+      await writeFile(manifest, contents)
+      const before = logs().length
+      const malformed = await kernel.exec('account-kit:openapi', [])
+      assert.equal(malformed.exitCode, 1, contents)
+      assert.lengthOf(logs(), before + 1)
+      assert.equal(logs()[before].stream, 'stderr')
+      assert.include(logs()[before].message, 'Invalid package.json for OpenAPI metadata')
+    }
   })
 
   test('fails clearly without managed routes or without a needed schema', async ({ assert }) => {

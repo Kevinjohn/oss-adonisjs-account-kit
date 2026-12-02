@@ -12,12 +12,17 @@ export default class AccountKitDoctor extends BaseCommand {
 
   async run(): Promise<void> {
     const config = await resolveAccountKitConfig(this.app)
+    const nodeEnvironment = this.app.nodeEnvironment
+    const environment =
+      nodeEnvironment === 'production' || nodeEnvironment === 'test'
+        ? nodeEnvironment
+        : 'development'
     const checks = await runDoctor({
       config,
       db: await this.app.container.make('lucid.db'),
       limiterBound: this.app.container.hasBinding('limiter.manager'),
       appUrl: this.appUrl,
-      environment: this.app.inProduction ? 'production' : this.app.inTest ? 'test' : 'development',
+      environment,
     })
     for (const check of checks) {
       if (check.ok) this.logger.success(`${check.name}: ${check.detail}`)

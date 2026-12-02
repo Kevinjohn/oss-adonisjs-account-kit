@@ -325,6 +325,47 @@ test.group('authentication retirement impact', (group) => {
     assert.lengthOf(logs(), before + 1)
   })
 
+  test('Ace rejects an empty provider list and a quiet-only shortcut before reading accounts')
+    .with([
+      ...['--providers=', '--providers=,,,'].map((flag) => ({
+        flag,
+        failure: 'invalid_providers',
+        message:
+          'Invalid --providers: the list is empty; use a comma-separated list of google, github, or none',
+      })),
+      {
+        flag: '--only-when-retiring',
+        failure: 'invalid_flags',
+        message: '--only-when-retiring requires --quiet',
+      },
+    ])
+    .run(async ({ assert }, { flag, failure, message }) => {
+      const { account } = makeService(kit, {
+        authentication: { strategy: 'session', guard: 'web' },
+      })
+      let reads = 0
+      const retirementImpact = account.authentication.retirementImpact.bind(account.authentication)
+      kit.app.container.bindValue(AccountKit, {
+        authentication: {
+          retirementImpact: async (input: Parameters<typeof retirementImpact>[0]) => {
+            reads++
+            return retirementImpact(input)
+          },
+        },
+      } as unknown as AccountKit)
+      const { kernel, logs } = aceKernel(kit, [RetirementImpact])
+      const refused = await kernel.exec<typeof RetirementImpact>('account-kit:retirement-impact', [
+        flag,
+      ])
+      assert.equal(refused.exitCode, 1)
+      assert.equal(refused.failure, failure)
+      assert.isNull(refused.impact)
+      assert.equal(reads, 0)
+      assert.lengthOf(logs(), 1)
+      assert.equal(logs()[0].stream, 'stderr')
+      assert.include(logs()[0].message, message)
+    })
+
   test('service-only configuration returns an empty retirement inventory without reading accounts', async ({
     assert,
   }) => {
