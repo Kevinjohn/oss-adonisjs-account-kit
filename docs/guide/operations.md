@@ -105,9 +105,8 @@ record a private, redacted failure; do not treat queue acceptance as successful 
 
 The explicit `account-kit:prune` Ace command removes expired password reset, invitation,
 email-verification (activation and email change), social transaction, sensitive-action proof,
-social handoff-code, sign-in link and session sign-in rows in bounded batches. It also removes
-unconfirmed social identities that have been idle for at least an hour and have no live activation
-proof. Schedule the command through the application’s maintenance mechanism. Defaults are
+social handoff-code, sign-in link and session sign-in rows in bounded batches. Schedule the command
+through the application’s maintenance mechanism. Defaults are
 100 rows per batch and at most 100 batches; each setting accepts a value from 1 through 1000. Use
 the command's dry-run option to estimate eligible rows before deletion. A daily run is a
 reasonable starting schedule if expired proofs should be removed. Tune frequency and batch limits
@@ -122,13 +121,19 @@ The command captures one expiry cutoff for the run, selects IDs in bounded batch
 that each row is still expired at deletion time. Output shows rows deleted (or rows eligible in
 dry-run mode). It marks an unfinished scan as `partial` and a table it did not reach as
 `Not scanned`. A plain zero means the scan for that table completed without finding rows to count.
-The command does not delete users, confirmed social identities, access tokens, web sessions, team memberships,
-or application-owned records. If a run reaches its batch cap, schedule another run rather than
-raising the cap without considering database load.
+The `socialIdentities` count remains available in the service result and command output and is
+always zero. An unclaimed social account keeps its original provider association, including the
+provider subject and stored profile fields (email and verification flag, name, nickname and avatar
+URL), after the activation proof expires. Signing in again with that exact provider and subject
+requests a fresh activation email. Joint confirmation confirms the association. An email and
+password claim, credential cleanup or account deletion can remove the pending association.
+
+Pruning leaves users, access tokens, web sessions, team memberships and application-owned records
+in place. If a run reaches its batch cap, consider the database load before raising the cap.
 
 Each invocation starts with recovery tokens again; rotation does not carry across runs. If an
 operator lowers the batch budget while earlier tables have a continuous backlog, later tables can
-receive no turn on every scheduled run. Keep `maxBatches` at least nine (one batch per table)
+receive no turn on every scheduled run. Keep `maxBatches` at least eight (one batch per scanned table)
 for sustained-load schedules. The default is 100. This gives every nonempty table a turn, but a
 schedule still needs enough total throughput to keep up with arriving expired rows.
 
