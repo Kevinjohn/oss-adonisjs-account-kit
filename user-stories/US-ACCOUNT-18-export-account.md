@@ -13,7 +13,7 @@ As an account holder, I want to download a JSON export of account data so that I
 
 - **Inputs and result:** `accountData.export({ actorId, currentPassword?, recentProof? })` returns the version 1 JSON export. Password accounts prove the current password; password-less accounts use purpose-bound `account_export` proof and require `socialAuthentication`. When supplied, `exportAccountData` contributes application data; otherwise `application` is `null`. The operation also consumes the user throttle budget and, for social-only proof, consumes a one-use proof transactionally; it does not change account fields.
 
-- The callback receives the current user and transaction and must return JSON-serialisable data. Managed success returns the document as a 200 `account-export.json` attachment with `Cache-Control: no-store`. If a post-commit fault occurs after the document is complete, the service throws `E_ACCOUNT_KIT_POST_COMMIT` carrying the document; the managed handler records a diagnostic and still sends it.
+- The access-token metadata includes only rows owned by the account for the configured provider type. The callback receives the current user and transaction and must return JSON-serialisable data. Managed success returns the document as a 200 `account-export.json` attachment with `Cache-Control: no-store`. If a post-commit fault occurs after the document is complete, the service throws `E_ACCOUNT_KIT_POST_COMMIT` carrying the document; the managed handler records a diagnostic and still sends it.
 
 ## User flow
 
@@ -32,7 +32,7 @@ flowchart TD
   H0["Host supplies authorised actor and identity proof"] --> A
   A --> B["Check capability, throttle actor and confirm proof for account_export in transaction"]
   B -->|Refused| D["Return no export data; roll back if transaction began"]
-  B -->|Accepted| E["Read package-held metadata after confirmation has consumed any required one-use proof"]
+  B -->|Accepted| E["Read package metadata after any proof consumption; scope token metadata to the account and configured provider type"]
   E --> F{"Host export callback configured?"}
   F -->|Yes| G["Invoke exportAccountData(user, trx) and serialise result"]
   F -->|No| H["Set application to null"]
@@ -46,4 +46,4 @@ flowchart TD
   K --> J
 ```
 
-**Code references:** [implementation](../src/account_export.ts), [`tests/account_export.spec.ts`](../tests/account_export.spec.ts), [managed account data](../src/http/handlers_account_data.ts), [actor confirmation](../src/actor_confirmation.ts)
+**Code references:** [implementation](../src/account_export.ts), [`tests/account_export.spec.ts`](../tests/account_export.spec.ts), [managed account data](../src/http/handlers_account_data.ts), [actor confirmation](../src/actor_confirmation.ts), [token owner scope](../src/access_token_owner.ts), [provider isolation tests](../tests/access_token_scope.spec.ts)

@@ -3,7 +3,7 @@
 As an account holder with an activation link, I want to confirm my email address so that my account becomes active.
 
 **Status:** Current when `emailVerification` is enabled
-**Access:** A valid single-use activation token is required. In `'set-password'` mode (default), a password accepted by configured policy is also required; in `'confirm-only'` mode, no password is accepted.
+**Access:** A valid single-use activation token is required. In `'set-password'` mode (default), a password accepted by configured policy is also required; in `'confirm-only'` mode, the account must already have a password and completion accepts no password input.
 **Entry:** Host calls `emailVerification.inspect` or `emailVerification.complete`. Managed GET/POST `auth/email-verification/:token` are public proof routes. The POST requires the [managed password fields](REFERENCE.md#managed-password-fields) in `'set-password'` mode and accepts an empty body (rejecting `password` with 422) in `'confirm-only'` mode.
 **Documentation:** [Registration](../docs/guide/registration.md)
 **Source:** [`src/verification.ts`](../src/verification.ts)
@@ -12,8 +12,8 @@ As an account holder with an activation link, I want to confirm my email address
 ## Acceptance criteria
 
 - Inspection takes `token` and returns a boolean without spending it. Completion takes `{ token, password?, contextWords? }` and returns `verified`. Direct callers may provide trusted terms through `contextWords` in `'set-password'` mode.
-- In `'set-password'` mode (default), completion applies [new-password screening](US-ACCOUNT-70-configure-password-screening.md) using the current account email. A refused password or required breach lookup outage leaves an otherwise live activation link available for another attempt. A valid token is consumed once, confirms the address, sets the password, invalidates prior credentials, clears applicable recovery proofs and applies all live matching invitation grants when invitations are enabled.
-- In `'confirm-only'` mode, supplying `password` fails closed with `E_ACCOUNT_KIT_INVALID_INPUT` (HTTP 422 on managed routes) without consuming the token. A valid token is consumed once, confirms the address, clears applicable recovery proofs and pending social state, and applies all live matching invitation grants without changing the password, advancing `credentials_changed_at`, revoking sessions/tokens, or invoking credential-change hooks. Existing limited sessions immediately pass `authentication.requireActive`.
+- In `'set-password'` mode (default), completion applies [new-password screening](US-ACCOUNT-70-configure-password-screening.md) using the current account email. A refused password or required breach lookup outage leaves an otherwise live activation link available for another attempt. A valid token is consumed once, confirms the address, sets the password, invalidates prior credentials within the [configured authentication scope](REFERENCE.md#access-token-provider-scope), clears applicable recovery proofs and applies all live matching invitation grants when invitations are enabled.
+- In `'confirm-only'` mode, supplying `password` fails closed with `E_ACCOUNT_KIT_INVALID_INPUT` (HTTP 422 on managed routes) without consuming the token. A valid token is consumed once, confirms the address, clears applicable recovery proofs and pending social state, and applies all live matching invitation grants without changing the password, advancing `credentials_changed_at`, revoking sessions/tokens, or invoking credential-change hooks. Existing limited sessions can pass `authentication.requireActive` on their next request if credentials and host access still pass. If the account has no password, completion throws `E_ACCOUNT_KIT_INVALID_INPUT` and rolls back token consumption. The account needs a password or eligible provider confirmation to complete activation.
 - An invalid, expired or already-used token does not activate the account in either mode.
 - Credential observers (in `'set-password'` mode) and lifecycle callbacks run after commit. If a follow-up fails, activation and proof consumption remain committed; the user must not retry the consumed link as though activation rolled back.
 - Managed inspection returns 200 with `{ valid: true }` or an invalid-proof response. Managed completion returns 200 with `{ verified: true }` on success.
@@ -31,7 +31,9 @@ flowchart TD
   D -->|Required screening unavailable| S["Retry when screening is available"]
   D -->|Expired, used or stale link| C
   D -->|Committed| G["Address confirmed, password set and prior credentials invalidated"]
-  D2 -->|Expired, used or stale link| C
+  D2 -->|Invalid link| C2["Request a fresh verification link"]
+  D2 -->|Account has no password| Y["Use the host recovery path or eligible provider confirmation"]
+  D2 -->|Password supplied| Y2["Resubmit without a password"]
   D2 -->|Committed| G2["Address confirmed; existing password and sessions preserved"]
   G -->|Success| I["See verification complete"]
   G2 -->|Success| I
@@ -45,12 +47,22 @@ flowchart TD
 flowchart TD
   M["Managed inspection or host inspection"] --> A["emailVerification.inspect checks capability and reads live matching activation proof without consuming"]
   A --> Q["Return boolean or managed proof response"]
-  N["Managed POST or host calls emailVerification.complete"] --> CM{"completionMode"}
+  N["Managed POST chooses input handling by completionMode"] -->|set-password| MV["Validate password and matching confirmation; check password rules"]
+  MV -->|Refused| P
+  MV -->|Accepted| CAP
+  N -->|confirm-only| MI["Read optional raw password input and forward token"]
+  MI --> CAP["emailVerification.complete checks capability"]
+  DH["Host calls emailVerification.complete directly"] --> CAP
+  CAP --> CM{"completionMode"}
   CM -->|confirm-only| CO1["Reject if password supplied; check token shape"]
   CO1 -->|Refused| P["Return refusal without activating account or spending a live link"]
-  CO1 -->|Valid| CO2["Transaction: consumeUserToken and activateClaim; preserve password and sessions; commit"]
+  CO1 -->|Valid| CO2["Transaction: consumeUserToken validates and consumes live activation proof"]
   CO2 -->|Proof invalid or fault| R["Roll back and surface error"]
-  CO2 -->|Committed| CO3["Run lifecycle and invitation follow-ups"]
+  CO2 -->|Proof accepted| CO4{"Does account already have a password?"}
+  CO4 -->|No| CO5["Roll back consumption; throw E_ACCOUNT_KIT_INVALID_INPUT"]
+  CO4 -->|Yes| CO6["activateClaim confirms address, matches live invitation grants and clears recovery proofs and pending social state; commit"]
+  CO6 -->|Pre-commit fault| R
+  CO6 -->|Committed| CO3["Run lifecycle and invitation follow-ups"]
   CO3 -->|Success| K["Return verified or managed verified acknowledgement"]
   CO3 -->|Failure| L["Surface follow-up failure with activation and consumption committed"]
   CM -->|set-password| E["Check password rules and token shape; run local and optional breach screening, then prepare password"]

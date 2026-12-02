@@ -14,6 +14,7 @@ As an application operator, I want to write a contract for the managed endpoints
 - **Inputs and result:** `account-kit:openapi` accepts optional `--output`, `--title` and `--api-version`; title and version default to the host package name and version, with `Account API` and `0.0.0` as fallbacks. Without output it prints JSON to stdout. An output path is resolved from the application root. It commits/inspects the host router and refuses when no managed route registration exists.
 
 - For a mounted endpoint that sets a new password, its generated contract describes policy refusals and includes a 503 response for required password screening outages. See [screening configuration](US-ACCOUNT-70-configure-password-screening.md). When `emailVerification.completionMode` is `'confirm-only'`, `account-kit:openapi` passes it through so `auth.emailVerification.complete` omits its request body, password policy note, and 503 response.
+- A mount that replaces the signup validator for [email-first signup](US-ACCOUNT-02-create-and-verify-account.md) must supply `openapi.requestBodies['auth.signup']` matching that validator. Generation names the missing schema if the host omitted it.
 - A mount with the [private signup response option](US-ACCOUNT-02-create-and-verify-account.md) generates signup success as 202 `{ message }` with `Cache-Control: no-store`. The usual 201 account or credential response and the 202 committed-failure body are absent for this signup mode.
 
 ## User flow
@@ -42,8 +43,11 @@ flowchart TD
  C -->|No| D["Throw OpenAPI command error; Ace completion logs it and exits nonzero"]
  C -->|Yes| S["Resolve session cookie and host package defaults"]
  S -->|Session configuration fails| K0["Propagate configuration error"]
- S -->|Resolved| E{"generateManagedOpenApi iterates mounted endpoints. Is this private auth.signup?"}
+ S -->|Resolved| CM["Pass configured email verification completion mode to generateManagedOpenApi"]
+ CM --> E{"generateManagedOpenApi iterates mounted endpoints. Which contract applies?"}
  E -->|Private auth.signup| O["Document signup success only as 202 with a message and no-store header"]
+ E -->|Confirm-only verification completion| CO["Omit password request schema, password policy note and screening outage response"]
+ CO --> N
  E -->|Other mounted routes| P["Build their standard strategy-specific response schemas"]
  O --> N["Build error responses and add the endpoint to the document"]
  P --> N
