@@ -11,7 +11,7 @@ As a signed-in account holder, I want to end every other recorded sign-in so tha
 
 ## Acceptance criteria
 
-- **Inputs and result:** `authentication.sessions.revokeOthers({ current })` returns `{ count }`. It deletes other sign-in rows owned by the current account and preserves the sign-in that authenticated the action.
+- **Inputs and result:** `authentication.sessions.revokeOthers({ current })` returns `{ count }`. It deletes other sign-in rows owned by the current account in the session registry or configured token provider scope and preserves the sign-in that authenticated the action.
 - Managed success returns 200 with the same `{ count }`. A count of zero skips the per-row transaction callback; the configured lifecycle observer still receives the result.
 - If the managed write recognises a committed follow-up failure, it returns 202 with `{ committed: true }`.
 
@@ -33,7 +33,7 @@ flowchart TD
   H["Host supplies current credential evidence"] --> A
   A --> B["Require configuration and recheck credential and current sign-in in transaction"]
   B -->|Refused| X["Propagate current-credential refusal"]
-  B -->|Accepted| C["Delete account-owned rows excluding current ID"]
+  B -->|Accepted| C["Delete account rows within the session or token provider scope, excluding current ID"]
   C -->|Deleted rows| D["Run configured transaction hook with deleted IDs"]
   C -->|Zero deleted| E["Commit without per-row hook"]
   D --> E2["Commit"]
@@ -42,4 +42,4 @@ flowchart TD
   F -->|Managed success| G["Return 200 with count"]
 ```
 
-**Code references:** [implementation](../src/session_management.ts), [`tests/session_management.spec.ts`](../tests/session_management.spec.ts), [managed sessions](../src/http/handlers_session_management.ts), [managed committed-failure response](../src/http/managed.ts)
+**Code references:** [implementation](../src/session_management.ts), [`tests/session_management.spec.ts`](../tests/session_management.spec.ts), [managed sessions](../src/http/handlers_session_management.ts), [managed committed-failure response](../src/http/managed.ts), [token owner scope](../src/access_token_owner.ts), [provider isolation tests](../tests/access_token_scope.spec.ts)

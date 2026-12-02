@@ -12,7 +12,7 @@ As a signed-in account holder, I want to see the account’s recorded sign-ins s
 ## Acceptance criteria
 
 - **Inputs and result:** `authentication.sessions.list({ current })` returns the caller’s live sign-ins ordered by descending sign-in ID, each with `id`, label, timestamps and a `current` marker. `current` includes `userId` and strategy-specific evidence: credential `revision` plus `sessionHandle` for a registry-backed session, or `tokenId` for an access token.
-- For tracked browser sessions, `expiresAt` shows the earlier of the stored expiry and any configured [absolute deadline](../docs/guide/signed-in-devices.md#configuration) measured from sign-in. The list omits rows whose effective deadline has passed, including rows created before the cap was set or shortened. Access tokens use their stored expiry.
+- For tracked browser sessions, `expiresAt` shows the earlier of the stored expiry and any configured [absolute deadline](../docs/guide/signed-in-devices.md#configuration) measured from sign-in. The list omits rows whose effective deadline has passed, including rows created before the cap was set or shortened. Access tokens use their stored expiry and the configured provider type.
 - Managed success returns 200 with `{ sessions }`. The session path may update the current sign-in’s last-seen timestamp during the credential check.
 
 ## User flow
@@ -36,10 +36,10 @@ flowchart TD
   B --> C["withCurrentSession checks current credential and resolves sign-in storage"]
   C -->|Refused| X["Propagate current-credential refusal"]
   C -->|Tracked session| D["Read account_sessions rows and apply clampSessionExpiry to stored expiry and created_at"]
-  C -->|Access tokens| T["Read configured token table and use stored expiry"]
+  C -->|Access tokens| T["Read matching user and provider type in token table; use stored expiry"]
   D --> E["Exclude expired rows and return SignIn list ordered by descending ID with current marker"]
   T --> E
   E -->|Managed| G["Return 200 with sessions"]
 ```
 
-**Code references:** [implementation](../src/session_management.ts), [`tests/session_management.spec.ts`](../tests/session_management.spec.ts), [managed request checks](../src/http/managed_execution.ts), [managed sessions](../src/http/handlers_session_management.ts), [current credential check](../src/authentication.ts), [tracked session expiry](../src/session_tracking.ts)
+**Code references:** [implementation](../src/session_management.ts), [`tests/session_management.spec.ts`](../tests/session_management.spec.ts), [managed request checks](../src/http/managed_execution.ts), [managed sessions](../src/http/handlers_session_management.ts), [current credential check](../src/authentication.ts), [tracked session expiry](../src/session_tracking.ts), [token owner scope](../src/access_token_owner.ts), [provider isolation tests](../tests/access_token_scope.spec.ts)

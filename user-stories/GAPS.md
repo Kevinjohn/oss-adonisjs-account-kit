@@ -17,3 +17,7 @@ The [catalogue baseline](README.md) reconciles these boundaries with package sou
 ## Guide discrepancies
 
 The [setup choices reference](../docs/reference/setup-choices.md) says the selected session store is checked against the process environment first. [`account-kit:setup`](../commands/setup.ts) instead passes only explicit `--env=NAME=value` overrides to inspection; selected values then fall back to application environment files. [US-ACCOUNT-31](US-ACCOUNT-31-configure-account-kit.md) records the command behaviour.
+
+## Recovery after a verification-mode change
+
+A host can switch to confirm-only while passwordless accounts still await activation. [Completion checks for an existing password](../src/verification.ts) and rolls back token consumption if one is missing. [Registration recovery guidance](../docs/guide/registration.md#1-email-first-recommended-for-new-interactive-apps) calls for keeping password reset available or providing a host-owned recovery flow for email-first accounts. [US-ACCOUNT-38](US-ACCOUNT-38-complete-email-verification.md) records the refusal. The host chooses how to recover outstanding accounts when changing modes.

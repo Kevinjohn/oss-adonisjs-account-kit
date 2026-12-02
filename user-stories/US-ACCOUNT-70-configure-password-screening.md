@@ -48,7 +48,9 @@ flowchart TD
   A["defineConfig calls resolveConfig and resolvePasswordRules"] --> B{"Are screening options valid?"}
   B -->|No| C["Throw E_ACCOUNT_KIT_INVALID_CONFIGURATION"]
   B -->|Yes| D["Default omitted screening flags to false and freeze resolved passwordPolicy"]
-  D --> E["Password operation calls isPasswordAllowed with code-point bounds, then invokes screenPasswordLocally"]
+  D --> P{"Does the operation set a password?"}
+  P -->|Email-first registration or confirm-only verification| SK["Continue the owning operation without password screening"]
+  P -->|Yes| E["Password operation calls isPasswordAllowed with code-point bounds, then invokes screenPasswordLocally"]
   E -->|Basic password policy refuses| X["Return the operation’s password policy error"]
   E -->|Common or context match| F["Throw the field-specific screening error"]
   E -->|Pass| I{"Registration?"}
@@ -63,6 +65,6 @@ flowchart TD
   M -->|No| O["Resume owning operation; screenAccountEmail runs within its write transaction"]
 ```
 
-The linked operation stories trace the checks around this screening, including proof consumption, rollback and final response.
+[Email-first registration](US-ACCOUNT-02-create-and-verify-account.md) and [confirm-only verification](US-ACCOUNT-38-complete-email-verification.md) can run without setting a password. The linked operation stories trace the checks around this screening, including proof consumption, rollback and final response.
 
-**Code references:** [fresh setup defaults](../src/setup/defaults.ts), [generated configuration](../src/setup/generated_account_config.ts), [code-point count and policy](../src/password.ts), [managed validators](../src/http/validators.ts), [defineConfig and resolveConfig](../src/config.ts), [resolvePasswordRules](../src/config_password_rules.ts), [operation inputs](../src/types_operations.ts), [local and email screening](../src/password_screening.ts), [breach lookup](../src/breached_password.ts), [error definitions](../src/errors.ts), [public status and code mapping](../src/error_identity.ts)
+**Code references:** [fresh setup defaults](../src/setup/defaults.ts), [generated configuration](../src/setup/generated_account_config.ts), [code-point count and policy](../src/password.ts), [managed validators](../src/http/validators.ts), [defineConfig and resolveConfig](../src/config.ts), [resolvePasswordRules](../src/config_password_rules.ts), [operation inputs](../src/types_operations.ts), [registration mode](../src/registration.ts), [verification mode](../src/verification.ts), [local and email screening](../src/password_screening.ts), [breach lookup](../src/breached_password.ts), [error definitions](../src/errors.ts), [public status and code mapping](../src/error_identity.ts)

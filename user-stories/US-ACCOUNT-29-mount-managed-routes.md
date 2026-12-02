@@ -13,8 +13,9 @@ As an application integrator, I want to register the chosen service-backed endpo
 
 - **Inputs and result:** `managedRoutes.register(router, { prefix, guard, kit, enabled, ... })` registers the enabled route groups under the chosen prefix and guard, plus the [session CSRF endpoint when applicable](US-ACCOUNT-61-obtain-session-csrf-token.md); `kit()` is required, while `verificationRequired` defaults to `true` when omitted. Exclusions and callbacks are host configuration. Route conflicts are checked when the router commits. The package supplies JSON handlers, not a frontend.
 
-- For proof URL failures before a managed handler runs, the host can install the default `ManagedProofHeadersMiddleware` from `@kevinjohn/adonisjs-account-kit/middleware/proof_headers` before body parser and Shield. Use the [early server middleware wrapper](../docs/recipes/password-reset-existing-login.md#configure-and-mount-only-password-reset) with `server.use`, matching the mounted `prefix`, `strategy`, `enabled` and `except` selection; it applies `Cache-Control: no-store` and `Referrer-Policy: no-referrer` to matching proof routes before calling the next middleware.
+- For proof URL failures before a managed handler runs, the host can install the default `ManagedProofHeadersMiddleware` from `@kevinjohn/adonisjs-account-kit/middleware/proof_headers` before body parser and Shield. Use the [early server middleware wrapper](../docs/recipes/password-reset-existing-login.md#configure-and-mount-only-password-reset) with `server.use`, matching the mounted `prefix`, `strategy`, `enabled` and `except` selection; it applies `Cache-Control: no-store` and `Referrer-Policy: no-referrer` to matching proof routes before calling the next middleware. The default middleware registered by [configure](US-ACCOUNT-60-install-account-kit-package.md) takes no selection and reads the registered route inventory at request time.
 
+- To preview the route list programmatically, call `planManagedRoutes(selection, existing?, alreadyRegistered?)` from the package’s `/http` subpath. It returns route definitions or rejects invalid selections and supplied collisions. Register separately to mount the routes.
 - Selected handlers use the shared [managed request and response contract](REFERENCE.md#managed-request-and-response-boundary).
 - An access-token selection with `authentication`, `registration`, `magicLinkLogin` or `socialAuthentication` requires `guard.publicCredential`. That option check precedes endpoint exclusions and also applies to a selection with private signup. Selecting `authentication` also requires `guard.credentialForRevocation`.
 - When mounting `auth.signup` from v0.14.0, the host can opt into [private signup responses](US-ACCOUNT-02-create-and-verify-account.md) with `extensions.registration.hideAccountExistence: true`. Registration records that choice for [OpenAPI generation](US-ACCOUNT-30-generate-openapi.md).
@@ -46,7 +47,9 @@ flowchart TD
  E -->|No| F
  E -->|Yes| G["Expose selected routes; no frontend is generated"]
  P["Host constructs ManagedProofHeadersMiddleware with route selection"] --> Q["planManagedRoutes selects proof routes"]
- Q --> R["handle matches request method and path, ignoring query string"]
+ Q --> R["handle matches request method and path, treating HEAD as GET and ignoring query string"]
+ P0["Configure-installed middleware has no explicit selection"] --> Q0["handle reads registered routes from the request container"]
+ Q0 --> R
  R -->|Proof route| S["applyProofHeaders before next middleware"]
  R -->|Other route| T["Call next middleware"]
  S --> T

@@ -11,7 +11,7 @@ As an application administrator, I want to end a target account's existing sign-
 ## Acceptance criteria
 
 - Supply the required target `userId` (string or number). Account Kit exposes this through its server-side service. The host provides any administration route or interface. A missing target throws `E_ACCOUNT_KIT_USER_NOT_FOUND`.
-- The operation advances the target's credential revision, so old browser sessions fail their next Account Kit authentication check, and removes rows from the sign-in table for the configured strategy. It also clears outstanding magic links and pending social proofs, callbacks and handoffs where their tables exist. Session registry rows are removed even under the access-token strategy. It returns `{ revokedCount }` for the rows actually deleted, including expired rows still present. A zero count still advances the revision. New sign-ins and other accounts' sign-ins can continue.
+- The operation advances the target's credential revision, so old browser sessions fail their next Account Kit authentication check, and removes sign-in rows for the configured strategy, scoped to the configured provider type for access tokens. It also clears outstanding magic links and pending social proofs, callbacks and handoffs where their tables exist. Session registry rows are removed even under the access-token strategy. It returns `{ revokedCount }` for rows deleted from the configured strategy’s table, including expired rows still present. For access tokens, the count includes only rows for the configured provider type and excludes deleted session registry rows. A zero count still advances the revision. New sign-ins and other accounts' sign-ins can continue.
 - Omit `trx` to let Account Kit own the transaction. Supply a top-level `trx` to share the transaction with host writes. On SQLite, use the transaction from `TransactionManager.run` or an Account Kit hook that holds the writer lock. With a supplied transaction, the count is provisional until commit. If revocation rejects, roll back the supplied transaction.
 - The configured `onCredentialsChangedTransaction` hook runs after the revision write and row deletion, with operation `sign_out_everywhere`. After commit, Account Kit attempts the configured credential observer and then the `sessions.revoked_all` lifecycle observer. With a package-owned transaction, a follow-up failure is reported as `E_ACCOUNT_KIT_POST_COMMIT` by the service or the enclosing `TransactionManager.run`. For a valid transaction created directly by Lucid, `NODE_DEBUG=account-kit:transaction` exposes observer-failure diagnostics. Revocation remains in effect after a committed failure.
 
@@ -24,7 +24,7 @@ flowchart TD
  B -->|Yes| D["Request revocation for the target account"]
  D --> E{"Does revocation commit?"}
  E -->|No| F["Show the failure, including a missing target; roll back pending changes"]
- E -->|Yes| G["Existing sign-ins end; acknowledge the number of rows removed"]
+ E -->|Yes| G["Existing sign-ins end; acknowledge the count for the configured credential strategy"]
  G -->|Follow-up fault| H["Report the follow-up fault with revocation still in effect"]
 ```
 
@@ -44,7 +44,7 @@ flowchart TD
  D --> F
  F -->|Missing| G["Throw E_ACCOUNT_KIT_USER_NOT_FOUND"]
  F -->|Found| J["invalidateChangedCredentials clears pending social state and magic links, then advances credential revision"]
- J --> L["For access-token strategy delete configured token rows, then delete account session rows"]
+ J --> L["For access-token strategy delete rows matching account and configured token provider type, then delete account session rows"]
  L --> N["Run onCredentialsChangedTransaction; count deleted rows for active strategy"]
  G --> P["Account Kit rolls back its transaction or the caller rolls back a supplied transaction"]
  J -->|Write failure| P
@@ -60,4 +60,4 @@ flowchart TD
  T -->|Committed fault| W["Surface E_ACCOUNT_KIT_POST_COMMIT for package transactions or log a diagnostic for direct Lucid observers"]
 ```
 
-**Code references:** [Public service wiring](../src/account_kit.ts), [revocation and observer calls](../src/session_management.ts), [credential revision](../src/credential_revision.ts), [transaction and after-commit handling](../src/transaction.ts), [follow-up errors](../src/effects.ts)
+**Code references:** [Public service wiring](../src/account_kit.ts), [revocation and observer calls](../src/session_management.ts), [credential revision](../src/credential_revision.ts), [transaction and after-commit handling](../src/transaction.ts), [follow-up errors](../src/effects.ts), [token owner scope](../src/access_token_owner.ts), [provider isolation tests](../tests/access_token_scope.spec.ts)

@@ -12,7 +12,7 @@ As an application extension developer, I want to read an account through the hos
 
 - Supply a user ID or an already-normalised email. Each lookup forwards its arguments to the configured adapter and returns the account or `null`. Pass the existing transaction to see its uncommitted changes.
 - A missing lookup method raises `E_ACCOUNT_KIT_INVALID_CONFIGURATION`.
-- For a locked read, use the user's ID and the transaction that will perform the follow-up write. On SQLite, use the writer transaction from `TransactionManager.run` or a package hook. The lock is held for the transaction's lifetime.
+- For a locked read, use the user's ID and the transaction that will perform the follow-up write. On SQLite, use a transaction that already holds the Kit writer lock, such as a transaction from `TransactionManager.run`, a package hook with that lock, or a caller transaction after a successful [current credential check](US-ACCOUNT-41-guard-host-write-with-current.md). The lock is held for the transaction's lifetime.
 
 ## User flow
 

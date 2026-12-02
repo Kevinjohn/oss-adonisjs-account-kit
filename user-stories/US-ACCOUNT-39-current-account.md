@@ -12,7 +12,7 @@ As a signed-in account holder, I want the application to check my current accoun
 ## Acceptance criteria
 
 - `CurrentAccountInput` includes `userId` and the strategy-specific credential data: an explicit `revision` (initially `null`) for session guards, plus `sessionHandle` when session management is enabled, or `tokenId` for access-token guards. `current` returns only id, email, unverifiedEmail, hasPassword and active.
-- A missing account, stale revision, invalid sign-in row or denied `canAccess(user, trx)` produces `E_ACCOUNT_KIT_INVALID_SESSION`. An invalid decision value raises `E_ACCOUNT_KIT_INVALID_ACCESS_DECISION`. The selected host guard authenticates the incoming request and checks token expiry.
+- A missing account, stale revision, invalid sign-in row or denied `canAccess(user, trx)` produces `E_ACCOUNT_KIT_INVALID_SESSION`. An invalid decision value raises `E_ACCOUNT_KIT_INVALID_ACCESS_DECISION`. In the access-token strategy, the row must match both the user and configured `authentication.tokenType` (default `auth_token`). The selected host guard authenticates the incoming request and checks token expiry.
 - With `sessionManagement` enabled, a tracked browser session expires at its stored idle deadline or the configured maximum age since sign-in, whichever comes first. A newly set or shortened cap applies to existing registry rows on the next check. Valid activity can refresh the stored deadline up to the cap.
 - The optional `sessionManagement.absoluteExpiry` accepts a positive duration string or seconds and must be at least `idleExpiry` (defaults to `'30d'`). Omission uses sliding idle expiry alone. See [session expiry configuration](../docs/guide/signed-in-devices.md#configuration).
 
@@ -36,7 +36,7 @@ flowchart TD
  S -->|Session| R["Check captured revision"]
  R -->|Tracking enabled| L["requireLiveSession matches user and handle and checks the earlier stored and absolute expiry"]
  R -->|Tracking disabled| P["Evaluate canAccess under the same transaction"]
- S -->|Access tokens| T["Check tokenId names a row owned by this user"]
+ S -->|Access tokens| T["Check tokenId names a row for this user and configured provider type"]
  L --> P
  T --> P
  B -->|Missing account| D["Throw E_ACCOUNT_KIT_INVALID_SESSION"]
@@ -45,9 +45,10 @@ flowchart TD
  T -->|Invalid sign-in| D
  P -->|Denied| D
  P -->|Invalid decision| V["Throw E_ACCOUNT_KIT_INVALID_ACCESS_DECISION"]
- P -->|Allowed with tracked session| A1["touchSession refreshes at most every five minutes, with expiry clamped to the absolute deadline if configured"]
- P -->|Other accepted credential| E["Project CurrentAccount and return after commit"]
+ P -->|Allowed| Q["buildAccountProjection creates CurrentAccount"]
+ Q -->|Tracked session| A1["touchSession refreshes at most every five minutes, with expiry clamped to the absolute deadline if configured"]
+ Q -->|Other accepted credential| E["Commit and return CurrentAccount"]
  A1 --> E
 ```
 
-**Code references:** [`current`](../src/authentication.ts), [session checks](../src/session_tracking.ts), [expiry configuration validation](../src/config_session_management.ts), [decision validation](../src/account_access_decision.ts), [account projection](../src/account_projection.ts), [`authentication tests`](../tests/authentication.spec.ts)
+**Code references:** [`current`](../src/authentication.ts), [session checks](../src/session_tracking.ts), [token owner scope](../src/access_token_owner.ts), [expiry configuration validation](../src/config_session_management.ts), [decision validation](../src/account_access_decision.ts), [account projection](../src/account_projection.ts), [`authentication tests`](../tests/authentication.spec.ts)

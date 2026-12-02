@@ -13,7 +13,7 @@ As a prospective account holder, I want to register so that the application crea
 
 - **Inputs and result:** `registration.register({ email, password?, contextWords?, registrationData? })` returns the created account when `registration` is enabled; a disabled capability throws `E_ACCOUNT_KIT_CAPABILITY_DISABLED`. `password` may be omitted only when `emailVerification` is enabled with `completionMode: 'set-password'` (email-first signup, creating a passwordless inactive account whose password is set during verification); omitting `password` in `'confirm-only'` mode or when `emailVerification` is disabled, or supplying an empty password, throws `E_ACCOUNT_KIT_INVALID_INPUT`. A taken address throws `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` when the request reaches the account write. `registrationData` is untrusted and is passed through configured `registration.mapFields`; availability and password rules come from config.
 - Direct signup accepts optional trusted `contextWords`. When a password is supplied, signup applies [new-password screening](US-ACCOUNT-70-configure-password-screening.md) using the validated, normalised email. A password refusal or required breach lookup outage prevents account and activation proof creation.
-- **Default managed `auth.signup`:** after a successful `register`, or a reported committed registration follow-up failure, the handler attempts a login when a password was supplied. When it succeeds the 201 response carries the represented account and, for an access-token guard, a bearer token; when the login fails, or when a custom `extensions.registration.validate` omitted `password` for email-first signup, the response is `201 { registered: true, authenticated: false }` and the account still exists. A direct service call may surface a delivery or observer error after creation commits.
+- **Default managed `auth.signup`:** after a successful `register`, or a reported committed registration follow-up failure, the handler attempts a login when a password was supplied. When it succeeds the 201 response carries the represented account and, for an access-token guard, a bearer token; when the login fails, or when a custom `extensions.registration.validate` omitted `password` for email-first signup, the response is `201 { registered: true, authenticated: false }` and the account still exists. A direct service call may surface a delivery or observer error after creation commits. The built-in validator requires both password fields. If the link expires before an email-first registrant sets a password, use [password recovery](US-ACCOUNT-01-recover-password.md) when enabled or the host’s recovery flow.
 - Managed signup rate-limits by request IP before running the default email, [password fields](REFERENCE.md#managed-password-fields) and optional `registrationData` validator or the host replacement. The default managed duplicate-email response is a 422 field error.
 - Managed signup rejects `closed` with 403 and refuses application mode without an admission callback before throttling or validation. A configured `extensions.registration.admit({ email }, trx, context)` runs in either supported mode after password screening and field mapping, before checking for duplicate email and creating the account and activation proof. Resolve to admit, or throw `E_ACCOUNT_KIT_AUTHORIZATION` for a 403. Before commit, callback writes through `trx` share the registration rollback. Failures reported after commit leave those writes in place. Direct registration passes `admit({ email }, trx)` as the second argument; application mode requires it, while open mode permits it.
 - **Private managed signup from v0.14.0:** set `extensions.registration.hideAccountExistence: true` on the route mount. Eligible new and duplicate addresses receive 202 `{ message }` with `Cache-Control: no-store`, including after reported committed delivery or observer failures. The handler issues no credential. New accounts still get an activation delivery attempt. Admission and validation refusals still apply.
@@ -22,25 +22,28 @@ As a prospective account holder, I want to register so that the application crea
 
 ```mermaid
 flowchart TD
- A["Prospective account holder submits email, password and configured fields"] --> B{"Is signup available through this route?"}
+ A["Prospective account holder submits email and configured fields, with a password where required"] --> B{"Is signup available through this route?"}
  B -->|No| C["Reject signup"]
- B -->|Application-owned route| X{"Does the host admission callback permit signup?"}
- X -->|No| C
- X -->|Yes| P["Check the new password"]
+ B -->|Application-owned route| X{"Is the required admission callback available?"}
+ X -->|Unavailable| C
+ X -->|Available| P{"Was a password supplied?"}
  B -->|Managed route| M{"Does the request pass host checks, rate limits and field validation?"}
  M -->|No| M0["Show the refusal or wait before retrying a rate-limited request"]
  M -->|Yes| P
- P -->|Password refused| R["Choose another password and retry signup"]
- P -->|Required screening unavailable| S["Retry when screening is available"]
- P -->|Passes on application-owned route| T
- P -->|Passes on managed route| H{"Does the configured admission check permit signup?"}
+ P -->|Supplied| P2["Check the password"]
+ P -->|Omitted and allowed| H
+ P -->|Omitted and required| M0
+ P2 -->|Password refused| R["Choose another password and retry signup"]
+ P2 -->|Required screening unavailable| S["Retry when screening is available"]
+ P2 -->|Accepted| H{"Does the configured admission check permit signup?"}
  H -->|Denied| C
  H -->|Admitted or no admission check| T{"Can the account be created?"}
  T -->|Email taken, default managed route| U["Show an email error"]
  T -->|Email taken, private managed route| A2["Show a generic inbox prompt"]
  T -->|Email taken, application-owned route| F
  T -->|Yes| D["Create inactive account and attempt activation delivery"]
- D -->|Default managed route| E["Attempt sign-in, then show signed-in state or confirm registration without authentication"]
+ D -->|Default managed route with password| E["Attempt sign-in, then show signed-in state or confirm registration without authentication"]
+ D -->|Default managed route without password| E2["Confirm registration. Use the activation link to set a password, then sign in."]
  D -->|Private managed route| A2
  D -->|Application-owned route| F["Application handles the registration result"]
 ```
@@ -60,9 +63,10 @@ flowchart TD
   W --> B
   B --> C["register checks availability and required admission callback, normalises valid email and checks password rules"]
   C -->|Closed, missing required admission or invalid input| R1["Throw a service error before writing. Direct caller handles it. Managed wrapper maps supported errors."]
-  C -->|Valid| S["Screen common passwords, context terms and submitted email as configured; then run optional breach lookup"]
+  C -->|Passwordless signup allowed| P
+  C -->|Password supplied and valid| S["Screen common passwords, context terms and submitted email as configured; then run optional breach lookup"]
   S -->|Refused| R["Return screening error before mapping fields or creating the account"]
-  S -->|Accepted| P["Map registration fields and prepare password"]
+  S -->|Accepted| P["Map registration fields; prepare supplied password or use null"]
   P --> T{"Inside transaction: admission callback supplied?"}
   T -->|Yes| Q["Await admit with normalised email and transaction; managed wrapper also supplies HttpContext"]
   Q -->|Throws| Z["Attempt rollback and propagate refusal. Wrap committed-style errors as admission failures."]
@@ -78,7 +82,8 @@ flowchart TD
   LOG --> P202["Return 202 with a generic message and no credential"]
   E -->|Direct call| F["Return created account or propagate committed follow-up failure"]
   E -->|Private managed success or reported committed failure| P202
-  E -->|Default managed success or reported committed failure| G["Call authentication.login with same credentials"]
+  E -->|Default managed outcome without password| NO
+  E -->|Default managed outcome with password| G["Call authentication.login with same credentials"]
   G -->|Failure| NO["Return 201 with registered true and authenticated false"]
   G -->|Success| OK["Return 201 with represented account; access-token guard also supplies bearer token"]
 ```
