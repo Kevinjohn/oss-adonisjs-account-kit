@@ -14,13 +14,13 @@
   "accountActivationProvision": {
     "plain": {
       "subject": "Acme & <Co>: Confirm your email address",
-      "text": "Acme & <Co>\n\nConfirm your email address\n\nUse the link below to confirm your email address.\n\nConfirm email address: https://app.example.test/a?token=x&y=\"1\"\n",
-      "html": "<!doctype html><html lang=\"en\"><body><main><p>Acme &amp; &lt;Co&gt;</p><h1>Confirm your email address</h1><p>Use the link below to confirm your email address.</p><p><a href=\"https://app.example.test/a?token=x&amp;y=&quot;1&quot;\">Confirm email address</a></p><p>Or copy this link: https://app.example.test/a?token=x&amp;y=&quot;1&quot;</p></main></body></html>"
+      "text": "Acme & <Co>\n\nConfirm your email address\n\nUse the link below to confirm your email address. If you did not create this account, you can ignore this message.\n\nConfirm email address: https://app.example.test/a?token=x&y=\"1\"\n",
+      "html": "<!doctype html><html lang=\"en\"><body><main><p>Acme &amp; &lt;Co&gt;</p><h1>Confirm your email address</h1><p>Use the link below to confirm your email address. If you did not create this account, you can ignore this message.</p><p><a href=\"https://app.example.test/a?token=x&amp;y=&quot;1&quot;\">Confirm email address</a></p><p>Or copy this link: https://app.example.test/a?token=x&amp;y=&quot;1&quot;</p></main></body></html>"
     },
     "layout": {
       "subject": "Acme & <Co>: Confirm your email address",
-      "text": "Acme & <Co>\n\nConfirm your email address\n\nUse the link below to confirm your email address.\n\nConfirm email address: https://app.example.test/a?token=x&y=\"1\"\n",
-      "html": "<div class=\"layout\"><main><p>Acme &amp; &lt;Co&gt;</p><h1>Confirm your email address</h1><p>Use the link below to confirm your email address.</p><p><a href=\"https://app.example.test/a?token=x&amp;y=&quot;1&quot;\">Confirm email address</a></p><p>Or copy this link: https://app.example.test/a?token=x&amp;y=&quot;1&quot;</p></main></div>"
+      "text": "Acme & <Co>\n\nConfirm your email address\n\nUse the link below to confirm your email address. If you did not create this account, you can ignore this message.\n\nConfirm email address: https://app.example.test/a?token=x&y=\"1\"\n",
+      "html": "<div class=\"layout\"><main><p>Acme &amp; &lt;Co&gt;</p><h1>Confirm your email address</h1><p>Use the link below to confirm your email address. If you did not create this account, you can ignore this message.</p><p><a href=\"https://app.example.test/a?token=x&amp;y=&quot;1&quot;\">Confirm email address</a></p><p>Or copy this link: https://app.example.test/a?token=x&amp;y=&quot;1&quot;</p></main></div>"
     }
   },
   "invitationProvision": {

@@ -129,6 +129,38 @@ export async function completeVerification(
   deps: Pick<ServiceDependencies, 'config' | 'db'>,
   input: VerificationCompleteInput
 ): Promise<'verified'> {
+  if (deps.config.emailVerification.completionMode === 'confirm-only') {
+    if (input.password !== undefined)
+      throw new E_ACCOUNT_KIT_INVALID_INPUT(
+        'Password is not accepted in confirm-only verification mode'
+      )
+    if (!isTokenShaped(input.token)) throw new E_ACCOUNT_KIT_INVALID_TOKEN()
+    const operationId = randomUUID()
+    const { value: claimed, fault } = await settleCommitted(
+      transaction(deps.db, async (trx) => {
+        const { user } = await consumeUserToken<EmailVerificationRow>(
+          trx,
+          deps.config,
+          'email_verification_tokens',
+          input.token,
+          activationMatches
+        )
+        const invitationIds = await activateClaim(trx, deps.config, user)
+        return { userId: user.id, invitationIds }
+      })
+    )
+    await finishCommitted(fault, 'Verification committed but follow-up failed', () =>
+      postCommit('Verification follow-up failed', [
+        createLifecycleEffect(deps.config, {
+          type: 'verification.completed',
+          userId: claimed.userId,
+          operationId,
+        }),
+        ...emitInvitationAccepted(deps.config, claimed.invitationIds, claimed.userId, operationId),
+      ])
+    )
+    return 'verified'
+  }
   const newPassword = input.password
   const policy = deps.config.passwordPolicy
   if (!isPasswordAllowed(newPassword, policy))

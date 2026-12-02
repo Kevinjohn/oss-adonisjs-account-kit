@@ -288,4 +288,23 @@ test.group('managed OpenAPI document', () => {
       ]
     )
   })
+
+  test('confirm-only email verification omits requestBody, password policy note, and 503 response', ({
+    assert,
+  }) => {
+    const document = generateManagedOpenApi({
+      registration: registered('session', { enabled: ['emailVerification'], extensions: {} }),
+      info: { title: 'Confirm Only', version: '1.0.0' },
+      emailVerificationCompletionMode: 'confirm-only',
+    })
+    assert.deepEqual(documentErrors(document), [])
+    const complete = document.paths['/api/v1/auth/email-verification/{token}'].post as any
+    assert.equal(complete.summary, 'Verify the email address')
+    assert.isUndefined(complete.description)
+    assert.isUndefined(complete.requestBody)
+    assert.notProperty(complete.responses, '503')
+    assert.property(complete.responses, '200')
+    assert.property(complete.responses, '400')
+    assert.property(complete.responses, '422')
+  })
 })

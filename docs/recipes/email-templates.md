@@ -134,7 +134,7 @@ Copy this file to `resources/lang/<locale>/account_kit.json` and translate the v
     "accountActivationProvision": {
       "subject": "{brandName}: Confirm your email address",
       "heading": "Confirm your email address",
-      "body": "Use the link below to confirm your email address.",
+      "body": "Use the link below to confirm your email address. If you did not create this account, you can ignore this message.",
       "action": "Confirm email address"
     },
     "invitationProvision": {

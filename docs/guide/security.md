@@ -112,8 +112,17 @@ namespace, and operation".
   cannot return a usable session".
 - **Session store.** Session login needs a server-side store (database or Redis). With the cookie
   store, a copied cookie would keep working after logout.
+- **Pre-registration hijacking and `emailVerification.completionMode`.** In the default
+  `'set-password'` mode, `emailVerification.complete` requires a password and revokes every prior
+  session and token, so a mailbox owner claiming an activation link always evicts a pre-registering
+  attacker (and with email-first signup, no pre-verification password or session exists at all). In
+  `'confirm-only'` mode, verification preserves the password set at signup and keeps active sessions
+  alive; rely on _"If you did not create this account, you can ignore this message."_ wording in the
+  activation email, keep unverified sessions behind `authentication.requireActive` / `active: true`,
+  and rely on `passwordReset.reset` (which always rotates the password and revokes all sessions) as
+  the recovery path.
 
-See [authentication](authentication.md) and [signed-in devices](signed-in-devices.md).
+See [authentication](authentication.md), [registration](registration.md#choosing-a-signup-and-verification-flow) and [signed-in devices](signed-in-devices.md).
 
 ## Links in emails
 

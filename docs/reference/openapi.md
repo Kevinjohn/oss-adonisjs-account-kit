@@ -84,10 +84,14 @@ const document = generateManagedOpenApi({
   registration: managedRoutes.registration(router)!,
   info: { title: 'Accounts API', version: '1.0.0' },
   sessionCookieName: 'adonis-session',
+  emailVerificationCompletionMode: 'set-password', // or 'confirm-only'
 })
 ```
 
 `accountSchema` and `requestBodies` passed here override those given to `managedRoutes.register`.
+Pass `emailVerificationCompletionMode: 'confirm-only'` when `config/account_kit.ts` uses
+confirm-only verification so `auth.emailVerification.complete` omits its request body and `503`
+password-screening response.
 
 ## How it works
 

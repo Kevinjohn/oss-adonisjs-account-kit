@@ -109,7 +109,7 @@ export interface ManagedExtensions {
      */
     validate?(context: HttpContext): Promise<{
       email: string
-      password: string
+      password?: string
       registrationData?: unknown
     }>
   }

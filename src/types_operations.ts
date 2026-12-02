@@ -6,7 +6,12 @@ import type { UserId, AccountUser, Invitation, Trx } from './types.ts'
  */
 export interface RegistrationInput {
   email: string
-  password: string
+  /**
+   * The initial password. May be omitted only when `emailVerification` is enabled with
+   * `completionMode: 'set-password'` (email-first signup, where the user sets their password on
+   * verification).
+   */
+  password?: string
   /** Trusted application terms to reject inside the new password. */
   contextWords?: readonly string[]
   /** Untrusted extra fields, passed to `registration.mapFields`. */
@@ -142,12 +147,18 @@ export interface VerificationInspectInput {
   token: string
 }
 
-/** Input for `emailVerification.complete`. Activation sets a fresh password. */
+/**
+ * Input for `emailVerification.complete`. Requires `password` in `'set-password'` mode (default);
+ * omit `password` in `'confirm-only'` mode.
+ */
 export interface VerificationCompleteInput {
   /** The proof token from the link. */
   token: string
-  /** The password to set on activation. Checked against `passwordPolicy`. */
-  password: string
+  /**
+   * The password to set on activation. Required in `'set-password'` mode (checked against
+   * `passwordPolicy`); must be omitted in `'confirm-only'` mode.
+   */
+  password?: string
   /** Trusted application terms to reject inside the new password. */
   contextWords?: readonly string[]
 }
