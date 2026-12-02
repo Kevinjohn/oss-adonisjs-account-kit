@@ -49,65 +49,85 @@ flowchart TD
 
 Scope: host service and managed strategy entry points through sign-in. See [US-ACCOUNT-21](US-ACCOUNT-21-link-social-identity.md) for the separate linking journey.
 
+### Begin and callback
+
 ```mermaid
 flowchart TD
- A["Host begin or auth.oauth.redirect; managed session generates challenge and verifier"] --> B["begin validates provider and challenge, stores login state and requests provider URL"]
- B -->|Validation or persistence refusal| X["Return error"]
- B -->|Provider URL creation fails after state commit| X0["Attempt state deletion; propagate provider error, or aggregate it with cleanup failure"]
- B -->|Managed session URL returned| B0["Retain verifier with the state"]
- B0 --> CS["Managed session GET callback reads code and state and restores saved verifier and intent"]
- B -->|Host or managed token URL returned| C0{"Who handles the provider response?"}
- Y["Host beginConfirmation or auth.oauth.confirmation checks activation proof and pending identity, then stores confirm state and returns provider URL"] --> C0
- Y -->|Refusal| X
- C0 -->|Managed session| CS
- C0 -->|Managed bearer| CT["POST auth.oauth.complete with code and state. Intent defaults to login."]
- C0 -->|Direct service| CH["Host calls social.callback with state and provider callback context"]
- CS -->|Session state or provider response refused| X
- CT -->|Payload or provider response refused| X
- CS --> B2["completeSocialCallback checks candidate state and resolves the provider profile"]
- CT --> B2
- CH --> B2
- B2 -->|Refusal| X
- B2 --> D["Lock bound or associated account when present and consume state"]
- D -->|Confirm| E["Match pending subject; completeActivationByHash consumes email proof and confirms association"]
- D -->|Login| F{"Provider identity and signup result?"}
- D -->|Transaction refusal| X
- F -->|Confirmed and allowed| P
- F -->|Pending and inactive| V
- F -->|Missing or denied owner of existing relationship| X
- F -->|Matching address with no relationship| L["Return link_required without credential"]
- F -->|Closed signup| X
- F -->|Missing email or mapping or application policy| I["Commit continuation; managed session rebinds verifier"]
- I --> J["Host completeRegistration or auth.oauth.registration consumes continuation and checks stored profile and email"]
- J -->|Existing email found| LC["Commit continuation consumption; return link_required"]
- J -->|Refusal| X
- F -->|Direct creation| K["createAccount applies policy and mapping; creates account and relationship"]
- J --> K2["createAccount applies policy and mapping to continuation"]
- K2 -->|Duplicate creation collision| LR["Roll back continuation consumption; return link_required"]
- K2 -->|Refusal| X
- K2 -->|Unverified email| V
- K2 -->|Verified email| P
- K -->|Duplicate creation outcome| LD["Roll back callback state consumption; return link_required"]
- K -->|Refusal| X
- K -->|Unverified email| V["Commit pending outcome; send activation when emailVerification is enabled; return emailVerificationRequired"]
- K -->|Verified email| P["createHandoff stores challenge, association and revision"]
- E --> P
- P --> U["Commit; run applicable invitation follow-ups; return handoff"]
- U -->|Committed follow-up issue| Z["Report committed fault; managed callback, registration or token exchange returns 202 committed"]
- V -->|Committed follow-up issue| Z
- U --> H{"Who redeems?"}
- H -->|Host| HH["Host calls redeemHandoff with original verifier and guard"]
- H -->|Managed session| HS["finishHandoff redeems with saved verifier and guard.forRequest"]
- H -->|Managed access tokens| HT["Return code; auth.oauth.token receives code and original verifier"]
- HH --> W
- HS --> W
- HT --> W
- W["redeemSocialHandoff consumes code under account lock and checks verifier, access, revision and association"] -->|Refusal rolls back consumption| X
- W --> WC["Commit code consumption"]
- WC -->|Committed follow-up fault| Z
- WC --> G["establishCredential issues and rechecks account, revision and association"]
- G -->|Issuance fault| Q["Attempt applicable credential cleanup; restart with fresh state"]
- G --> O["Return service account, credential and provider; managed session status and account or managed token account and token"]
+ A["Host or managed redirect chooses provider; session generates verifier and challenge, bearer supplies challenge"] --> B["begin stores login state and requests provider URL"]
+ Y["Host beginConfirmation or managed confirmation validates activation proof and pending identity"] --> B2["Store confirm state and request provider URL"]
+ B2 -->|Refused| X
+ B2 -->|URL creation fails after commit| Z
+ B2 -->|URL returned| C
+ B -->|Refused| X["Propagate refusal"]
+ B -->|URL creation fails after commit| Z["Attempt state deletion; propagate failure or aggregate cleanup failure"]
+ B -->|URL returned| C{"Callback caller?"}
+ C -->|Managed session| S["GET callback restores saved verifier and intent"]
+ C -->|Managed bearer| T["POST auth.oauth.complete forwards code and state; intent defaults to login"]
+ C -->|Direct service| H["Host calls social.callback with state and provider context"]
+ S --> D["completeSocialCallback resolves provider profile"]
+ T --> D
+ H --> D
+ D -->|Refused| X
+ D --> E["Lock the bound or associated account when present; consume state in transaction"]
+ E -->|Transaction refused| X
+ E -->|Accepted| N["Continue to callback outcomes below"]
+```
+
+### Callback outcomes
+
+```mermaid
+flowchart TD
+ A["completeSocialCallback transaction"] --> B{"Intent?"}
+ B -->|Confirm pending subject| C["completeActivationByHash consumes activation proof and confirms association"]
+ B -->|Login| D{"Provider identity and signup result?"}
+ D -->|Confirmed and allowed| H["createHandoff stores challenge, association and revision"]
+ C --> H
+ D -->|Matching address without relationship| L["Commit and return link_required"]
+ D -->|Pending identity on inactive account| P["Commit pending result; attempt activation delivery; return emailVerificationRequired"]
+ D -->|Missing or denied owner, or closed signup| X["Roll back and refuse"]
+ D -->|New account| R["Continue to registration below"]
+ H --> K["Commit; run applicable invitation follow-ups; return handoff"]
+ P -->|Follow-up fault| F["Report committed fault; managed response may acknowledge commit"]
+ K -->|Follow-up fault| F
+ K -->|Success| G["Continue to handoff redemption below"]
+```
+
+### New-account registration
+
+```mermaid
+flowchart TD
+ A{"Callback needs more details or application policy?"} -->|Yes| B["Commit continuation; managed session rebinds verifier"]
+ B --> C["Host completeRegistration or managed registration consumes continuation and checks profile and email"]
+ C -->|Existing email| L["Commit consumption; return link_required"]
+ C -->|Refused| X["Roll back and refuse"]
+ A -->|No| D["createAccount applies policy and mapping; create account and association"]
+ C -->|Eligible| D
+ D -->|Email collision| E["Roll back state or continuation consumption; return link_required"]
+ D -->|Other refusal| X
+ D -->|Unverified email| F["Commit pending result; attempt activation delivery; return emailVerificationRequired"]
+ D -->|Verified email| G["createHandoff stores challenge, association and revision"]
+ G --> H["Commit; run applicable invitation follow-ups; return handoff"]
+ F -->|Follow-up fault| I["Report committed fault; managed response may acknowledge commit"]
+ H -->|Follow-up fault| I
+ H -->|Success| J["Continue to handoff redemption below"]
+```
+
+### Handoff redemption
+
+```mermaid
+flowchart TD
+ A{"Handoff caller?"} -->|Direct service| B["Host calls redeemHandoff with original verifier and guard"]
+ A -->|Managed session| C["finishHandoff redeems with saved verifier and request guard"]
+ A -->|Managed bearer| D["Return code; auth.oauth.token receives code and original verifier"]
+ B --> E["redeemSocialHandoff consumes code under account lock; checks verifier, access, revision and association"]
+ C --> E
+ D --> E
+ E -->|Refused| F["Roll back consumption and propagate refusal"]
+ E -->|Accepted| G["Commit code consumption"]
+ G -->|Committed fault| H["Report committed fault; managed response may acknowledge commit"]
+ G -->|Success| I["establishCredential issues and rechecks account, revision and association"]
+ I -->|Failure| J["Attempt applicable credential cleanup; restart with fresh state"]
+ I -->|Success| K["Return account, credential and provider to host; session returns status and account, bearer returns account and token"]
 ```
 
 **Code references:** [social configuration requirements](../src/config_social_authentication.ts), [begin and confirmation](../src/social_identity.ts), [callback](../src/social_callback.ts), [registration continuation](../src/social_registration.ts), [account creation](../src/social_account_creation.ts), [handoff](../src/social_handoff.ts), [credential issuance](../src/credential_issuance.ts), [managed handlers](../src/http/social.ts), [session state](../src/http/social_session_state.ts), [activation](../src/activation_claim.ts), [managed error and committed response](../src/http/managed.ts)
