@@ -7,6 +7,7 @@ import { fakeAccountKit } from '../src/testing/main.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
 import { bootTestApp, useTestApp } from './helpers/app.ts'
 import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
+import { provider } from './helpers/social_identity.ts'
 import { stubGuard } from './helpers/managed_http_fakes.ts'
 
 test.group('account kit provider', (group) => {
@@ -100,6 +101,86 @@ test.group('account kit provider', (group) => {
       () => service.registration.register({ email: 'fake@example.test', password: 'Password903' }),
       E_ACCOUNT_KIT_CAPABILITY_DISABLED
     )
+  })
+
+  test('fakes disabled social methods without enabling other social methods', async ({
+    assert,
+  }) => {
+    const service = await kit.app.container.make(AccountKit)
+    const result = { state: 'diana-state', url: 'https://oauth.example.test/diana' }
+    {
+      using fake = await fakeAccountKit(kit.app, {
+        socialAuthentication: { begin: async () => result },
+      })
+      void fake
+      assert.equal(typeof service.socialAuthentication.begin, 'function')
+      assert.strictEqual(
+        await service.socialAuthentication.begin({
+          intent: 'login',
+          provider: 'github',
+          clientChallenge: 'A'.repeat(43),
+        }),
+        result
+      )
+      assert.throws(() => service.socialAuthentication.list, E_ACCOUNT_KIT_CAPABILITY_DISABLED)
+    }
+    assert.throws(() => service.socialAuthentication, E_ACCOUNT_KIT_CAPABILITY_DISABLED)
+  })
+
+  test('keeps enabled social methods available when enumerating a faked capability', async ({
+    assert,
+    cleanup,
+  }) => {
+    const other = await bootTestApp({ accountKitProvider: 'source' })
+    cleanup(() => other.close())
+    other.app.config.set(
+      'account_kit',
+      defineConfig(
+        makeConfig({
+          users: makeUsersAdapter(other.db, other.hash),
+          enabled: ['socialAuthentication', 'emailVerification'],
+          authentication: { strategy: 'session', guard: 'web' },
+          registration: { availability: 'open' },
+          socialAuthentication: {
+            providers: { github: provider('diana', 'diana@example.test', true) },
+          },
+        })
+      )
+    )
+    const service = await other.app.container.make(AccountKit)
+    const begin = async () => ({ state: 'diana-state', url: 'https://oauth.example.test/diana' })
+    using fake = await fakeAccountKit(other.app, { socialAuthentication: { begin } })
+    void fake
+
+    const social = service.socialAuthentication
+    assert.isTrue('list' in social)
+    assert.include(Object.keys(social), 'list')
+    assert.isFunction({ ...social }.list)
+    assert.strictEqual(social.begin, begin)
+  })
+
+  test('fakes one session method while preserving its siblings', async ({ assert }) => {
+    const { default: service } = await import('../services/main.js')
+    const result = [
+      {
+        id: 1,
+        label: 'Diana’s browser',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        lastSeenAt: null,
+        expiresAt: null,
+        current: true,
+      },
+    ]
+    using fake = await fakeAccountKit(kit.app, {
+      authentication: { sessions: { list: async () => result } },
+    })
+    void fake
+    assert.strictEqual(
+      await service.authentication.sessions.list({ current: { userId: 1, revision: null } }),
+      result
+    )
+    assert.equal(typeof service.authentication.sessions.revoke, 'function')
+    assert.equal(typeof service.authentication.sessions.revokeAllForUser, 'function')
   })
 
   test('keeps fakes isolated by application and rejects a second fake on the same app', async ({

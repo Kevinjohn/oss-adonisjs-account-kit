@@ -26,9 +26,11 @@ export type OutboxWorkerProcess = {
 }
 
 /** Start a fresh AdonisJS process that drains the API example's existing outbox. */
-export function startOutboxWorkerProcess(mode: WorkerMode): OutboxWorkerProcess {
+export function startOutboxWorkerProcess(mode: WorkerMode, now?: number): OutboxWorkerProcess {
+  const env = now === undefined ? process.env : { ...process.env, OUTBOX_WORKER_NOW: String(now) }
   const child = fork(fileURLToPath(new URL('./outbox_worker.ts', import.meta.url)), [mode], {
     cwd: process.cwd(),
+    env,
     execArgv: ['--import=@poppinss/ts-exec', '--enable-source-maps'],
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
   })

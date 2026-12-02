@@ -300,6 +300,18 @@ test.group('maintained notifications', () => {
     })
     assert.isFalse(contradictory.ready)
     assert.include(contradictory.problems.join(' '), 'capture')
+    assert.equal(contradictory.classification, 'invalid configuration')
+    const incompatible = notificationReadiness({
+      environment: 'development',
+      transport: 'delivery',
+      delivery: 'capture',
+      backendOrigin: 'https://api.example.test',
+      actionOrigin: 'https://app.example.test',
+      enabled: [],
+      destinations: {},
+    })
+    assert.isFalse(incompatible.ready)
+    assert.equal(incompatible.classification, 'invalid configuration')
     const developmentCapture = notificationReadiness({
       environment: 'development',
       delivery: 'capture',

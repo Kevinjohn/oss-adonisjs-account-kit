@@ -19,6 +19,7 @@ import type { ServiceDependencies } from './service_dependencies.ts'
 import { readIsoTimestamp, sqlTimestamp } from './timestamps.ts'
 import { decodeScopeColumn } from './invitation_scope.ts'
 import { packageTables } from './package_tables.ts'
+import { readSessionExpiry } from './session_expiry.ts'
 import { isSessionTrackingEnabled } from './session_tracking.ts'
 
 /** Round-trip through JSON so the document holds exactly what a download would contain. */
@@ -77,7 +78,7 @@ async function listExportedAccessTokens(trx: Trx, config: ResolvedConfig, userId
   }))
 }
 
-async function listExportedSessions(trx: Trx, userId: UserId) {
+async function listExportedSessions(trx: Trx, userId: UserId, absoluteExpiry?: string | number) {
   const rows = await trx
     .from(packageTables.accountSessions)
     .select('id', 'label', 'created_at', 'last_seen_at', 'expires_at')
@@ -88,7 +89,7 @@ async function listExportedSessions(trx: Trx, userId: UserId) {
     label: row.label ?? null,
     createdAt: readIsoTimestamp(row.created_at)!,
     lastSeenAt: readIsoTimestamp(row.last_seen_at)!,
-    expiresAt: readIsoTimestamp(row.expires_at)!,
+    expiresAt: readSessionExpiry(row, absoluteExpiry),
   }))
 }
 
@@ -154,7 +155,13 @@ export async function exportAccountData(
           ? { accessTokens: await listExportedAccessTokens(trx, config, user.id) }
           : {}),
         ...(isSessionTrackingEnabled(config)
-          ? { sessions: await listExportedSessions(trx, user.id) }
+          ? {
+              sessions: await listExportedSessions(
+                trx,
+                user.id,
+                config.sessionManagement.absoluteExpiry
+              ),
+            }
           : {}),
         pending: await readPendingAccountOperations(trx, user, now),
         application: config.exportAccountData

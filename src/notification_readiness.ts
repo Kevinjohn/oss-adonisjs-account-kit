@@ -82,23 +82,51 @@ export function notificationReadiness(input: NotificationReadinessInput) {
   } catch (error) {
     problems.push((error as Error).message)
   }
-  const classification =
-    input.transport === 'discard'
-      ? 'discarded'
-      : input.transport === 'capture'
-        ? 'development capture'
-        : input.delivery === 'durable'
-          ? 'application declared durable'
-          : 'best effort'
-  const notes =
-    classification === 'development capture'
-      ? ['Captured for development; no message was delivered to a recipient.']
-      : classification === 'discarded'
-        ? ['Messages are discarded and cannot be recovered from this transport.']
-        : input.delivery === 'durable'
-          ? ['Verify application worker, retry, terminal failure and deduplication operations.']
-          : [
-              'Best effort has no package retry or crash recovery; diagnose failures and do not replay committed mutations.',
-            ]
+  const { classification, notes } = classifyDelivery(input)
   return { ready: problems.length === 0, classification, problems, notes }
+}
+
+function classifyDelivery({
+  transport,
+  delivery,
+}: Pick<NotificationReadinessInput, 'transport' | 'delivery'>) {
+  switch (transport) {
+    case 'delivery':
+      switch (delivery) {
+        case 'best-effort':
+          return {
+            classification: 'best effort' as const,
+            notes: [
+              'Best effort has no package retry or crash recovery; diagnose failures and do not replay committed mutations.',
+            ],
+          }
+        case 'durable':
+          return {
+            classification: 'application declared durable' as const,
+            notes: [
+              'Verify application worker, retry, terminal failure and deduplication operations.',
+            ],
+          }
+      }
+      break
+    case 'capture':
+      if (delivery === 'capture') {
+        return {
+          classification: 'development capture' as const,
+          notes: ['Captured for development; no message was delivered to a recipient.'],
+        }
+      }
+      break
+    case 'discard':
+      return {
+        classification: 'discarded' as const,
+        notes: ['Messages are discarded and cannot be recovered from this transport.'],
+      }
+  }
+  return {
+    classification: 'invalid configuration' as const,
+    notes: [
+      'Use compatible transport and delivery settings before relying on account notifications.',
+    ],
+  }
 }
