@@ -657,4 +657,62 @@ test.group('setup generated sources', (group) => {
       assert.include(config, 'Object.prototype.hasOwnProperty.call(fields, field.name)')
     })
   })
+
+  test('generates emailVerification completionMode and surfaces it in the policy summary', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      const defaultPlan = await planSetup(choices, state)
+      const defaultConfig = defaultPlan.changes.find(
+        ({ path }) => path === 'config/account_kit.ts'
+      )!.content
+      assert.include(defaultConfig, 'emailVerification: { completionMode: "set-password" },')
+      assert.include(defaultPlan.pillars.policy, 'completion mode set-password')
+
+      choices.policy.emailVerificationCompletionMode = 'confirm-only'
+      const confirmOnlyPlan = await planSetup(choices, state)
+      const confirmOnlyConfig = confirmOnlyPlan.changes.find(
+        ({ path }) => path === 'config/account_kit.ts'
+      )!.content
+      assert.include(confirmOnlyConfig, 'emailVerification: { completionMode: "confirm-only" },')
+      assert.include(confirmOnlyPlan.pillars.policy, 'completion mode confirm-only')
+
+      // Legacy saved choices that omit emailVerificationCompletionMode keep their generated config stable.
+      const legacyChoices = structuredClone(choices)
+      delete legacyChoices.policy.emailVerificationCompletionMode
+      const legacyPlan = await planSetup(legacyChoices, state)
+      const legacyConfig = legacyPlan.changes.find(
+        ({ path }) => path === 'config/account_kit.ts'
+      )!.content
+      assert.notInclude(legacyConfig, 'emailVerification:')
+      assert.include(legacyPlan.pillars.policy, 'completion mode set-password')
+
+      // Reconfiguring from legacy saved choices to confirm-only updates the owned config without conflict.
+      state.existingChoices = legacyChoices
+      state.files['config/account_kit.ts'] = legacyConfig
+      const upgradedPlan = await planSetup(choices, state)
+      const upgradedChange = upgradedPlan.changes.find(
+        ({ path }) => path === 'config/account_kit.ts'
+      )!
+      assert.equal(upgradedChange.action, 'update')
+      assert.include(
+        upgradedChange.content,
+        'emailVerification: { completionMode: "confirm-only" },'
+      )
+
+      // Disabling emailVerification omits completionMode from both config and summary.
+      choices.features = ['authentication']
+      choices.managed = []
+      choices.policy.registration = 'closed'
+      choices.policy.verificationRequired = false
+      choices.policy.unverifiedActions = []
+      choices.policy.emailVerificationCompletionMode = 'set-password'
+      const withoutVerification = await planSetup(choices, state)
+      const withoutVerificationConfig = withoutVerification.changes.find(
+        ({ path }) => path === 'config/account_kit.ts'
+      )!.content
+      assert.notInclude(withoutVerificationConfig, 'emailVerification:')
+      assert.notInclude(withoutVerification.pillars.policy, 'completion mode')
+    })
+  })
 })

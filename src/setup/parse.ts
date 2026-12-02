@@ -1,5 +1,10 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { registrationAvailabilities, setupModes, type SetupChoices } from './types.ts'
+import {
+  emailVerificationCompletionModes,
+  registrationAvailabilities,
+  setupModes,
+  type SetupChoices,
+} from './types.ts'
 import { DateTime } from 'luxon'
 import { expiresAt } from '../ttl.ts'
 import { socialProviderNames } from '../social_providers.ts'
@@ -176,20 +181,36 @@ export function parseRegistrationFields(
 }
 
 function assertPolicyChoices(input: unknown): void {
-  const policy = record(input, 'policy', [
-    'registration',
-    'registrationFields',
-    'password',
-    'verificationRequired',
-    'unverifiedActions',
-    'invitationPermissionHook',
-    'accessRestrictionHook',
-  ])
+  const policy = record(
+    input,
+    'policy',
+    [
+      'registration',
+      'registrationFields',
+      'password',
+      'verificationRequired',
+      'unverifiedActions',
+      'invitationPermissionHook',
+      'accessRestrictionHook',
+    ],
+    ['emailVerificationCompletionMode']
+  )
   assertString(policy.registration, 'policy.registration')
   if (!(registrationAvailabilities as readonly string[]).includes(policy.registration as string))
     throw new InvalidArgumentsException('policy.registration: choose open, closed or application')
   parseRegistrationFields(policy.registrationFields)
   assertStringArray(policy.unverifiedActions, 'policy.unverifiedActions')
+  if (policy.emailVerificationCompletionMode !== undefined) {
+    assertString(policy.emailVerificationCompletionMode, 'policy.emailVerificationCompletionMode')
+    if (
+      !(emailVerificationCompletionModes as readonly string[]).includes(
+        policy.emailVerificationCompletionMode as string
+      )
+    )
+      throw new InvalidArgumentsException(
+        'policy.emailVerificationCompletionMode: choose set-password or confirm-only'
+      )
+  }
   for (const key of ['verificationRequired', 'invitationPermissionHook', 'accessRestrictionHook'])
     assertBoolean(policy[key], `policy.${key}`)
   const screeningFlags = ['rejectCommon', 'rejectAccountEmail']

@@ -123,7 +123,7 @@ export function planSummary({
         choices.social.status === 'enabled'
           ? `${choices.social.providers.map((provider) => socialProviderLabels[provider]).join(', ')} selected; stable subject identities; matching email requires linking proof; missing or unverified email requires collection/verification; standard Ally has no fresh provider reauthentication proof; social-only sensitive actions require first-password reset, password login, then password re-entry; ${choices.authentication?.strategy === 'access_tokens' ? 'client POST callback and PKCE token exchange' : 'session callback and server-held PKCE verifier'}`
           : `not applicable: ${choices.social.reason}`,
-      policy: `${choices.policy.registration} registration; verification ${choices.policy.verificationRequired ? 'required' : 'optional'}`,
+      policy: `${choices.policy.registration} registration; verification ${choices.policy.verificationRequired ? 'required' : 'optional'}${choices.features.includes('emailVerification') ? `; completion mode ${choices.policy.emailVerificationCompletionMode ?? 'set-password'}` : ''}`,
     },
   }
 }

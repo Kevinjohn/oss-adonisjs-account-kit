@@ -91,6 +91,12 @@ export function generateAccountConfigSource(
       : []),
     `  enabled: ${JSON.stringify(serviceCapabilities)},`,
     `  registration: { availability: ${JSON.stringify(choices.policy.registration)}${choices.policy.registrationFields.length ? ', mapFields: mapRegistrationFields' : ''} },`,
+    ...(choices.features.includes('emailVerification') &&
+    choices.policy.emailVerificationCompletionMode !== undefined
+      ? [
+          `  emailVerification: { completionMode: ${JSON.stringify(choices.policy.emailVerificationCompletionMode)} },`,
+        ]
+      : []),
     `  passwordPolicy: ${JSON.stringify(choices.policy.password)},`,
     ...(emailEnabled ? [`  delivery: ${JSON.stringify(choices.mail.delivery)},`] : []),
     "  limiterSecret: env.get('APP_KEY'),",

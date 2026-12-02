@@ -202,7 +202,7 @@ reporting workflow verification as incomplete until you have exercised the flows
 
 The first apply writes three files you use here:
 
-- `config/account_kit.ts` for the selected service and sign-up settings.
+- `config/account_kit.ts` for the selected service, email verification completion mode (`set-password` or `confirm-only`), and sign-up settings.
 - `app/services/account_kit_guard.ts`, exporting `accountKitGuard` for the existing named guard.
 - `app/middleware/account_kit_access_middleware.ts` for your own routes.
 

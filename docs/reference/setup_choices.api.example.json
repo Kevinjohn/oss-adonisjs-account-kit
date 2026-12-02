@@ -62,6 +62,7 @@
     },
     "verificationRequired": true,
     "unverifiedActions": ["logout", "verificationResend", "passwordReset"],
+    "emailVerificationCompletionMode": "set-password",
     "invitationPermissionHook": false,
     "accessRestrictionHook": true
   },

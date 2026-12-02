@@ -24,6 +24,7 @@ export const userAdapters = ['lucid', 'custom'] as const
 export const mailIntegrations = ['adonisjs-mail', 'custom'] as const
 export const mailDeliveries = ['best-effort', 'durable'] as const
 export const unverifiedActionNames = ['logout', 'verificationResend', 'passwordReset'] as const
+export const emailVerificationCompletionModes = ['set-password', 'confirm-only'] as const
 
 export type GuardStrategy = (typeof guardStrategies)[number]
 
@@ -100,6 +101,7 @@ export interface SetupChoices {
     }
     verificationRequired: boolean
     unverifiedActions: Array<(typeof unverifiedActionNames)[number]>
+    emailVerificationCompletionMode?: (typeof emailVerificationCompletionModes)[number]
     invitationPermissionHook: boolean
     accessRestrictionHook: boolean
   }
