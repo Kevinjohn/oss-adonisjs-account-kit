@@ -1,5 +1,8 @@
 import type { ExistingRoute, ManagedEndpointName } from '../http/routes.ts'
 import type { SocialProviderName } from '../types.ts'
+import { emailVerificationCompletionModes } from '../config_email_verification.ts'
+
+export { emailVerificationCompletionModes }
 
 export const featureNames = [
   'registration',
@@ -24,7 +27,6 @@ export const userAdapters = ['lucid', 'custom'] as const
 export const mailIntegrations = ['adonisjs-mail', 'custom'] as const
 export const mailDeliveries = ['best-effort', 'durable'] as const
 export const unverifiedActionNames = ['logout', 'verificationResend', 'passwordReset'] as const
-export const emailVerificationCompletionModes = ['set-password', 'confirm-only'] as const
 
 export type GuardStrategy = (typeof guardStrategies)[number]
 

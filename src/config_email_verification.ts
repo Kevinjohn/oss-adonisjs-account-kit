@@ -1,7 +1,16 @@
 // Validates the email verification settings.
 import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from './errors.ts'
-import type { AccountKitConfig, EmailVerificationConfig } from './types.ts'
+import type {
+  AccountKitConfig,
+  EmailVerificationCompletionMode,
+  EmailVerificationConfig,
+} from './types.ts'
 import { freezeResolved } from './config_freeze.ts'
+
+export const emailVerificationCompletionModes = [
+  'set-password',
+  'confirm-only',
+] as const satisfies readonly EmailVerificationCompletionMode[]
 
 export function resolveEmailVerification(
   config: AccountKitConfig
@@ -14,10 +23,13 @@ export function resolveEmailVerification(
     )
   const completionMode =
     settings.completionMode === undefined ? 'set-password' : settings.completionMode
-  if (completionMode !== 'set-password' && completionMode !== 'confirm-only')
+  if (
+    typeof completionMode !== 'string' ||
+    !(emailVerificationCompletionModes as readonly string[]).includes(completionMode)
+  )
     throw new E_ACCOUNT_KIT_INVALID_CONFIGURATION(
       'emailVerification.completionMode',
       'account_kit: emailVerification.completionMode must be set-password or confirm-only'
     )
-  return freezeResolved({ completionMode })
+  return freezeResolved({ completionMode: completionMode as EmailVerificationCompletionMode })
 }

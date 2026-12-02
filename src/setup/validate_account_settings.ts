@@ -1,5 +1,4 @@
 import {
-  emailVerificationCompletionModes,
   unverifiedActionNames,
   type SetupChoices,
   type SetupDiagnostic,
@@ -128,15 +127,6 @@ export function addAccountSettingsDiagnostics(
       diagnostics,
       'policy.verificationRequired',
       'Verification-gated access requires email verification'
-    )
-  if (
-    choices.policy.emailVerificationCompletionMode !== undefined &&
-    !emailVerificationCompletionModes.includes(choices.policy.emailVerificationCompletionMode)
-  )
-    addSetupDiagnostic(
-      diagnostics,
-      'policy.emailVerificationCompletionMode',
-      'Choose set-password or confirm-only'
     )
   if (
     choices.policy.emailVerificationCompletionMode === 'confirm-only' &&

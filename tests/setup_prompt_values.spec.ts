@@ -594,5 +594,32 @@ test.group('setup prompt values', () => {
         question.startsWith('Email verification completion mode')
       )
     )
+
+    // Pre-PR saved choices that omit emailVerificationCompletionMode keep it undefined on blank Enter.
+    const legacy = buildDefaultSetupChoices()
+    delete legacy.policy.emailVerificationCompletionMode
+    const replayedLegacy = await collectFromSavedChoices(
+      async () => '',
+      () => {},
+      legacy
+    )
+    assert.isUndefined(replayedLegacy.policy.emailVerificationCompletionMode)
+    assert.deepEqual(replayedLegacy, legacy)
+
+    // Disabled emailVerification with set-password from --input stays unchanged on blank Enter.
+    const disabledWithDefault = buildDefaultSetupChoices()
+    disabledWithDefault.features = ['authentication']
+    disabledWithDefault.managed = ['authentication']
+    disabledWithDefault.policy.registration = 'closed'
+    disabledWithDefault.policy.verificationRequired = false
+    disabledWithDefault.policy.unverifiedActions = []
+    disabledWithDefault.policy.emailVerificationCompletionMode = 'set-password'
+    const replayedDisabled = await collectFromSavedChoices(
+      async () => '',
+      () => {},
+      disabledWithDefault
+    )
+    assert.equal(replayedDisabled.policy.emailVerificationCompletionMode, 'set-password')
+    assert.deepEqual(replayedDisabled, disabledWithDefault)
   })
 })

@@ -687,6 +687,21 @@ test.group('setup generated sources', (group) => {
       assert.notInclude(legacyConfig, 'emailVerification:')
       assert.include(legacyPlan.pillars.policy, 'completion mode set-password')
 
+      // Reconfiguring from legacy saved choices with no changes preserves owner-edited config/account_kit.ts.
+      state.existingChoices = legacyChoices
+      state.files['config/account_kit.ts'] = `${legacyConfig}// owner customization\n`
+      const unchangedLegacyPlan = await planSetup(legacyChoices, state)
+      assert.deepEqual(unchangedLegacyPlan.differences, [])
+      assert.equal(
+        unchangedLegacyPlan.changes.find(({ path }) => path === 'config/account_kit.ts')!.action,
+        'unchanged'
+      )
+      assert.isFalse(
+        unchangedLegacyPlan.diagnostics.some(
+          ({ field, severity }) => field === 'config/account_kit.ts' && severity === 'error'
+        )
+      )
+
       // Reconfiguring from legacy saved choices to confirm-only updates the owned config without conflict.
       state.existingChoices = legacyChoices
       state.files['config/account_kit.ts'] = legacyConfig

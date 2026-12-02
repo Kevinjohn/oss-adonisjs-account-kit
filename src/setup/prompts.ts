@@ -127,7 +127,8 @@ export async function collectSetupChoices(
   if (!verificationEnabled) {
     choices.policy.verificationRequired = false
     choices.policy.unverifiedActions = []
-    delete choices.policy.emailVerificationCompletionMode
+    if (choices.policy.emailVerificationCompletionMode === 'confirm-only')
+      delete choices.policy.emailVerificationCompletionMode
   }
   let routes: RouteSelection
   if (choices.mode === 'services') {
@@ -384,14 +385,17 @@ export async function collectSetupChoices(
       unverifiedActionNames
     )
     const currentCompletionMode = choices.policy.emailVerificationCompletionMode ?? 'set-password'
-    choices.policy.emailVerificationCompletionMode = answerChoice(
-      await ask(
-        `Email verification completion mode (set-password: activation sets/replaces password and revokes prior sessions; confirm-only: activation confirms email without changing password or revoking sessions; current: ${currentCompletionMode})`
-      ),
-      'policy.emailVerificationCompletionMode',
-      emailVerificationCompletionModes,
-      currentCompletionMode
+    const completionModeAnswer = await ask(
+      `Email verification completion mode (set-password: activation sets/replaces password and revokes prior sessions; confirm-only: activation confirms email without changing password or revoking sessions; current: ${currentCompletionMode})`
     )
+    if (completionModeAnswer || choices.policy.emailVerificationCompletionMode !== undefined) {
+      choices.policy.emailVerificationCompletionMode = answerChoice(
+        completionModeAnswer,
+        'policy.emailVerificationCompletionMode',
+        emailVerificationCompletionModes,
+        currentCompletionMode
+      )
+    }
   }
   if (registrationFieldsApplicable) {
     const registrationFields = await ask(
