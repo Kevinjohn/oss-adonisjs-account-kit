@@ -11,6 +11,7 @@ import {
   E_ACCOUNT_KIT_THROTTLED,
 } from '../src/errors.ts'
 import type { AccountKitConfig, AccountUser, LifecycleNotification, Trx } from '../src/types.ts'
+import { accessTokenDefaults } from './helpers/access_tokens.ts'
 import { useTestApp } from './helpers/app.ts'
 import {
   accountKit,
@@ -175,13 +176,15 @@ test.group('account deletion', (group) => {
           .notNullable()
           .references('id')
           .inTable('independent_accounts')
+        table.string('type').notNullable()
       })
       await schema().createTable('retained_access_tokens', (table) => {
         table.increments('id')
         table.integer('tokenable_id').unsigned().notNullable()
+        table.string('type').notNullable()
       })
       await kit.db.table('independent_accounts').insert(ids.map((id) => ({ id })))
-      const tokens = ids.map((tokenable_id) => ({ tokenable_id }))
+      const tokens = ids.map((tokenable_id) => ({ tokenable_id, type: accessTokenDefaults.type }))
       await kit.db.table('auth_access_tokens').insert(tokens)
       await kit.db.table('retained_access_tokens').insert(tokens)
 
