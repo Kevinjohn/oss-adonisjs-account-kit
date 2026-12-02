@@ -126,6 +126,20 @@ async function lockSQLiteTransaction(trx: Trx): Promise<void> {
   }
 }
 
+/**
+ * Acquire the Kit's SQLite writer lock through an existing caller transaction. Reuse a lock
+ * the transaction already holds, including one acquired by TransactionManager.run.
+ */
+export async function ensureSQLiteWriterLock(trx: Trx): Promise<void> {
+  if (!isSQLiteDialect(trx.dialect.name) || sqliteWriterTransactions.has(trx)) return
+  await lockSQLiteTransaction(trx)
+  sqliteWriterTransactions.add(trx)
+  const forgetLock = () => {
+    sqliteWriterTransactions.delete(trx)
+  }
+  void trx.getWriteClient().executionPromise.then(forgetLock, forgetLock)
+}
+
 /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
 async function commitTransaction<T>(
   trx: Trx,

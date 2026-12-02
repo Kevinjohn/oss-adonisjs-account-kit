@@ -197,6 +197,37 @@ a retry is safe.
 See the [worked account access inspection recipe](../recipes/account-access-inspection.md) for a
 caller-authorised application flow with generic denial handling and revision comparison.
 
+### Verifying a credential in an existing transaction
+
+Use `kit.authentication.currentInTransaction(input, trx)` when the application or a companion
+package already owns the transaction. Derive `input` from the authenticated guard. For a session,
+include the revision, even when null, and the handle if session tracking is enabled. For a bearer
+token, pass the user and token IDs from the guard-authenticated user. The native guard validates
+the bearer value and its expiry. Account Kit checks that its row still belongs to the configured
+provider type and user.
+
+```ts
+await db.transaction(async (trx) => {
+  const account = await kit.authentication.currentInTransaction(current, trx)
+  await trx.from('user_preferences').where('user_id', account.id).update({ theme: 'dark' })
+})
+```
+
+The method locks the account before its credential. Lock any other required account rows in a
+consistent order before verification, then lock application rows after verification. An account
+row already locked by the same transaction can be reused. A session without a registry row has
+no credential row to lock. On SQLite, the method acquires the Kit writer lock on the supplied
+transaction if needed. Call it before unrelated SQLite reads that could prevent taking the writer
+lock on a newer snapshot. On MySQL, use a UTC connection and `READ COMMITTED` so account and
+application restriction reads see changes committed before the lock was acquired.
+
+Locks and any session-activity refresh belong to `trx`. Account Kit opens no separate transaction.
+The caller owns commit, rollback and transaction retries. An invalid or revoked credential or a
+denied `canAccess` decision throws `E_ACCOUNT_KIT_INVALID_SESSION`. The caller should let that error
+abort the protected operation. The result uses the same account projection as `current`.
+`account.active` describes account lifecycle state. An active account can still have an
+unconfirmed address.
+
 ### Protected requests
 
 The selected guard authenticates a request first. Call `kit.authentication.current(input)` for

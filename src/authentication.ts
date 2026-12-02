@@ -20,7 +20,7 @@ import {
 } from './session_tracking.ts'
 import { waitForFloor } from './timing.ts'
 import { hashToken } from './tokens.ts'
-import { isSQLiteDialect } from './transaction.ts'
+import { ensureSQLiteWriterLock, isSQLiteDialect } from './transaction.ts'
 import { assessRetirementImpact } from './login_method_retirement.ts'
 import { finishCommitted, postCommit, settleCommitted } from './effects.ts'
 import {
@@ -58,7 +58,7 @@ async function requireCurrentAccountAndSession(
   deps: Pick<ServiceDependencies, 'config'>,
   input: CurrentAccountInput,
   trx: Trx,
-  requireActive = false
+  mode: 'current' | 'active' | 'locked' = 'current'
 ): Promise<{ account: CurrentAccount; session?: LiveSession }> {
   const auth = requireAuthentication(deps.config)
   await lockUser(trx, deps.config, input.userId)
@@ -93,7 +93,8 @@ async function requireCurrentAccountAndSession(
   if (!requireAccountAccessDecision(await auth.canAccess(user, trx)))
     throw new E_ACCOUNT_KIT_INVALID_SESSION()
   const account = buildAccountProjection(user)
-  if (requireActive && !account.active) throw new E_ACCOUNT_KIT_UNVERIFIED_EMAIL()
+  if (mode === 'active' && !account.active) throw new E_ACCOUNT_KIT_UNVERIFIED_EMAIL()
+  if (mode === 'locked') session = await lockSignIn(deps, trx, input, session)
   if (session) await touchSession(trx, deps.config, session)
   return { account, session }
 }
@@ -108,8 +109,8 @@ async function lockSignIn(
   trx: Trx,
   input: CurrentAccountInput,
   session: LiveSession | undefined
-): Promise<void> {
-  if (isSQLiteDialect(trx.dialect.name)) return
+): Promise<LiveSession | undefined> {
+  if (isSQLiteDialect(trx.dialect.name)) return session
   const auth = requireAuthentication(deps.config)
   if (auth.strategy === 'access_tokens') {
     const token = await trx
@@ -122,11 +123,14 @@ async function lockSignIn(
     if (!token) throw new E_ACCOUNT_KIT_INVALID_SESSION()
     return
   }
-  if (
-    session &&
-    !(await trx.from(sessionTable).select('id').where('id', session.id).forUpdate().first())
+  if (!session) return
+  return requireLiveSession(
+    trx,
+    input.userId,
+    input.sessionHandle,
+    deps.config.sessionManagement.absoluteExpiry,
+    session.id
   )
-    throw new E_ACCOUNT_KIT_INVALID_SESSION()
 }
 
 /** Atomically take one attempt from a budget, or throw `E_ACCOUNT_KIT_THROTTLED` when none is left. */
@@ -305,7 +309,7 @@ export function createAuthentication(deps: ServiceDependencies) {
      */
     requireActive(input: CurrentAccountInput): Promise<CurrentAccount> {
       return transaction(deps.db, async (trx) => {
-        const { account } = await requireCurrentAccountAndSession(deps, input, trx, true)
+        const { account } = await requireCurrentAccountAndSession(deps, input, trx, 'active')
         return account
       })
     },
@@ -334,8 +338,12 @@ export function createAuthentication(deps: ServiceDependencies) {
       run: (context: CurrentAccountContext) => Promise<T>
     ): Promise<T> {
       return transaction(deps.db, async (trx) => {
-        const { account, session } = await requireCurrentAccountAndSession(deps, input, trx)
-        await lockSignIn(deps, trx, input, session)
+        const { account, session } = await requireCurrentAccountAndSession(
+          deps,
+          input,
+          trx,
+          'locked'
+        )
         const userId = account.id
         return run({
           account,
@@ -344,6 +352,31 @@ export function createAuthentication(deps: ServiceDependencies) {
           readCredentialRevision: () => revision(trx, deps.config, userId),
         })
       })
+    },
+
+    /**
+     * Recheck the credential captured from the authenticated guard in the caller's live
+     * transaction. Locks the account before the session registry or token row until the caller
+     * completes the transaction. An untracked session has no credential row to lock. SQLite uses
+     * the same transaction to acquire the Kit's writer lock when it is not already held.
+     *
+     * Session activity refresh uses `trx`. The caller owns commit, rollback and retries. The
+     * account projection follows `current`, including for accounts with unconfirmed addresses.
+     *
+     * @example
+     * ```ts
+     * const account = await kit.authentication.currentInTransaction(current, trx)
+     * await trx.from('user_preferences').where('user_id', account.id).update({ theme: 'dark' })
+     * ```
+     */
+    async currentInTransaction(input: CurrentAccountInput, trx: Trx): Promise<CurrentAccount> {
+      if (!trx.isTransaction || trx.isCompleted)
+        throw new RuntimeException(
+          'Account Kit requires a live transaction to verify the current account'
+        )
+      await ensureSQLiteWriterLock(trx)
+      const { account } = await requireCurrentAccountAndSession(deps, input, trx, 'locked')
+      return account
     },
 
     /**
