@@ -523,6 +523,34 @@ test.group('setup generated sources', (group) => {
     )
   })
 
+  test('custom mail omits unused deployment references and upgrades only the exact old template', async ({
+    assert,
+  }) => {
+    const { choices, root } = await fixture()
+    choices.mail.senderEnv = 'OLD_MAIL_FROM'
+    choices.mail.transportEnv = 'OLD_MAILER'
+    const plan = await planSetup(choices, await inspectSetup(root), {
+      apply: true,
+      timestamp: 1234,
+    })
+    const path = '.env.account-kit.example'
+    const selected = plan.changes.find((change) => change.path === path)!
+    assert.notInclude(selected.content, 'OLD_MAIL_FROM')
+    assert.notInclude(selected.content, 'OLD_MAILER')
+    assert.include(selected.content, `${choices.mail.backendOriginEnv}=`)
+    await applySetup(root, plan)
+
+    const legacy = selected.content + 'OLD_MAILER=\nOLD_MAIL_FROM=\n'
+    await writeFile(join(root, path), legacy)
+    const update = await planSetup(choices, await inspectSetup(root), { timestamp: 1234 })
+    assert.equal(update.changes.find((change) => change.path === path)?.action, 'update')
+
+    await writeFile(join(root, path), legacy + '# edited by the application\n')
+    choices.mail.appName = 'Daily Planet'
+    const conflict = await planSetup(choices, await inspectSetup(root), { timestamp: 1234 })
+    assert.equal(conflict.changes.find((change) => change.path === path)?.action, 'conflict')
+  })
+
   test('session management generates its config and routes and requires a guard', async ({
     assert,
   }) => {

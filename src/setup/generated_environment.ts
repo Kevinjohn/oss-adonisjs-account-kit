@@ -1,13 +1,18 @@
 import type { SetupChoices } from './types.ts'
 import { hasEmailFlow } from './shared.ts'
 
-export function generateEnvironmentTemplate(choices: SetupChoices): string {
+export function generateEnvironmentTemplate(
+  choices: SetupChoices,
+  { includeCustomMailReferences = false } = {}
+): string {
   const names = new Set<string>()
   if (hasEmailFlow(choices)) {
     names.add(choices.mail.backendOriginEnv)
     names.add(choices.mail.frontendOriginEnv)
-    if (choices.mail.senderEnv) names.add(choices.mail.senderEnv)
-    if (choices.mail.transportEnv) names.add(choices.mail.transportEnv)
+    if (choices.mail.integration === 'adonisjs-mail' || includeCustomMailReferences) {
+      if (choices.mail.senderEnv) names.add(choices.mail.senderEnv)
+      if (choices.mail.transportEnv) names.add(choices.mail.transportEnv)
+    }
   }
   if (choices.social.status === 'enabled') {
     names.add(choices.social.callbackOriginEnv)

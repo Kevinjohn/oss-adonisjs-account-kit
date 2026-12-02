@@ -27,6 +27,27 @@ export const unverifiedActionNames = ['logout', 'verificationResend', 'passwordR
 
 export type GuardStrategy = (typeof guardStrategies)[number]
 
+type SetupAuthentication = {
+  guard: string
+  applicationRouteRevocation: boolean
+} & (
+  | {
+      readonly strategy: 'session'
+      readonly session: {
+        secureCookie: boolean
+        csrf: boolean
+        originChecked: boolean
+        persistentStore: boolean
+      }
+      readonly token?: never
+    }
+  | {
+      readonly strategy: 'access_tokens'
+      readonly token: { revocation: boolean; lifetime: string; abilities: string[] }
+      readonly session?: never
+    }
+)
+
 /** Values here are application choices. Deployment values remain environment references. */
 export interface SetupChoices {
   version: 1
@@ -41,19 +62,7 @@ export interface SetupChoices {
     idType: (typeof userIdTypes)[number]
     adapter: (typeof userAdapters)[number]
   }
-  authentication: {
-    strategy: GuardStrategy
-    guard: string
-    /** A session needs explicit cookie, CSRF, origin, and storage checks. */
-    session?: {
-      secureCookie: boolean
-      csrf: boolean
-      originChecked: boolean
-      persistentStore: boolean
-    }
-    token?: { revocation: boolean; lifetime: string; abilities: string[] }
-    applicationRouteRevocation: boolean
-  } | null
+  authentication: SetupAuthentication | null
   mail: {
     integration: (typeof mailIntegrations)[number]
     delivery: (typeof mailDeliveries)[number]

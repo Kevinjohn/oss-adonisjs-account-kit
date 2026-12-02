@@ -104,7 +104,12 @@ test.group('setup social validation', () => {
       '/auth/{provider}/%',
     ]) {
       const choices = socialChoices()
-      choices.authentication!.strategy = 'access_tokens'
+      choices.authentication = {
+        strategy: 'access_tokens',
+        guard: 'api',
+        token: { revocation: true, lifetime: '7d', abilities: ['*'] },
+        applicationRouteRevocation: choices.authentication!.applicationRouteRevocation,
+      }
       social(choices).callbackPath = callbackPath
       assert.include(
         run(choices).map(({ message }) => message),
@@ -121,7 +126,12 @@ test.group('setup social validation', () => {
       '/oauth/{provider}/callback/',
     ]) {
       const choices = socialChoices()
-      choices.authentication!.strategy = 'access_tokens'
+      choices.authentication = {
+        strategy: 'access_tokens',
+        guard: 'api',
+        token: { revocation: true, lifetime: '7d', abilities: ['*'] },
+        applicationRouteRevocation: choices.authentication!.applicationRouteRevocation,
+      }
       social(choices).callbackPath = path
       assert.deepEqual(run(choices), [], path)
       const executable = generateAllyConfigSource(choices)

@@ -439,13 +439,16 @@ test.group('setup choice validation', (group) => {
   test('a saved fixed user field with another value is still reported', async ({ assert }) => {
     await withFixture(async (choices, state) => {
       const plan = await planSetup(
-        { ...choices, user: { ...choices.user, emailColumn: 'mail' } as typeof choices.user },
+        { ...choices, user: { ...choices.user, emailColumn: 'mail' } },
         state
       )
       assert.include(
         plan.diagnostics.map(({ field }) => field),
         'user'
       )
+      assert.deepEqual(plan.choices.user, choices.user)
+      const saved = plan.changes.find(({ path }) => path === 'config/account_kit_setup.json')
+      assert.deepEqual(JSON.parse(saved!.content).user, choices.user)
     })
   })
 

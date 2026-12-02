@@ -14,6 +14,7 @@ import { addAccountSettingsDiagnostics } from './validate_account_settings.ts'
 import { addMailDiagnostics } from './validate_mail.ts'
 import { addSocialDiagnostics } from './validate_social.ts'
 import type { SelectedSetupOrigins } from './diagnostics.ts'
+import type { LegacyUserField } from './parse.ts'
 
 export type RetirementInventory =
   | { runtimeInventoryUnavailable: true; retirementImpact: null }
@@ -33,7 +34,8 @@ export type ValidateOptions = RetirementOptions & {
 export function collectSetupDiagnostics(
   choices: SetupChoices,
   state: SetupInspection,
-  options: ValidateOptions
+  options: ValidateOptions,
+  legacyUserFields: readonly LegacyUserField[]
 ) {
   const { production, env = {}, selectedOrigins } = options
   const diagnostics: SetupDiagnostic[] = []
@@ -54,9 +56,7 @@ export function collectSetupDiagnostics(
   if (choices.mode === 'services' && choices.managed.length)
     addSetupDiagnostic(diagnostics, 'managed', 'Services mode cannot mount managed endpoints')
   addRoutesDiagnostics(diagnostics, choices, state)
-  // Parsing drops a fixed user field that holds its supported value, so any one left is unsupported.
-  const fixed = choices.user as Record<string, unknown>
-  if ('connection' in fixed)
+  if (legacyUserFields.includes('connection'))
     addSetupDiagnostic(
       diagnostics,
       'user.connection',
@@ -80,7 +80,7 @@ export function collectSetupDiagnostics(
     addSetupDiagnostic(diagnostics, 'user.adapter', 'Choose lucid or custom')
   if (!userIdTypes.includes(choices.user.idType))
     addSetupDiagnostic(diagnostics, 'user.idType', 'Choose integer, string or uuid')
-  if (['primaryKey', 'emailColumn', 'passwordColumn', 'verifiedColumn'].some((key) => key in fixed))
+  if (legacyUserFields.some((field) => field !== 'connection'))
     addSetupDiagnostic(
       diagnostics,
       'user',

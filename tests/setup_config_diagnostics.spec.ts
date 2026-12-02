@@ -97,7 +97,6 @@ test.group('setup config diagnostics', (group) => {
     assert,
   }) => {
     const { root, choices } = await fixture()
-    choices.authentication!.strategy = 'session'
     await writeFile(
       join(root, 'config/shield.ts'),
       "export default { csrf: { enabled: env.get('ACCOUNT_KIT_AUTH_STRATEGY') === 'session' } }\n"

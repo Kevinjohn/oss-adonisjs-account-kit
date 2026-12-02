@@ -7,6 +7,7 @@
 - **Breaking:** Password signup in application mode requires a trusted admission callback as the second argument to `registration.register`. Managed routes continue to take the callback through `extensions.registration.admit`.
 - Expose the kept sign-in’s credential revision on inactive address correction results and committed errors. Report actual corrections through `registration.email_corrected` and active address change requests through `email_change.requested`.
 - Exclude expired sent invitations and obsolete pending proof records from account exports.
+- Guide setup through matching guard settings and social prerequisites, diagnose unsupported historical fields, and check selected social credentials in deployment environment files. Custom mail templates omit unused sender and mailer references.
 
 ### Fixed
 
