@@ -14,7 +14,7 @@ As a signed-in account holder, I want to request a new email and confirm ownersh
 - **Inputs and result:** `emailPasswordManagement.requestEmailChange({ actorId, newEmail, currentPassword?, recentProof? })` returns `void`; password accounts prove the current password, password-less accounts use `email_change` proof when `socialAuthentication` is enabled. `emailPasswordManagement.inspectEmailChange({ token })` is read-only; `completeEmailChange({ token })` returns the updated account.
 
 - For an active account requesting a different address, keep the current sign-in address until completion. Requesting the confirmed address cancels an existing pending change; a repeat for the same pending address within one minute reuses a live matching email-change proof without another delivery.
-- For an inactive account, requesting a different address changes both address fields and issues an activation link; it stays inactive until activation with a policy-valid password. This branch advances credentials immediately. Requesting the same address for an inactive account or an active account with an unconfirmed address issues or reuses its activation proof.
+- For an inactive account, requesting a different address changes both address fields and issues an activation link; it stays inactive until activation with a policy-valid password. This branch advances credentials immediately. Requesting the same address for an inactive account or an active account with an unconfirmed address and no pending change issues or reuses its activation proof. For an active account with a different pending change, requesting the current address cancels that change, even if the current address is unconfirmed.
 - Completion calls the configured `emailChanged(previousEmail, user)` callback; the built-in mail helper sends this completion notice to the previous address. New-address confirmation is a separate request provision. Delivery happens after commit. If the new-address provision fails, the service attempts to reopen the cooldown and the saved address state remains in place.
 - The managed profile handler passes its current credential for preservation on inactive-account correction and invokes the session guard's optional `refresh` with the committed revision. A refresh failure after an otherwise successful correction propagates as a committed error; if a committed error was already being reported, the handler logs the refresh failure and preserves the original error. Managed email-change inspection returns `{ valid: true }` or an invalid-proof response. Completion returns 200 with the represented account.
 - If the managed write recognises a committed follow-up failure, it returns 202 with `{ committed: true }`.
@@ -26,8 +26,8 @@ flowchart TD
  A["Signed-in person requests a new email"] --> B{"Does address pass shape, uniqueness and current-identity proof?"}
  B -->|No| C["Keep the current email and show refusal"]
  B -->|Yes| S{"Account/address state?"}
- S -->|Same confirmed address| T["Cancel pending change; no new link"]
- S -->|Same unconfirmed address| AC["Issue or reuse activation link"]
+ S -->|Same current address with pending change, or confirmed address| T["Cancel pending change if present; no new link"]
+ S -->|Same unconfirmed address without a different pending change| AC["Issue or reuse activation link"]
  AC --> W2
  S -->|Same pending email change in cooldown| V["Keep pending link; no new delivery"]
  S -->|Inactive account, different address| W["Replace unconfirmed address; issue activation link"]
