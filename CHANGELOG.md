@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.0 - 2026-12-02
+
 ### Changed
 
 - **Breaking:** Password signup in application mode requires a trusted admission callback as the second argument to `registration.register`. Managed routes continue to take the callback through `extensions.registration.admit`.
