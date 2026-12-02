@@ -134,5 +134,5 @@ POST for completion, and set `Cache-Control: no-store` and `Referrer-Policy: no-
 proof responses. Redact the token path segment from access logs. Present the same public
 acknowledgement for known and unknown password-reset addresses, including delivery or
 post-commit failures; inspect operational failures privately. Protect application-owned routes
-with the selected credential revocation and verified-account policies. Configure invitation
+with the selected credential revocation and active-account policies. Configure invitation
 permissions explicitly and keep the accepted role's business meaning in application code.

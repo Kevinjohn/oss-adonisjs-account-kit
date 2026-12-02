@@ -298,7 +298,8 @@ export function createAuthentication(deps: ServiceDependencies) {
     },
 
     /**
-     * Like `current`, and also throws `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` until the address is confirmed.
+     * Like `current`, and also throws `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` for an unclaimed account.
+     * An active account can have an unconfirmed address.
      *
      * @example
      * ```ts

@@ -50,4 +50,4 @@ router
 router
   .get('account', [controllers.Dashboard, 'protected'])
   .as('account')
-  .use([middleware.auth(), middleware.verified()])
+  .use([middleware.auth(), middleware.activeAccount()])

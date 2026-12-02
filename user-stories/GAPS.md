@@ -17,5 +17,3 @@ The [catalogue baseline](README.md) reconciles these boundaries with package sou
 ## Guide discrepancies
 
 The [setup choices reference](../docs/reference/setup-choices.md) says the selected session store is checked against the process environment first. [`account-kit:setup`](../commands/setup.ts) instead passes only explicit `--env=NAME=value` overrides to inspection; selected values then fall back to application environment files. [US-ACCOUNT-31](US-ACCOUNT-31-configure-account-kit.md) records the command behaviour.
-
-The [account access inspection guide](../docs/guide/authentication.md#inspecting-another-account) describes `requireActive` as denying unconfirmed addresses. [`accountAddressState`](../src/account_projection.ts) and [`inspectAccountAccess`](../src/account_access_inspection.ts) instead deny an inactive account when its pending address equals its sign-in address; an active account with an unconfirmed sign-in address passes the activity check. [US-ACCOUNT-40](US-ACCOUNT-40-require-active-account.md) and [US-ACCOUNT-42](US-ACCOUNT-42-inspect-account-access.md) record the implemented distinction. The guide and product contract need reconciliation.

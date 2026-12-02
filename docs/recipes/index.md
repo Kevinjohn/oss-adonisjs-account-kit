@@ -14,7 +14,7 @@ preserve the starting application's working login and selected guard:
 - [Add reset to an existing Inertia Vue login](inertia-vue.md).
 - [Add reset to an existing Hypermedia/Edge login](hypermedia-edge.md).
 - [Add invitations to an existing application](invitations-existing-app.md).
-- [Require verified email on an application route](verified-email-route.md).
+- [Require an active account on an application route](verified-email-route.md).
 - [Inspect another account's access](account-access-inspection.md).
 - [Send account mail through AdonisJS Mail](development-mail.md).
 - [Add an application-specific user field](custom-user-model.md).

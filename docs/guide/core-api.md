@@ -24,7 +24,7 @@ archive, configure Account Kit and run migrations. npm publication is still pend
 contributor evaluation of unreleased changes, build and pack the checkout, install that local
 archive instead, then run `node ace configure @kevinjohn/adonisjs-account-kit`. Record the source revision
 and archive digest separately from released-consumer evidence. The
-[verified-route recipe](../recipes/verified-email-route.md#verify-all-three-states) retains its
+[active-account route recipe](../recipes/verified-email-route.md#verify-all-three-states) retains its
 dated local-archive check; the rest of this tutorial has separately recorded HTTP journey evidence.
 
 Choose the limiter's `database` store when prompted. Keep the starter's `api` guard, Lucid
@@ -215,9 +215,10 @@ was saved, as the controller does below. See [errors](../reference/errors.md).
 
 Create `app/controllers/account_journey_controller.ts`. No client-supplied user ID is trusted:
 protected methods derive the actor and opaque token ID from the authenticated `api` guard.
-`requireActive` adds the account revision, restriction, and verified-email gate to native guard
-authentication. The password-change `keepCurrent` option retains only the calling token; reset
-revokes all of the account's tokens.
+`requireActive` checks the current credential and application restrictions, then refuses an
+unclaimed account. An active account with an unconfirmed address passes the activity check. The
+password-change `keepCurrent` option retains only the calling token. Reset revokes the account's
+tokens of the configured type.
 
 ```ts
 import type { HttpContext } from '@adonisjs/core/http'

@@ -178,7 +178,7 @@ session store.
 reads eligibility and credential revision without a credential for that account. It is not
 authentication: authorise the caller first, and never expose a route without that check.
 
-Unknown accounts, denied `canAccess`, and unconfirmed addresses when `requireActive` is true
+Unknown accounts, denied `canAccess`, and unclaimed accounts when `requireActive` is true
 share `E_ACCOUNT_KIT_ACCOUNT_ACCESS_DENIED`, without a reason. Denial timing differs by cause; an HTTP
 caller owns any timing floor. An id the database cannot compare with its key column fails as
 an error, not a denial.
@@ -231,14 +231,20 @@ unconfirmed address.
 ### Protected requests
 
 The selected guard authenticates a request first. Call `kit.authentication.current(input)` for
-safe account data, or `requireActive(input)` for verified routes. Build the input from the
+safe account data, or `requireActive(input)` for routes that require an active account. Build the input from the
 authenticated guard:
 
 - Session requests pass `{ userId, revision }`, including an initial null revision. With
   `sessionManagement` enabled, also pass the authenticated `sessionHandle`.
 - Bearer requests pass `{ userId, tokenId }`. The package checks that the token row is still
-  bound to the user under the account lock, including when revocation follows guard authentication.
+  bound to the user and configured type under the account lock, including when revocation
+  follows guard authentication.
 - These methods return only ID, email, pending email, password availability, and active state.
+
+`requireActive` refuses an unclaimed account when its pending address matches its sign-in address.
+An active account may have an unconfirmed sign-in address or a pending change to a different
+address. When a route requires a confirmed address, enforce that policy from the application's
+stored verification state.
 
 For an application write that must commit only if the sign-in is still valid, use
 `kit.authentication.withCurrent(input, run)`. It runs the `current` checks, then
@@ -269,14 +275,14 @@ await kit.authentication.withCurrent(current, async ({ account, signInId, trx })
 - `inspectAccountAccess` remains the read-only inspection that needs no credential.
 
 The maintained example applies `AccountAccessMiddleware` to limited routes and
-`VerifiedAccountMiddleware` to verified routes, whether package-backed or application-owned. The
+`ActiveAccountMiddleware` to routes requiring activity, whether package-backed or application-owned. The
 email-correction and activation-send routes permit a limited inactive credential while still
 checking revocation and restrictions.
 
 Outside the guarantees:
 
 - Any application-owned route that omits the appropriate gate is outside its revocation or
-  verified-account guarantee.
+  active-account guarantee.
 - Direct application writes to email, password, verification state, restrictions, or provider rows
   are likewise outside package revocation and proof invalidation; use package operations. The
   Lucid save hook still hashes a password on a direct save.

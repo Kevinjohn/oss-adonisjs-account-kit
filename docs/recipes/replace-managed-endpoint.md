@@ -57,8 +57,8 @@ import './account_kit_routes.js'
 ```
 
 The access order is native `auth()` first, then `accountAccess()` for the current credential
-revision and application restriction policy. This profile read is a `limited` route, so use
-`accountAccess()` rather than the verified-email-only `verifiedAccount()` gate.
+revision and application restriction policy. This profile read uses `accountAccess()` so a
+signed-in unclaimed account can reach it.
 
 Project only public fields from the authenticated user; do not serialise the model wholesale:
 

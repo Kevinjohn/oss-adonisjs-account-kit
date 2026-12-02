@@ -86,7 +86,7 @@ const input = {
   // '' means "signed in before any credential change"; a missing value must fail closed.
   ...(revision === undefined ? {} : { revision: revision === '' ? null : revision }),
 }
-await accountKit.authentication.current(input) // or requireActive(input) for verified-only routes
+await accountKit.authentication.current(input) // or requireActive(input) for routes that require an active account
 ```
 
 The example's
