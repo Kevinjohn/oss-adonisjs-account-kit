@@ -13,7 +13,7 @@ As an account holder, I want to request a password reset and use its one-time li
 
 - **Inputs and result:** `passwordReset.request({ email, clientKey })` returns `void`; `inspect({ token })` is read-only and returns a boolean; `reset({ token, password, contextWords? })` returns the updated account. When delivery and follow-up callbacks succeed, the request returns the same acknowledgement after the same minimum delay for known and unknown addresses. A known-address delivery or follow-up callback failure may surface as a service error after issuance commits.
 - Completion accepts optional trusted `contextWords` and applies [new-password screening](US-ACCOUNT-70-configure-password-screening.md) using the current account email. A refused password or required breach lookup outage leaves an otherwise live link available for another attempt.
-- Resetting an inactive account confirms its email and applies live matching invitation grants when invitations are enabled.
+- Resetting an account whose sign-in address has never been confirmed confirms that address and applies live matching invitation grants when invitations are enabled, including when the account is active. For a confirmed address with a pending change, reset clears that pending change.
 - Issuing a fresh reset link invalidates the older reset link for that account. A pre-commit issuance or reset failure rolls back that transaction. A fault after commit preserves the issued proof or changed password; the service still attempts the relevant follow-ups before surfacing the committed failure.
 - Managed request validates `email`, supplies the request IP as `clientKey`, and returns 202 with the generic message, reporting any committed issuance failure separately. Managed inspection returns `{ valid: true }` or an invalid-proof response. Managed completion requires the [password and confirmation fields](REFERENCE.md#managed-password-fields) and returns `{ reset: true }`.
 - If the managed write recognises a committed follow-up failure, it returns 202 with `{ committed: true }`.
@@ -56,7 +56,7 @@ flowchart TD
   M -->|Invalid proof| REJ
   M --> S["Screen the current account email before storing the password"]
   S -->|Refused; roll back token consumption| REJ
-  S --> N["Store password; clear applicable social state and pending email correction; activate inactive account and apply pending invitations; clear verification proof and advance credentials"]
+  S --> N["Store password; clear applicable social state and pending email correction; confirm a never-confirmed address and apply invitations, or clear a pending change on a confirmed address; clear verification proof and advance credentials"]
   N -->|Pre-commit failure; roll back| REJ
   N --> P["Commit; settleCommitted recovers the committed result even if the transaction reports a fault"]
   P --> O["Attempt observers, notices and invitation follow-ups; return account or managed reset acknowledgement, or surface committed failure to service callers and acknowledge it in managed HTTP"]

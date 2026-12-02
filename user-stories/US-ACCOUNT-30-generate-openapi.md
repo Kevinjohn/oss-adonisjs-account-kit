@@ -39,7 +39,7 @@ Scope: this is the Account Kit service/command path. Host UI, route policy and e
 flowchart TD
  A["account-kit:openapi"] --> B["Commit queued router and inspect ManagedRoutes.registration"]
  B --> C{"Registration exists?"}
- C -->|No| D["Log error and set exitCode 1"]
+ C -->|No| D["Throw OpenAPI command error; Ace completion logs it and exits nonzero"]
  C -->|Yes| S["Resolve session cookie and host package defaults"]
  S -->|Session configuration fails| K0["Propagate configuration error"]
  S -->|Resolved| E{"generateManagedOpenApi iterates mounted endpoints. Is this private auth.signup?"}
@@ -56,7 +56,7 @@ flowchart TD
  F -->|Yes| H["Resolve path and write JSON"]
  H --> I{"Write succeeds?"}
  I -->|Yes| J["Report written path"]
- I -->|No| K["Propagate file error"]
+ I -->|No| K["Throw OpenAPI command error; Ace completion logs it and exits nonzero"]
 ```
 
 **Code references:** [command](../commands/openapi.ts), [response generation](../src/http/openapi.ts), [endpoint schemas](../src/http/openapi_schemas.ts), [`tests/openapi_command.spec.ts`](../tests/openapi_command.spec.ts)

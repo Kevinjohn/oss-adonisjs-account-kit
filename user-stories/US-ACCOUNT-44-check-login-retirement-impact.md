@@ -4,16 +4,16 @@ As an application operator, I want to count accounts affected by a proposed logi
 
 **Status:** Operator
 **Access:** Requires a booted, configured application and database access; the command is read-only.
-**Entry:** Run `account-kit:retirement-impact [--keep-password-login] [--providers <list>] [--quiet [--only-when-retiring]]`, or call `authentication.retirementImpact({ passwordLogin, providers?, onlyWhenRetiring? })` from authorised host code.
+**Entry:** Run `account-kit:retirement-impact [--keep-password-login] [--providers <list>] [--quiet [--only-when-retiring]]`, or call `authentication.retirementImpact({ passwordLogin, magicLinkLogin?, providers?, onlyWhenRetiring? })` from authorised host code.
 **Documentation:** [Identity creation](../docs/guide/identity-creation.md)
 **Source:** [`commands/retirement_impact.ts`](../commands/retirement_impact.ts)
 **Coverage:** [`tests/authentication_retirement.spec.ts`](../tests/authentication_retirement.spec.ts), [`tests/social_retirement.spec.ts`](../tests/social_retirement.spec.ts)
 
 ## Acceptance criteria
 
-- The command reports inspected/affected adapter-visible account counts, checkedAt, current providers and current password-login state. `--providers` names unique supported providers remaining; omitted means currently configured providers, `none` means none. With `--quiet --only-when-retiring`, keeping every configured method skips enumeration and returns zero counts. `--keep-password-login` opts into retaining password login; otherwise password login is considered removed. `--quiet` suppresses success and error text while preserving the structured `impact` or `failure` result, original `command.error` and nonzero exit status on error.
+- The command reports inspected/affected adapter-visible account counts, checkedAt, current providers and current password-login and magic-link state. `--providers` names unique supported providers remaining; omitted means currently configured providers, `none` means none. With `--quiet --only-when-retiring`, keeping every configured method skips enumeration and returns zero counts. `--keep-password-login` opts into retaining password login; otherwise password login is considered removed. The command leaves `magicLinkLogin` unspecified, so a currently enabled magic link is retained only when password login is retained. `--quiet` suppresses success and error text while preserving the structured `impact` or `failure` result, original `command.error` and nonzero exit status on error.
 - An unsupported or repeated `--providers` name exits with code 1, a flag-specific message and the `invalid_providers` failure before the inventory runs. Invalid configuration or unavailable inventory exits nonzero with a generic inventory-unavailable result. The command changes no account or provider state.
-- The direct service requires `passwordLogin` as a boolean, defaults omitted `providers` to the configured providers, and accepts `onlyWhenRetiring` without the command's `--quiet` condition. Invalid service inputs throw before the inventory is scanned.
+- The direct service requires `passwordLogin` as a boolean, defaults omitted `providers` to the configured providers, accepts `magicLinkLogin` to select whether a currently enabled magic link remains, and accepts `onlyWhenRetiring` without the command's `--quiet` condition. When `magicLinkLogin` is omitted, it follows `passwordLogin`. Invalid service inputs throw before the inventory is scanned. Passing `--only-when-retiring` without `--quiet` returns `invalid_flags` before provider parsing.
 
 ## User flow
 
@@ -42,7 +42,7 @@ flowchart TD
  B1 -->|Invalid| X["Propagate input error"]
  B1 -->|Valid| N{"No current login methods, or retirement-only scan with all methods kept?"}
  N -->|Yes| Z["Return zero counts with current-method snapshot"]
- N -->|No| C["Page adapter-visible users and check passwords and confirmed configured providers"]
+ N -->|No| C["Page adapter-visible users and check passwords, active magic-link eligibility and confirmed configured providers"]
  C --> G["Count accounts losing their last method; return counts, snapshot and timestamp"]
 ```
 

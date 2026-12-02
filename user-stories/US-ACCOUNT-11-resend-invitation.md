@@ -13,7 +13,7 @@ As an authorised inviter, I want to issue a fresh invitation delivery for an eli
 
 - **Inputs and result:** `invitations.resend({ actorId, invitationId })` returns the refreshed invitation. `authorize.manageInvitation` and `authorize.invite` for its role must allow the action; the service rotates the link and follows configured limits.
 
-- The positive invitation ID can identify a still-pending or expired row. The service checks `manageInvitation(actor, invitation, { trx })` and `invite(actor, role, { scope, trx })` before spending resend budgets, then rechecks both before rotating the link. Once rotated, the old link is invalid even if delivery fails. Managed success returns 200 with `{ id }`.
+- The positive invitation ID must identify an unexpired row; an expired or missing row is refused as not found. The service checks `manageInvitation(actor, invitation, { trx })` and `invite(actor, role, { scope, trx })` and confirms that the recipient remains unregistered before spending resend budgets, then rechecks these conditions before rotating the link. Once rotated, the old link is invalid even if delivery fails. Managed success returns 200 with `{ id }`.
 - If the managed write recognises a committed follow-up failure, it returns 202 with `{ committed: true }`.
 
 ## User flow
@@ -32,7 +32,7 @@ flowchart TD
 flowchart TD
   M["Managed route resolves actor and parses positive invitation ID"] --> A["invitations.resend"]
   H["Host supplies authorised actor and invitation ID"] --> A
-  A --> B["Check capability and ID; load actor; preflight both permissions in a locking transaction"]
+  A --> B["Check capability and ID; load actor; preflight unexpired row, both permissions and recipient availability in a locking transaction"]
   B -->|Refused| D["Surface error without issuing new link"]
   B -->|Accepted| T["Consume actor and invitation resend budgets"]
   T --> C["Transaction re-locks actor and row, rechecks both permissions and checks recipient email remains unregistered"]

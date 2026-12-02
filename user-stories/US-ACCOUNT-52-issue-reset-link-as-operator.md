@@ -12,7 +12,7 @@ As an application operator, I want to issue a reset link from the trusted shell 
 ## Acceptance criteria
 
 - Input is email and delivery choice `send` or `print`; service returns user, optional URL and optional committed follow-up fault. Unknown email is reported distinctly rather than using the public generic response. A printed URL is a bearer secret.
-- The command replaces the user's live reset link. For an unverified account it warns that a completed reset activates the account. It reports committed issuance and exits nonzero if a follow-up fails.
+- The command replaces the user's live reset link. For an inactive account it warns that a completed reset activates the account. Active accounts with an unconfirmed address receive no such warning. It reports committed issuance and exits nonzero if a follow-up fails.
 - A thrown runtime error stays on Ace's `command.error`, exits nonzero and produces one safe diagnostic on stderr.
 
 ## User flow
@@ -43,7 +43,7 @@ flowchart TD
  D -->|print| F["Skip delivery; include URL in result"]
  E --> H["Run operator-sourced lifecycle follow-up"]
  F --> H
- H --> G["Warn for unverified account; reportOperatorOutcome prints JSON and exits 1 for committed fault"]
+ H --> G["Warn for inactive account; reportOperatorOutcome prints JSON and exits 1 for committed fault"]
 ```
 
 **Code references:** [`ResetLink command`](../commands/reset_link.ts), [`issueOperatorResetLink`](../src/operator.ts), [`reportOperatorOutcome`](../commands/operator_output.ts), [`operator command tests`](../tests/operator_commands.spec.ts)

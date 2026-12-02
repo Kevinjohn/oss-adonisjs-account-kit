@@ -11,7 +11,7 @@ As an application developer, I want to replace a selected Account Kit method for
 ## Acceptance criteria
 
 - Pass the application and the capability methods to replace. Each capability accepts partial overrides. `managedHttp` is outside the typed override surface.
-- Read the methods through the service inside the fake's scope. The default `/services/main` import and the container's `AccountKit` class and `account_kit.manager` bindings share the fake. Managed routes use it when their `kit()` resolver returns that same service. Omitted methods keep their original implementation.
+- Read the methods through the service inside the fake's scope. The default `/services/main` import and the container's `AccountKit` class and `account_kit.manager` bindings share the fake. Managed routes use it when their `kit()` resolver returns that same service. Omitted methods use their original implementation. If `socialAuthentication` is disabled, an explicitly overridden social method can still be read; omitted social methods throw the capability-disabled error.
 - A missing provider binding or a second active fake raises a runtime exception. Keep tests that share one app sequential while a fake is active.
 - Use a `using` binding to restore original methods at scope exit, including on failure. Call `restore()` to restore early. Repeated disposal has no effect.
 
@@ -41,9 +41,11 @@ flowchart TD
   E --> F["Read a method on the service proxy from AccountKitFakes.wrap"]
   F --> G{"Method supplied in the override?"}
   G -->|Yes| H["Read the replacement"]
-  G -->|No| I["Read the original method"]
+  G -->|No; capability available| I["Read the original method"]
+  G -->|No; socialAuthentication disabled| U["Throw E_ACCOUNT_KIT_CAPABILITY_DISABLED"]
   H --> J["AccountKitFakeScope.restore or Symbol.dispose clears the overrides"]
   I --> J
+  U --> J
 ```
 
 **Code references:** [Testing entry](../src/testing/main.ts), [fake installation and proxy](../src/account_kit_fakes.ts), [scope disposal](../src/account_kit_fake_scope.ts), [override types](../src/types_testing.ts), [provider bindings](../providers/account_kit_provider.ts), [default import](../services/main.ts), [managed request resolver](../src/http/managed_execution.ts)

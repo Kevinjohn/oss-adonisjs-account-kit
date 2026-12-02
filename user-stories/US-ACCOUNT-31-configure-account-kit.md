@@ -53,7 +53,7 @@ flowchart TD
  A2 -->|No| A3["Refuse with run-setup-first diagnostic"]
  A2 -->|Yes| C
  A1 -->|No| B["Load --input JSON or run prompts. buildDefaultSetupChoices enables offline screening for fresh defaults."]
- B --> C["With saved choices, run readRetirementInventory for the proposed retirement"]
+ B --> C["When an existing installation is detected, run readRetirementInventory for the proposed retirement"]
  C --> R["planSetup validates choices and preserves customised generated files and migrations when saved choices are unchanged"]
  R --> T["Plan config from policy.password. In application mode listManagedExclusions omits auth.signup."]
  T -->|Access-token choices| U["Generated config uses the selected lifetime and ability list"]
