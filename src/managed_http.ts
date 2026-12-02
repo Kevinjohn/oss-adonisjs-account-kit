@@ -1,7 +1,5 @@
 import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
 // Checks and the shared client budget used by the managed HTTP routes.
-import { DateTime } from 'luxon'
-import { expiresAt } from './ttl.ts'
 import { assertRegistrationAvailable } from './registration.ts'
 import { isPasswordAllowed as matchesPasswordRules } from './password.ts'
 import type { ServiceDependencies } from './service_dependencies.ts'
@@ -13,8 +11,6 @@ type Dependencies = Pick<
 >
 
 export function createManagedHttp(deps: Dependencies) {
-  const computeMagicLinkExpiry = (): number =>
-    expiresAt(DateTime.utc(), deps.config.expiresIn.magicLink).toMillis()
   const isPasswordAllowed = (value: unknown): value is string =>
     matchesPasswordRules(value, deps.config.passwordPolicy)
 
@@ -23,8 +19,6 @@ export function createManagedHttp(deps: Dependencies) {
     exportFault: (document: AccountExport) => deps.exportFaults.get(document),
     /** The outcome of a revocation that committed before `error` was thrown, if any. */
     revocationOutcome: (error: unknown) => deps.revocationOutcomes.get(error),
-    /** Local retention deadline for acknowledged managed magic-link requests. */
-    magicLinkExpiresAt: computeMagicLinkExpiry,
     /** Whether `value` is a string that meets the configured password policy. */
     passwordAllowed: isPasswordAllowed,
     /** Checks that the configured availability permits this route's admission policy. */

@@ -9,6 +9,8 @@
 - Exclude expired sent invitations and obsolete pending proof records from account exports.
 - Guide setup through matching guard settings and social prerequisites, diagnose unsupported historical fields, and check selected social credentials in deployment environment files. Custom mail templates omit unused sender and mailer references.
 - Social authentication service results expose a `kind` discriminator. Managed HTTP status fields remain compatible and successful managed social sign-ins apply the account representation extension.
+- Route native Account Kit session sign-in and sign-out through the Account Kit credential operations. Retry transient native authentication failures on the same request.
+- Give managed magic-link bindings a consistent verifier across overlapping browser requests. Each stored proof controls its own expiry. Browser sessions with a bare legacy verifier require a fresh link.
 
 ### Fixed
 
@@ -27,6 +29,9 @@
 - Restrict password proofs to usable social actions and enforce the account access policy before committing verified social signup or issuing a handoff.
 - Report setup source errors by file and require all managed outputs for generated readiness. Preserve application-owned files while retiring and restoring setup-owned authentication and Ally files.
 - Reject ambiguous retirement flags, report operator failures with stable codes, and identify OpenAPI generation failures without printing a partial document.
+- Separate managed OAuth callbacks from registration continuations and discard consumed browser state after follow-up failures.
+- Clear stale session handles, protect the resolved session configuration from mutation, and reject route collisions before the router marks its routes committed.
+- Report committed password and inactive address changes when session refresh fails, and remember successful password signup in the visitor’s sign-in method hint.
 
 ## 0.14.0 - 2026-12-01
 

@@ -82,7 +82,7 @@ test.group('accountKitSessionGuard', (group) => {
   }
 
   async function signedIn() {
-    const user = await insertUser(kit)
+    const user = await insertUser(kit, { email: 'diana.prince@example.test' })
     const { guard } = await request({})
     const { session } = await guard.authenticateAsClient(user)
     return { user, session: session! }
@@ -273,14 +273,19 @@ test.group('accountKitSessionGuard', (group) => {
     )
   })
 
-  test('a kit check that throws leaves the request unauthenticated', async ({ assert }) => {
-    const { session } = await signedIn()
+  test('a transient kit check retries on the same request without caching a refusal', async ({
+    assert,
+  }) => {
+    const { user, session } = await signedIn()
     const { auth, guard } = await request(session)
     broken = true
     await assert.rejects(() => guard.authenticate(), 'access check failed')
     assert.isUndefined(guard.user)
     assert.isFalse(auth.isAuthenticated)
-    await assert.rejects(() => guard.authenticate(), errors.E_UNAUTHORIZED_ACCESS)
+    await assert.rejects(() => guard.check(), 'access check failed')
+    broken = false
+    assert.deepEqual(await guard.authenticate(), user)
+    assert.isTrue(guard.isAuthenticated)
   })
 
   test('authenticateAsClient refuses an account canAccess refuses', async ({ assert }) => {
@@ -309,7 +314,48 @@ test.group('accountKitSessionGuard', (group) => {
     await adapter.establish(user.id, 'next', 'handle')
     assert.equal(values.get('accountKitRevision'), 'next')
     assert.equal(values.get('auth_web'), user.id)
+    await adapter.establish(user.id, null)
+    assert.isFalse(values.has('accountKitSession'))
     await assert.rejects(() => adapter.establish(999999, null), E_ACCOUNT_KIT_INVALID_SESSION)
+  })
+
+  test('direct login and logout refuse to bypass Account Kit tracking', async ({ assert }) => {
+    const { user, session } = await signedIn()
+    const anonymous = await request({})
+    await assert.rejects(() => anonymous.guard.login(user), /Use Account Kit authentication/)
+    assert.equal(anonymous.values.size, 0)
+    const signed = await request(session)
+    await signed.guard.authenticate()
+    await assert.rejects(() => signed.guard.logout(), /Use Account Kit authentication/)
+    assert.isTrue(signed.guard.isAuthenticated)
+    assert.deepEqual(Object.fromEntries(signed.values), session)
+    assert.lengthOf(await kit.db.from('account_sessions').where('user_id', user.id), 1)
+  })
+
+  test('a fresh native managed request checks access exactly once', async ({ assert }) => {
+    const { user, session } = await signedIn()
+    const account = await kit.app.container.make('account_kit.manager')
+    const { router, routes, context } = fakeManagedHttp()
+    new ManagedRoutes().register(router, {
+      prefix: '/api/v1',
+      kit: async () => account,
+      enabled: ['authentication'],
+      guard: createManagedGuard({
+        strategy: 'session',
+        name: 'web',
+        loadUser: async () => ({ findOrFail: async () => user }),
+      }),
+    })
+    let checked = 0
+    checkAccess = async () => {
+      checked++
+      return true
+    }
+    const managedRequest = await request(session, context())
+    const profile = routes.get('GET /api/v1/account/profile')!
+    assert.propertyVal(await profile(managedRequest.ctx), 'status', 200)
+    assert.equal(checked, 1)
+    assert.equal(managedRequest.auth.user?.id, user.id)
   })
 
   test('the factory builds from a frozen empty context without touching it', async ({ assert }) => {

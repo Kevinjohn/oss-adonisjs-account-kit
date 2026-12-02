@@ -1,7 +1,7 @@
-import { RuntimeException } from '@adonisjs/core/exceptions'
+import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
 import { resolveAccountKitConfig } from '../config_resolution.ts'
 // An `@adonisjs/auth` session guard that authenticates through Account Kit.
-import { symbols } from '@adonisjs/auth'
+import { errors, symbols } from '@adonisjs/auth'
 import { SessionGuard } from '@adonisjs/auth/session'
 import type { AuthClientResponse, GuardConfigProvider } from '@adonisjs/auth/types'
 import type { SessionUserProviderContract } from '@adonisjs/auth/types/session'
@@ -15,12 +15,24 @@ import { revision } from '../credential_revision.ts'
 import { lockUser, transaction } from '../db.ts'
 import { E_INVALID_CREDENTIALS, E_ACCOUNT_KIT_INVALID_SESSION } from '../errors.ts'
 import { createSessionGuard } from '../http/managed_session_guard.ts'
+import { requireSession } from '../http/session_access.ts'
+import { handleKey, revisionKey } from '../http/managed_session_request_guard.ts'
+import {
+  establishNativeSession,
+  terminateNativeSession,
+  nativeSessionVerification,
+  type NativeSessionVerification,
+} from '../http/native_session_contract.ts'
 import type { AuthenticationGuard, CurrentAccountInput, UserId } from '../types.ts'
 
 type RealUser<P extends SessionUserProviderContract<unknown>> = P[typeof symbols.PROVIDER_REAL_USER]
 
-const revisionKey = 'accountKitRevision'
-const handleKey = 'accountKitSession'
+type AuthenticationState<User> =
+  | { kind: 'idle' }
+  | { kind: 'authenticating'; attempt: Promise<User>; verified?: NativeSessionVerification }
+  | { kind: 'authenticated'; user: User; verified?: NativeSessionVerification }
+  | { kind: 'unauthenticated' }
+  | { kind: 'failed' }
 
 /**
  * A session guard for `config/auth.ts` that authenticates through Account Kit: the session must
@@ -44,7 +56,7 @@ export class AccountKitSessionGuard<
   readonly #ctx: HttpContext
   readonly #provider: UserProvider
   readonly #app: ApplicationService
-  #pendingAuthentication?: Promise<RealUser<UserProvider>>
+  #state: AuthenticationState<RealUser<UserProvider>> = { kind: 'idle' }
 
   constructor(
     name: string,
@@ -98,11 +110,13 @@ export class AccountKitSessionGuard<
       if (handle !== undefined && typeof handle !== 'string')
         throw new E_ACCOUNT_KIT_INVALID_SESSION()
       const kit = await this.#app.container.make('account_kit.manager')
-      await kit.authentication.current({
+      const input = {
         userId,
         ...(stored === undefined ? {} : { revision: stored === '' ? null : stored }),
         ...(handle ? { sessionHandle: handle } : {}),
-      })
+      }
+      const account = await kit.authentication.current(input)
+      if (this.#state.kind === 'authenticating') this.#state.verified = { kit, input, account }
     } catch (error) {
       if (!(error instanceof E_ACCOUNT_KIT_INVALID_SESSION)) throw error
       return false
@@ -121,21 +135,96 @@ export class AccountKitSessionGuard<
    *
    * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
-  async authenticate(): Promise<RealUser<UserProvider>> {
-    if (this.#pendingAuthentication) return this.#pendingAuthentication
-    if (this.authenticationAttempted) return this.getUserOrFail()
-
-    // Publish the pending attempt before the base guard emits its attempted event.
-    this.#pendingAuthentication = Promise.resolve().then(() => super.authenticate())
-    try {
-      return await this.#pendingAuthentication
-    } catch (error) {
-      this.user = undefined
-      this.isAuthenticated = false
-      throw error
-    } finally {
-      this.#pendingAuthentication = undefined
+  authenticate(): Promise<RealUser<UserProvider>> {
+    switch (this.#state.kind) {
+      case 'authenticating':
+        return this.#state.attempt
+      case 'authenticated':
+        return Promise.resolve(this.#state.user)
+      case 'unauthenticated':
+        return Promise.reject(
+          new errors.E_UNAUTHORIZED_ACCESS('Invalid or expired user session', {
+            guardDriverName: this.driverName,
+          })
+        )
+      case 'idle':
+      case 'failed': {
+        // Publish the attempt before the native guard emits its attempted event.
+        const state = {
+          kind: 'authenticating' as const,
+          attempt: Promise.resolve().then(async () => {
+            this.authenticationAttempted = false
+            try {
+              const user = await super.authenticate()
+              this.#state = { kind: 'authenticated', user, verified: state.verified }
+              return user
+            } catch (error) {
+              this.user = undefined
+              this.isAuthenticated = false
+              this.#state =
+                error instanceof errors.E_UNAUTHORIZED_ACCESS
+                  ? { kind: 'unauthenticated' }
+                  : { kind: 'failed' }
+              throw error
+            }
+          }),
+          verified: undefined as NativeSessionVerification | undefined,
+        }
+        this.#state = state
+        return state.attempt
+      }
     }
+  }
+
+  [nativeSessionVerification](): NativeSessionVerification | undefined {
+    return this.#state.kind === 'authenticated' ? this.#state.verified : undefined
+  }
+
+  /**
+   * Account Kit sign-in must establish its credential revision and registry handle.
+   *
+   * @example
+   * ```ts
+   * await kit.authentication.login(input, guard.forRequest())
+   * ```
+   */
+  async login(_user: RealUser<UserProvider>, _remember?: boolean): Promise<void> {
+    throw new InvalidArgumentsException('Use Account Kit authentication to sign in')
+  }
+
+  /**
+   * Account Kit sign-out must also end its credential and clear the session.
+   *
+   * @example
+   * ```ts
+   * await kit.authentication.revokeCredential(guard.forRequest(), undefined, await guard.current())
+   * ```
+   */
+  async logout(): Promise<void> {
+    throw new InvalidArgumentsException('Use Account Kit authentication to sign out')
+  }
+
+  async [establishNativeSession](
+    user: RealUser<UserProvider>,
+    stamp: string | null,
+    handle?: string
+  ): Promise<void> {
+    if (this.#state.kind === 'authenticating') await this.#state.attempt.catch(() => {})
+    const session = requireSession(this.#ctx, 'Account Kit authentication requires a session')
+    session.put(revisionKey, stamp ?? '')
+    if (handle) session.put(handleKey, handle)
+    else session.forget(handleKey)
+    this.#state = { kind: 'idle' }
+    this.authenticationAttempted = false
+    this.isAuthenticated = false
+    this.user = undefined
+    await super.login(user)
+  }
+
+  async [terminateNativeSession](): Promise<void> {
+    if (this.#state.kind === 'authenticating') await this.#state.attempt.catch(() => {})
+    await super.logout()
+    this.#state = { kind: 'unauthenticated' }
   }
 
   /**

@@ -128,10 +128,15 @@ test.group('managed existing-guard adapters', () => {
     assert.equal(selectedCalls, 2)
     const mismatched = { session: { config: { ...config } } } as never
     assert.throws(() => guard.forRequest(mismatched), /protectManagedSessionConfig/)
-    const original = config.stores.cookie
-    config.stores.cookie = () => new ServerStore()
-    assert.throws(() => guard.forRequest(first), /protectManagedSessionConfig/)
-    config.stores.cookie = original
+    assert.isTrue(Object.isFrozen(config))
+    assert.isTrue(Object.isFrozen(config.stores))
+    assert.throws(() => {
+      config.stores.cookie = () => new ServerStore()
+    }, TypeError)
+    assert.throws(() => {
+      config.store = 'another'
+    }, TypeError)
+    assert.doesNotThrow(() => guard.forRequest(first))
   })
   test('preserves native SessionCollection operations while validating its null-context store', async ({
     assert,

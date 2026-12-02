@@ -77,11 +77,12 @@ export default defineConfig({
   `kit.authentication.current` checks; otherwise it fails with `E_UNAUTHORIZED_ACCESS`. Read the
   signed-in model as `auth.user`. Concurrent checks share one decision. The guard exposes the
   user and emits `session_auth:authentication_succeeded` after that decision permits access.
-  Remember-me tokens are off.
+  After a transient infrastructure failure, the next check can retry. Remember-me tokens are off.
 - `auth.use('web').current()` and `auth.use('web').forRequest()` return what
   `createManagedGuard({ strategy: 'session', name: 'web', ... })` returns for the request, for
   `kit.authentication.current`, `withCurrent`, `login` and `logout`. `createManagedGuard` keeps
-  working with a guard built this way.
+  working with a guard built this way. Use these Account Kit operations for sign-in and sign-out.
+  Direct native `login()` and `logout()` calls are refused because they bypass credential tracking.
 - `authenticateAsClient(user)` creates a sign-in with the `canAccess` checks of `login`, without a
   password, and returns its session data. With the `sessionApiClient` (`@adonisjs/session`) and
   `authApiClient` (`@adonisjs/auth`) Japa plugins registered, `client.get(url).loginAs(user)`

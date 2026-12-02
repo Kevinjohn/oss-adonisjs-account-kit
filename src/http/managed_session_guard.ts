@@ -1,5 +1,8 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { E_ACCOUNT_KIT_INVALID_SESSION } from '../errors.ts'
+import type { AccountKit } from '../account_kit.ts'
+import type { CurrentAccount, CurrentAccountInput } from '../types.ts'
+import { nativeSessionVerification } from './native_session_contract.ts'
 import type { ManagedGuard } from './managed_types.ts'
 import type { ManagedSessionGuardOptions, ManagedUser } from './guard.ts'
 import { assertManagedSessionStore } from './session_store_protection.ts'
@@ -51,6 +54,17 @@ export function createSessionGuard<User>(
   return new ManagedSessionGuard(options)
 }
 
+/** Reuse a native verification made during this call by the same Account Kit instance. */
+export async function resolveManagedCurrent<Credential>(
+  guard: ManagedGuard<Credential>,
+  context: HttpContext,
+  kit: AccountKit
+): Promise<{ input: CurrentAccountInput; account?: CurrentAccount }> {
+  return guard instanceof ManagedSessionGuard
+    ? guard.currentWithAccount(context, kit)
+    : { input: await guard.current(context) }
+}
+
 class ManagedSessionGuard<User> implements ManagedGuard<undefined> {
   #options: ManagedSessionGuardOptions<User>
 
@@ -62,10 +76,40 @@ class ManagedSessionGuard<User> implements ManagedGuard<undefined> {
     this.name = options.name
   }
 
-  current: ManagedGuard<undefined>['current'] = async (context) => {
+  #readCurrent: ManagedGuard<undefined>['current'] = async (context) => {
     const ctx = context as SessionContext<User>
     assertManagedSessionStore(ctx)
-    const user = await authenticate(ctx.auth.use(this.#options.name))
+    const guard = ctx.auth.use(this.#options.name)
+    return this.#readSession(ctx, guard)
+  }
+
+  current = this.#readCurrent
+
+  async currentWithAccount(context: HttpContext, kit: AccountKit) {
+    if (this.current !== this.#readCurrent) return { input: await this.current(context) }
+    const ctx = context as SessionContext<User>
+    assertManagedSessionStore(ctx)
+    const guard = ctx.auth.use(this.#options.name)
+    const previous = guard[nativeSessionVerification]?.()
+    const input = await this.#readSession(ctx, guard)
+    const verified = guard[nativeSessionVerification]?.()
+    if (
+      verified &&
+      verified !== previous &&
+      verified.kit === kit &&
+      verified.input.userId === input.userId &&
+      verified.input.revision === input.revision &&
+      verified.input.sessionHandle === input.sessionHandle
+    )
+      return { input, account: verified.account }
+    return { input }
+  }
+
+  async #readSession(
+    ctx: SessionContext<User>,
+    guard: ReturnType<SessionContext<User>['auth']['use']>
+  ) {
+    const user = await authenticate(guard)
     await markAuthenticated(ctx.auth, this.#options.name)
     const stored = ctx.session.get(revisionKey)
     if (stored !== undefined && typeof stored !== 'string')
@@ -79,6 +123,7 @@ class ManagedSessionGuard<User> implements ManagedGuard<undefined> {
       ...(handle ? { sessionHandle: handle } : {}),
     }
   }
+
   forRequest: ManagedGuard<undefined>['forRequest'] = (context) => {
     const ctx = context as SessionContext<User>
     assertManagedSessionStore(ctx)

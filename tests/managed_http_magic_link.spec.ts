@@ -1,4 +1,7 @@
 import { test } from '@japa/runner'
+import { configProvider } from '@adonisjs/core'
+import { defineConfig, Session } from '@adonisjs/session'
+import type { ResolvedSessionConfig } from '@adonisjs/session/types'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
 import { deriveClientChallenge } from '../src/magic_link.ts'
 import { hashToken } from '../src/tokens.ts'
@@ -48,9 +51,14 @@ test.group('managed magic-link routes', (group) => {
     const call = async (
       key: string,
       body: Record<string, unknown> = {},
-      options: { token?: string; session?: ReturnType<typeof sessionStore>; csrf?: boolean } = {}
+      options: {
+        token?: string
+        session?: ReturnType<typeof sessionStore> | Session
+        csrf?: boolean
+      } = {}
     ) => {
       const ctx = context(options.token ? { token: options.token } : {})
+      ctx.containerResolver = kit.app.container.createResolver()
       Object.assign(ctx.request, {
         validateUsing: (validator: Validator) => validator.validate(body),
         ...(strategy === 'session' && options.csrf !== false ? { csrfToken: 'csrf' } : {}),
@@ -62,7 +70,7 @@ test.group('managed magic-link routes', (group) => {
     }
     const linkToken = () =>
       tokenFrom(service.recorder.calls.findLast((c) => c.method === 'magicLinkProvision')!.args[1])
-    return { service, established, call, store, linkToken }
+    return { service, established, call, store, linkToken, context }
   }
 
   const generic = { message: 'If the account exists, a sign-in link will be sent.' }
@@ -87,7 +95,7 @@ test.group('managed magic-link routes', (group) => {
     assert.equal(done.body.account.id, user.id)
     assert.notProperty(done.body.account, 'password')
     assert.deepEqual(established, [[user.id, null]])
-    assert.isFalse(store.values.has('accountKit.magicLink.verifier'))
+    assert.propertyVal(store.get('accountKit.magicLink.verifier'), 'version', 2)
     assert.equal(done.headers['Cache-Control'], 'no-store')
   })
 
@@ -151,94 +159,218 @@ test.group('managed magic-link routes', (group) => {
       [second.id, null],
       [first.id, null],
     ])
-    assert.equal(
-      (store.values.get('accountKit.magicLink.verifier') as { outstanding: number }).outstanding,
-      1
+    assert.notProperty(store.get('accountKit.magicLink.verifier'), 'outstanding')
+  })
+
+  async function nativeSessionFactory(
+    context: ReturnType<typeof fakeManagedHttp>['context'],
+    scenario: string
+  ) {
+    const config = await configProvider.resolve<ResolvedSessionConfig>(
+      kit.app,
+      defineConfig({ enabled: true, cookieName: 'session', age: '2h', store: 'memory', stores: {} })
+    )
+    if (!config) throw new Error('Session config did not resolve')
+    const emitter = await kit.app.container.make('emitter')
+    const sessionId = `account-kit-concurrent-magic-link-${scenario}`
+    async function openSession() {
+      const ctx = context()
+      Object.assign(ctx.request, { cookie: () => sessionId })
+      Object.assign(ctx.response, { cookie: () => {} })
+      const session = new Session(config!, config!.stores.memory, emitter, ctx)
+      await session.initiate(false)
+      return session
+    }
+    return openSession
+  }
+
+  test('overlapping requests with separate native session snapshots keep both issued links usable', async ({
+    assert,
+  }) => {
+    const first = await insertUser(kit, { email: 'diana.prince@example.test' })
+    const second = await insertUser(kit, { email: 'jessica.drew@example.test' })
+    const { call, service, context, established } = mount('session')
+    const openSession = await nativeSessionFactory(context, 'parallel')
+    const a = await openSession()
+    const b = await openSession()
+    assert.notStrictEqual(a, b)
+    assert.equal(a.sessionId, b.sessionId)
+    assert.isUndefined(a.get('accountKit.magicLink.verifier'))
+    assert.isUndefined(b.get('accountKit.magicLink.verifier'))
+
+    const responses = await Promise.all([
+      call('POST /api/v1/auth/magic-link', { email: first.email }, { session: a }),
+      call('POST /api/v1/auth/magic-link', { email: second.email }, { session: b }),
+    ])
+    assert.deepEqual(
+      responses.map(({ status }) => status),
+      [202, 202]
+    )
+    // Persist both independent snapshots in the same store, with the second write winning.
+    await a.commit()
+    await b.commit()
+    const tokens = service.recorder.calls
+      .filter(({ method }) => method === 'magicLinkProvision')
+      .map(({ args }) => tokenFrom(args[1]))
+    assert.lengthOf(tokens, 2)
+    for (const token of tokens) {
+      const redemption = await openSession()
+      const done = await call(
+        'POST /api/v1/auth/magic-link/:token',
+        {},
+        { token, session: redemption }
+      )
+      assert.equal(done.status, 200)
+      await redemption.commit()
+    }
+    assert.sameMembers(
+      established.map((item) => (item as [UserId])[0]),
+      [first.id, second.id]
     )
   })
 
-  test('two outstanding links clean up after both completions', async ({ assert }) => {
-    const first = await insertUser(kit)
-    const second = await insertUser(kit, { email: 'other@example.test' })
-    const { call, store, linkToken } = mount('session')
-    await call('POST /api/v1/auth/magic-link', { email: first.email })
-    const firstToken = linkToken()
-    await call('POST /api/v1/auth/magic-link', { email: second.email })
-    const secondToken = linkToken()
-    const completion4 = await call(
-      'POST /api/v1/auth/magic-link/:token',
-      {},
-      { token: secondToken }
-    )
-    assert.equal(completion4.status, 200)
-    const completion5 = await call('POST /api/v1/auth/magic-link/:token', {}, { token: firstToken })
-    assert.equal(completion5.status, 200)
-    assert.isFalse(store.values.has('accountKit.magicLink.verifier'))
-  })
-
-  test('reissue replaces its proof while retaining a bounded binding until expiry', async ({
+  test('a delayed older session save cannot shorten the lifetime of a newer link', async ({
     assert,
     cleanup,
   }) => {
     const originalNow = Date.now
-    let now = originalNow()
+    const start = originalNow()
+    let now = start
     Date.now = () => now
     cleanup(() => {
       Date.now = originalNow
     })
-    const user = await insertUser(kit)
+    const first = await insertUser(kit, { email: 'diana.prince@example.test' })
+    const second = await insertUser(kit, { email: 'jessica.drew@example.test' })
+    const { call, service, context, linkToken, established } = mount('session', {
+      expiresIn: { magicLink: '2m' },
+    })
+    const openSession = await nativeSessionFactory(context, 'reverse')
+    const older = await openSession()
+    const newer = await openSession()
+    assert.equal(older.sessionId, newer.sessionId)
+    assert.isUndefined(older.get('accountKit.magicLink.verifier'))
+    assert.isUndefined(newer.get('accountKit.magicLink.verifier'))
+
+    const oldRequest = await call(
+      'POST /api/v1/auth/magic-link',
+      { email: first.email },
+      { session: older }
+    )
+    assert.equal(oldRequest.status, 202)
+    const oldToken = linkToken()
+    now = start + 60_000
+    const newRequest = await call(
+      'POST /api/v1/auth/magic-link',
+      { email: second.email },
+      { session: newer }
+    )
+    assert.equal(newRequest.status, 202)
+    const newToken = linkToken()
+    // Both requests opened the session before either wrote. The older response saves last.
+    await newer.commit()
+    await older.commit()
+
+    now = start + 150_000
+    assert.isFalse(await service.account.magicLink.inspect({ token: oldToken }))
+    assert.isTrue(await service.account.magicLink.inspect({ token: newToken }))
+    const active = await call(
+      'POST /api/v1/auth/magic-link/:token',
+      {},
+      {
+        token: newToken,
+        session: await openSession(),
+      }
+    )
+    assert.equal(active.status, 200)
+    const retired = await call(
+      'POST /api/v1/auth/magic-link/:token',
+      {},
+      {
+        token: oldToken,
+        session: await openSession(),
+      }
+    )
+    assert.equal(retired.status, 400)
+    assert.deepEqual(established, [[second.id, null]])
+  })
+
+  test('reissue replaces its proof and the persisted link owns expiry', async ({
+    assert,
+    cleanup,
+  }) => {
+    const originalNow = Date.now
+    const start = originalNow()
+    let now = start
+    Date.now = () => now
+    cleanup(() => {
+      Date.now = originalNow
+    })
+    const user = await insertUser(kit, { email: 'diana.prince@example.test' })
     const { call, store, linkToken, service } = mount('session', { expiresIn: { magicLink: '2m' } })
     await call('POST /api/v1/auth/magic-link', { email: user.email })
     const replaced = linkToken()
-    const initial = store.values.get('accountKit.magicLink.verifier') as {
-      verifier: string
-      expiresAt: number
-    }
-    assert.equal(initial.expiresAt, now + 120_000)
-    now += 30_000
+    const binding = store.get('accountKit.magicLink.verifier')
+    now = start + 30_000
     await call('POST /api/v1/auth/magic-link', { email: user.email })
     const live = linkToken()
-    const extended = store.values.get('accountKit.magicLink.verifier') as typeof initial
-    assert.equal(extended.verifier, initial.verifier)
-    assert.equal(extended.expiresAt, now + 120_000)
+    assert.deepEqual(store.get('accountKit.magicLink.verifier'), binding)
     assert.isFalse(await service.account.magicLink.inspect({ token: replaced }))
-    const completion6 = await call('POST /api/v1/auth/magic-link/:token', {}, { token: live })
-    assert.equal(completion6.status, 200)
-    assert.isTrue(store.values.has('accountKit.magicLink.verifier'))
-    now = extended.expiresAt
-    const completion7 = await call('POST /api/v1/auth/magic-link/:token', {}, { token: live })
-    assert.equal(completion7.status, 400)
-    assert.isFalse(store.values.has('accountKit.magicLink.verifier'))
+    now = start + 150_000
+    const done = await call('POST /api/v1/auth/magic-link/:token', {}, { token: live })
+    assert.equal(done.status, 400)
+    assert.deepEqual(store.get('accountKit.magicLink.verifier'), binding)
   })
 
-  test('legacy verifier strings complete directly and survive adoption by another request', async ({
+  test('an existing dated browser binding can redeem only within its stored deadline', async ({
+    assert,
+    cleanup,
+  }) => {
+    const originalNow = Date.now
+    const start = originalNow()
+    let now = start
+    Date.now = () => now
+    cleanup(() => {
+      Date.now = originalNow
+    })
+    const first = await insertUser(kit, { email: 'diana.prince@example.test' })
+    const second = await insertUser(kit, { email: 'jessica.drew@example.test' })
+    const { call, store, linkToken, service } = mount('session', { expiresIn: { magicLink: '2m' } })
+    await call('POST /api/v1/auth/magic-link', { email: first.email })
+    const firstToken = linkToken()
+    await call('POST /api/v1/auth/magic-link', { email: second.email })
+    const secondToken = linkToken()
+    const { verifier } = store.get('accountKit.magicLink.verifier') as { verifier: string }
+    store.put('accountKit.magicLink.verifier', {
+      verifier,
+      expiresAt: start + 30_000,
+      outstanding: 2,
+    })
+
+    const within = await call('POST /api/v1/auth/magic-link/:token', {}, { token: firstToken })
+    assert.equal(within.status, 200)
+    now = start + 30_000
+    assert.isTrue(await service.account.magicLink.inspect({ token: secondToken }))
+    const expired = await call('POST /api/v1/auth/magic-link/:token', {}, { token: secondToken })
+    assert.equal(expired.status, 400)
+    assert.isFalse(store.values.has('accountKit.magicLink.verifier'))
+    assert.isTrue(await service.account.magicLink.inspect({ token: secondToken }))
+  })
+
+  test('a legacy verifier without a deadline is cleared without consuming its link', async ({
     assert,
   }) => {
-    const first = await insertUser(kit)
-    const second = await insertUser(kit, { email: 'legacy-other@example.test' })
-    const { call, store, linkToken } = mount('session')
-    for (const adopt of [false, true]) {
-      await call('POST /api/v1/auth/magic-link', { email: first.email })
-      const token = linkToken()
-      const binding = store.values.get('accountKit.magicLink.verifier') as { verifier: string }
-      store.put('accountKit.magicLink.verifier', binding.verifier)
-      let otherToken: string | undefined
-      if (adopt) {
-        await call('POST /api/v1/auth/magic-link', { email: second.email })
-        otherToken = linkToken()
-      }
-      const completion8 = await call('POST /api/v1/auth/magic-link/:token', {}, { token })
-      assert.equal(completion8.status, 200)
-      if (otherToken) {
-        const completion9 = await call(
-          'POST /api/v1/auth/magic-link/:token',
-          {},
-          { token: otherToken }
-        )
-        assert.equal(completion9.status, 200)
-      }
-      assert.isFalse(store.values.has('accountKit.magicLink.verifier'))
-    }
+    const user = await insertUser(kit, { email: 'diana.prince@example.test' })
+    const { call, store, linkToken, service } = mount('session')
+    await call('POST /api/v1/auth/magic-link', { email: user.email })
+    const token = linkToken()
+    const binding = store.get('accountKit.magicLink.verifier') as { verifier: string }
+    store.put('accountKit.magicLink.verifier', binding.verifier)
+
+    const done = await call('POST /api/v1/auth/magic-link/:token', {}, { token })
+    assert.equal(done.status, 400)
+    assert.isFalse(store.values.has('accountKit.magicLink.verifier'))
+    assert.isTrue(await service.account.magicLink.inspect({ token }))
   })
 
   test('a failed completion keeps the session verifier for the live link', async ({ assert }) => {

@@ -8,7 +8,7 @@ import type { ManagedEndpointName } from './routes.ts'
 import type { ManagedSocialExtension } from './social.ts'
 import { socialPasswordProofValidator, socialUnlinkValidator } from './validators.ts'
 import { requirePositiveId } from './positive_id.ts'
-import { getOptionalSession } from './session_access.ts'
+import { readManagedMethod } from './last_used_method.ts'
 
 export interface SocialRequest<Credential> {
   name: ManagedEndpointName
@@ -37,12 +37,7 @@ function projectSocialIdentity(identity: {
 
 export const managedSocialAccountHandlers = {
   'auth.methods': async ({ context, extension }) => {
-    const stored = getOptionalSession(context)?.get('accountKit.social.lastUsedMethod')
-    const hinted = extension.lastUsedMethod ? await extension.lastUsedMethod(context) : stored
-    const lastUsedMethod =
-      hinted === 'password' || extension.providers.includes(hinted as SocialProviderName)
-        ? hinted
-        : null
+    const lastUsedMethod = await readManagedMethod(context, extension)
     return context.response.ok({
       providers: extension.providers,
       lastUsedMethod,

@@ -13,6 +13,7 @@ import {
   translate,
 } from './response_helpers.ts'
 import { signupValidator } from './validators.ts'
+import { rememberManagedMethod } from './last_used_method.ts'
 
 /** @throws {AggregateError} If registration transaction work and cleanup fail before a commit is confirmed. */
 async function signUp<Credential>({
@@ -21,6 +22,7 @@ async function signUp<Credential>({
   kit,
   options,
   representIssued,
+  methodsEnabled,
 }: ManagedRequest<Credential>): Promise<unknown> {
   const { request, response } = context
   // The body can carry a bearer token; no cache may keep it.
@@ -84,6 +86,7 @@ async function signUp<Credential>({
     logRecoveryDiagnostic(context, route.name, 'authentication_failed')
     return response.created({ registered: true, authenticated: false })
   }
+  if (methodsEnabled) await rememberManagedMethod(context, 'password', options.extensions?.social)
   return response.created(await renderIssuedAccountBody({ options, representIssued }, result))
 }
 

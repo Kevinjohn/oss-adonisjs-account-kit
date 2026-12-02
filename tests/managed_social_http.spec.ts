@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto'
 import { test } from '@japa/runner'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { AccountKit } from '../src/account_kit.ts'
-import { E_ACCOUNT_KIT_POST_COMMIT } from '../src/errors.ts'
+import {
+  E_ACCOUNT_KIT_POST_COMMIT,
+  E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID,
+} from '../src/errors.ts'
 import type { ManagedGuard } from '../src/http/managed.ts'
 import { executeManagedSocial, rememberManagedMethod } from '../src/http/social.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
@@ -12,6 +15,7 @@ import { clientChallenge, provider, verifier } from './helpers/social_identity.t
 import { fakeManagedHttp, sessionStore, stubGuard } from './helpers/managed_http_fakes.ts'
 
 type SocialAuthentication = AccountKit['socialAuthentication']
+const serverVerifier = 'v'.repeat(43)
 
 function context(body: Record<string, unknown> = {}, params: Record<string, string> = {}) {
   const session = sessionStore()
@@ -43,13 +47,19 @@ function guard(
 function seedSessionState(
   ctx: HttpContext,
   state: string,
-  value: { verifier: string; intent: string; provider: string; expiresAt?: number }
+  value: {
+    verifier: string
+    intent: string
+    provider: string
+    expiresAt?: number
+    phase?: 'continuation'
+  }
 ): void {
   const key = `accountKit.social.${createHash('sha256').update(state).digest('hex')}`
   const expiresAt = value.expiresAt ?? Date.now() + 10 * 60 * 1000
   const session = (ctx as unknown as { session: { put(key: string, value: unknown): void } })
     .session
-  session.put(key, { ...value, expiresAt })
+  session.put(key, { phase: 'oauth_state', ...value, expiresAt })
   session.put('accountKit.social.pendingStates', [{ key, expiresAt }])
 }
 
@@ -170,7 +180,7 @@ test.group('managed social HTTP', () => {
   }) => {
     const ctx = context({ state: 'callback-state', code: 'provider-code' }, { provider: 'google' })
     seedSessionState(ctx, 'callback-state', {
-      verifier: 'server-verifier',
+      verifier: serverVerifier,
       intent: 'login',
       provider: 'google',
     })
@@ -187,7 +197,7 @@ test.group('managed social HTTP', () => {
         return { kind: 'handoff', status: 'linked', userId: 7, handoffCode: 'once' }
       },
       redeemHandoff: async (input: { verifier: string; code: string }) => {
-        assert.equal(input.verifier, 'server-verifier')
+        assert.equal(input.verifier, serverVerifier)
         assert.equal(input.code, 'once')
         return { account: { id: 7, active: true }, credential: { opaque: 'never-in-JSON' } }
       },
@@ -248,7 +258,8 @@ test.group('managed social HTTP', () => {
   }) => {
     const ctx = context({ continuation: 'continuation-state', email: 'new@example.test' })
     seedSessionState(ctx, 'continuation-state', {
-      verifier: 'server-verifier',
+      phase: 'continuation',
+      verifier: serverVerifier,
       intent: 'login',
       provider: 'google',
     })
@@ -261,7 +272,7 @@ test.group('managed social HTTP', () => {
         handoffCode: 'once',
       }),
       redeemHandoff: async (input: { verifier: string; code: string }) => {
-        assert.equal(input.verifier, 'server-verifier')
+        assert.equal(input.verifier, serverVerifier)
         assert.equal(input.code, 'once')
         return { account: { id: 7, active: true }, credential: { opaque: 'never-in-JSON' } }
       },
@@ -295,7 +306,7 @@ test.group('managed social HTTP', () => {
     const ctx = context({ state: 'begin-state', code: 'provider-code' }, { provider: 'google' })
     // The begin state has a minute left; the continuation must not inherit that deadline.
     seedSessionState(ctx, 'begin-state', {
-      verifier: 'server-verifier',
+      verifier: serverVerifier,
       intent: 'login',
       provider: 'google',
       expiresAt: Date.now() + 60_000,
@@ -322,12 +333,42 @@ test.group('managed social HTTP', () => {
     assert.isAtLeast(stored.expiresAt, before + 10 * 60 * 1000)
   })
 
+  test('consumed browser OAuth state is forgotten when a follow-up throws', async ({ assert }) => {
+    const state = 'callback-state'
+    const ctx = context({ state, code: 'provider-code' }, { provider: 'google' })
+    seedSessionState(ctx, state, { verifier: serverVerifier, intent: 'login', provider: 'google' })
+    const key = `accountKit.social.${createHash('sha256').update(state).digest('hex')}`
+    const failure = new E_ACCOUNT_KIT_POST_COMMIT('Provider signup committed')
+    let called = 0
+    const service = {
+      callback: async () => {
+        called++
+        throw failure
+      },
+    } as unknown as SocialAuthentication
+    const run = () =>
+      executeManagedSocial({
+        name: 'auth.oauth.callback',
+        context: ctx,
+        social: service,
+        guard: guard(),
+        extension: social,
+      })
+
+    await assert.rejects(run, E_ACCOUNT_KIT_POST_COMMIT)
+    assert.isUndefined(
+      (ctx as HttpContext & { session: ReturnType<typeof sessionStore> }).session.get(key)
+    )
+    await assert.rejects(run, E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID)
+    assert.equal(called, 1)
+  })
+
   test('session callback rejects a provider different from the initiating transaction', async ({
     assert,
   }) => {
     const ctx = context({ state: 'callback-state', code: 'provider-code' }, { provider: 'google' })
     seedSessionState(ctx, 'callback-state', {
-      verifier: 'server-verifier',
+      verifier: serverVerifier,
       intent: 'login',
       provider: 'github',
     })

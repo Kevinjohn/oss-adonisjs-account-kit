@@ -2,15 +2,26 @@ import { createHash } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import { E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID } from '../errors.ts'
 import { isSocialProviderName } from '../social_providers.ts'
+import { isSocialIntent } from '../social_enums.ts'
+import { isClientVerifier } from '../client_challenge.ts'
 import type { SocialIntent, SocialProviderName } from '../types.ts'
 import { requireSession, type SessionStore } from './session_access.ts'
 
-export interface SessionSocialState {
+export type SessionSocialState = {
   verifier: string
-  intent: SocialIntent
   provider: SocialProviderName
   expiresAt: number
-}
+} & ({ phase: 'oauth_state'; intent: SocialIntent } | { phase: 'continuation' })
+
+type SavedState<Phase extends SessionSocialState['phase']> = Extract<
+  SessionSocialState,
+  { phase: Phase }
+>
+type RememberedState = {
+  [Phase in SessionSocialState['phase']]: Omit<SavedState<Phase>, 'expiresAt'> & {
+    expiresAt?: number
+  }
+}[SessionSocialState['phase']]
 
 interface PendingSessionState {
   key: string
@@ -53,7 +64,7 @@ function pruneAndListPendingStates(store: SessionStore): PendingSessionState[] {
 export function rememberSessionState(
   context: HttpContext,
   state: string,
-  value: Omit<SessionSocialState, 'expiresAt'> & { expiresAt?: number }
+  value: RememberedState
 ): void {
   const store = requireSocialSession(context)
   const key = deriveSocialStateKey(state)
@@ -77,20 +88,26 @@ export function forgetSessionState(context: HttpContext, state: string): void {
   )
 }
 
-export function requireSessionState(context: HttpContext, state: string): SessionSocialState {
+export function requireSessionState<Phase extends SessionSocialState['phase']>(
+  context: HttpContext,
+  state: string,
+  phase: Phase
+): SavedState<Phase> {
   const store = requireSocialSession(context)
   const pending = pruneAndListPendingStates(store)
   const key = deriveSocialStateKey(state)
-  const stored = pending.some((item) => item.key === key) ? store.get(key) : undefined
+  const value = pending.some((item) => item.key === key) ? store.get(key) : undefined
+  const stored = value && typeof value === 'object' ? (value as Partial<SessionSocialState>) : null
   if (
     !stored ||
-    typeof stored !== 'object' ||
-    typeof (stored as SessionSocialState).verifier !== 'string' ||
-    typeof (stored as SessionSocialState).intent !== 'string' ||
-    !isSocialProviderName((stored as SessionSocialState).provider) ||
-    typeof (stored as SessionSocialState).expiresAt !== 'number' ||
-    (stored as SessionSocialState).expiresAt <= Date.now()
+    stored.phase !== phase ||
+    !isClientVerifier(stored.verifier) ||
+    !isSocialProviderName(stored.provider) ||
+    typeof stored.expiresAt !== 'number' ||
+    !Number.isFinite(stored.expiresAt) ||
+    stored.expiresAt <= Date.now() ||
+    (stored.phase === 'oauth_state' && !isSocialIntent(stored.intent))
   )
     throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
-  return stored as SessionSocialState
+  return stored as SavedState<Phase>
 }
