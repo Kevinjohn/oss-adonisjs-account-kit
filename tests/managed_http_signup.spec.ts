@@ -10,7 +10,7 @@ import {
 } from '../src/errors.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
 import { useTestApp } from './helpers/app.ts'
-import { makeService } from './helpers/fakes.ts'
+import { makeService, tokenFrom } from './helpers/fakes.ts'
 import { fakeManagedHttp, stubGuard } from './helpers/managed_http_fakes.ts'
 
 test.group('managed signup admission', (group) => {
@@ -559,5 +559,151 @@ test.group('managed HTTP dispatch', () => {
       },
     })
     assert.deepEqual(logged, [{ operation: 'auth.signup', outcome: 'representation_failed' }])
+  })
+})
+
+test.group('managed email-first signup and confirm-only verification', (group) => {
+  const db = useTestApp(group)
+
+  test('managed signup supports passwordless email-first registration via custom validator', async ({
+    assert,
+  }) => {
+    const { router, routes, context } = fakeManagedHttp()
+    const { account, recorder } = makeService(db, {
+      enabled: ['registration', 'emailVerification'],
+      authentication: { strategy: 'session', guard: 'web' },
+      registration: { availability: 'open' },
+    })
+    let loginAttempts = 0
+    new ManagedRoutes().register(router, {
+      prefix: '/api/v1',
+      kit: async () => account,
+      guard: stubGuard({
+        forRequest: () => {
+          loginAttempts++
+          return {
+            strategy: 'session',
+            name: 'web',
+            establish: async () => 'session',
+            terminate: async () => {},
+          }
+        },
+      }),
+      enabled: ['registration', 'emailVerification'],
+      extensions: {
+        registration: {
+          validate: async () => ({ email: 'email-first@example.test' }),
+        },
+      },
+    })
+
+    const ctx = context()
+    Object.assign(ctx.request, { csrfToken: 'proof' })
+    const result = await routes.get('POST /api/v1/auth/signup')!(ctx)
+    assert.deepEqual(result, {
+      status: 201,
+      body: { registered: true, authenticated: false },
+    })
+    assert.equal(loginAttempts, 0)
+    assert.lengthOf(recorder.calls, 1)
+  })
+
+  test('managed signup with hideAccountExistence returns 202 for passwordless registration', async ({
+    assert,
+  }) => {
+    const { router, routes, context } = fakeManagedHttp()
+    const { account } = makeService(db, {
+      enabled: ['registration', 'emailVerification'],
+      authentication: { strategy: 'session', guard: 'web' },
+      registration: { availability: 'open' },
+    })
+    new ManagedRoutes().register(router, {
+      prefix: '/api/v1',
+      kit: async () => account,
+      guard: stubGuard(),
+      enabled: ['registration', 'emailVerification'],
+      extensions: {
+        registration: {
+          hideAccountExistence: true,
+          validate: async () => ({ email: 'hidden-email-first@example.test' }),
+        },
+      },
+    })
+
+    const ctx = context()
+    Object.assign(ctx.request, { csrfToken: 'proof' })
+    const result = (await routes.get('POST /api/v1/auth/signup')!(ctx)) as {
+      status: number
+      body: { message: string }
+    }
+    assert.equal(result.status, 202)
+    assert.isString(result.body.message)
+  })
+
+  test('managed email verification in confirm-only mode accepts empty body, keeps session active, and rejects password', async ({
+    assert,
+  }) => {
+    const { router, routes, context } = fakeManagedHttp()
+    const { account, recorder } = makeService(db, {
+      enabled: ['registration', 'emailVerification'],
+      authentication: { strategy: 'session', guard: 'web' },
+      registration: { availability: 'open' },
+      emailVerification: { completionMode: 'confirm-only' },
+    })
+    let sessionRevision: string | null = null
+    const guard = stubGuard({
+      forRequest: () => ({
+        strategy: 'session',
+        name: 'web',
+        establish: async (_user, revision) => {
+          sessionRevision = revision
+          return revision
+        },
+        terminate: async () => {},
+      }),
+    })
+    new ManagedRoutes().register(router, {
+      prefix: '/api/v1',
+      kit: async () => account,
+      guard,
+      enabled: ['registration', 'emailVerification'],
+    })
+
+    const registered = await account.registration.register({
+      email: 'managed-confirm@example.test',
+      password: 'Password123',
+    })
+    await account.authentication.login(
+      { email: registered.email, password: 'Password123', clientKey: 'client-1' },
+      guard.forRequest(context())
+    )
+    const token = tokenFrom(recorder.calls[0].args[1])
+
+    // Posting a password in confirm-only mode returns 422 without consuming the token.
+    const withPasswordCtx = context({ token })
+    Object.assign(withPasswordCtx.request, {
+      csrfToken: 'proof',
+      input: (key: string) => (key === 'password' ? 'UnexpectedPassword123' : undefined),
+    })
+    const rejected = (await routes.get('POST /api/v1/auth/email-verification/:token')!(
+      withPasswordCtx
+    )) as { status: number }
+    assert.equal(rejected.status, 422)
+    assert.isTrue(await account.emailVerification.inspect({ token }))
+
+    // Empty body completes verification and leaves the existing session active.
+    const emptyCtx = context({ token })
+    Object.assign(emptyCtx.request, {
+      csrfToken: 'proof',
+      input: () => undefined,
+    })
+    const verified = await routes.get('POST /api/v1/auth/email-verification/:token')!(emptyCtx)
+    assert.deepEqual(verified, { status: 200, body: { verified: true } })
+
+    const active = await account.authentication.requireActive({
+      userId: registered.id,
+      revision: sessionRevision,
+    })
+    assert.isTrue(active.active)
   })
 })

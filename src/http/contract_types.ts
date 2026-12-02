@@ -22,7 +22,8 @@ export interface ManagedRequestBodies {
   /** `verifier` is required for access-token guards; session guards read it from the session. */
   'auth.magicLink.complete': { verifier?: string }
   'auth.emailVerification.inspect': undefined
-  'auth.emailVerification.complete': { password: string; passwordConfirmation: string }
+  /** `undefined` when `emailVerification.completionMode` is `'confirm-only'`. */
+  'auth.emailVerification.complete': { password: string; passwordConfirmation: string } | undefined
   'auth.invitation.inspect': undefined
   'auth.invitation.accept': {
     password: string

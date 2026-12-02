@@ -92,8 +92,11 @@ disabled; applications select either explicitly. Every configuration supplies
 `registration.availability`, even when registration is disabled. Configuration validates callbacks needed by enabled capabilities only;
 calling an operation from a disabled capability rejects with `E_ACCOUNT_KIT_CAPABILITY_DISABLED`.
 An `emailVerification`-only adapter needs `findById`, `markEmailVerified`, and `setPassword`, but
-does not need `setEmail`. Inactive activation replaces the earlier password with a fresh one;
-active-account email changes retain their separate proof behaviour.
+does not need `setEmail`. By default (`emailVerification.completionMode: 'set-password'`), inactive
+activation sets a fresh password and revokes prior sessions; with `completionMode: 'confirm-only'`,
+activation confirms the address without changing the password or revoking sessions. Active-account
+email changes retain their separate proof behaviour. See
+[choosing a signup and verification flow](registration.md#choosing-a-signup-and-verification-flow).
 
 The service methods accept structured inputs. `emailVerification.send` returns `'sent'` when a
 current activation link is available. After successful delivery, requests during the one-minute
@@ -109,7 +112,7 @@ const user = await kit.passwordReset.reset({ token, password })
 
 await kit.emailVerification.send({ userId })
 const activationValid = await kit.emailVerification.inspect({ token })
-await kit.emailVerification.complete({ token, password: freshPassword })
+await kit.emailVerification.complete({ token, password: freshPassword }) // omit password in 'confirm-only' mode
 
 const invitation = await kit.invitations.send({ actorId, email, role, scope })
 const page = await kit.invitations.list({ actorId, limit: 25, scope })
@@ -158,9 +161,10 @@ remains redeemable. A later successful issuance rotates the user's token and inv
 predecessor.
 
 Inspection checks that the proof still belongs to the account's current address without consuming
-it. Reset and activation completion each consume their proof under the account lock. An activation
-link also requires a new password, so claiming an inactive account replaces the earlier password
-and invokes the configured credential revocation hook.
+it. Reset and activation completion each consume their proof under the account lock. In the default
+`'set-password'` mode, activation completion also requires a new password, replaces any earlier
+password, and invokes the configured credential revocation hook; in `'confirm-only'` mode, it
+confirms the address while preserving the existing password and active sessions.
 
 ### A resend within one minute keeps the same acknowledgement
 
@@ -171,7 +175,8 @@ pending address, or one after proof expiry rotates the
 single-use proof. Requesting the
 confirmed address cancels a distinct pending change and deletes its proof; a new pending address
 supersedes the previous one. An inactive account changing its address updates both email columns,
-sends an activation link, and stays inactive until that link is submitted with a new password.
+sends an activation link, and stays inactive until that link is completed (with a new password in
+`'set-password'` mode, or without a password in `'confirm-only'` mode).
 `inspect` and `inspectEmailChange` are read-only checks for browser navigation; submit the link
 through the corresponding completion method after an explicit user action.
 

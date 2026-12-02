@@ -219,8 +219,9 @@ export class AccountKit {
   /** Self-service signup, for `registration`. */
   readonly registration = {
     /**
-     * Creates an account and sends its activation link. In application mode pass a trusted
-     * `admit` callback that resolves to allow signup or throws to reject it.
+     * Creates an account and sends its activation link. `password` may be omitted only when
+     * `emailVerification` is enabled with `completionMode: 'set-password'`. In application mode
+     * pass a trusted `admit` callback that resolves to allow signup or throws to reject it.
      *
      * @example
      * ```ts
@@ -354,7 +355,9 @@ export class AccountKit {
     inspect: (input: VerificationInspectInput): Promise<boolean> =>
       this.#runEnabledCapability('emailVerification', () => inspectVerification(this.#deps, input)),
     /**
-     * Uses the link once, confirms the address and sets the password.
+     * Uses the link once and confirms the address. In `'set-password'` mode (default), sets the
+     * password and revokes prior sessions; in `'confirm-only'` mode, preserves the existing
+     * password and active sessions.
      *
      * @example
      * ```ts

@@ -35,7 +35,7 @@ async function signUp<Credential>({
   const input = registration?.validate
     ? await registration.validate(context)
     : await request.validateUsing(signupValidator)
-  if (!kit.managedHttp.passwordAllowed(input.password))
+  if (input.password !== undefined && !kit.managedHttp.passwordAllowed(input.password))
     return sendPasswordRulesErrorResponse(context, 'password')
   try {
     const signup = {
@@ -71,6 +71,8 @@ async function signUp<Credential>({
         'If a new account can be created, check your email for an activation link.'
       ),
     })
+  if (input.password === undefined)
+    return response.created({ registered: true, authenticated: false })
   let result: { account: CurrentAccount; credential: Credential }
   try {
     result = await kit.authentication.login(

@@ -19,6 +19,9 @@ export function createManagedHttp(deps: Dependencies) {
     },
     /** Whether `value` is a string that meets the configured password policy. */
     passwordAllowed: isPasswordAllowed,
+    /** How `emailVerification.complete` activates an account. */
+    emailVerificationCompletionMode:
+      deps.config.emailVerification?.completionMode ?? 'set-password',
     /** Checks that the configured availability permits this route's admission policy. */
     assertPublicRegistration: (hasAdmission: boolean): void =>
       assertRegistrationAvailable(deps.config, hasAdmission),

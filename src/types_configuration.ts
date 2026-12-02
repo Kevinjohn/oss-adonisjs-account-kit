@@ -147,6 +147,22 @@ export interface AccountKitConfig {
   onAccountDeletingTransaction?: (user: AccountUser, trx: Trx) => Promise<void>
   /** Options for `accountDeletion`. */
   accountDeletion?: AccountDeletionConfig
+  /** Options for `emailVerification`. */
+  emailVerification?: EmailVerificationConfig
+}
+
+/** How `emailVerification.complete` activates an account. */
+export type EmailVerificationCompletionMode = 'set-password' | 'confirm-only'
+
+/** Options for `emailVerification`. */
+export interface EmailVerificationConfig {
+  /**
+   * `'set-password'` (default): activation requires a password, overwrites any earlier
+   * password, and revokes prior sessions/tokens.
+   * `'confirm-only'`: activation confirms the address without changing the password or
+   * revoking active sessions.
+   */
+  completionMode?: EmailVerificationCompletionMode
 }
 
 /** Options for `accountDeletion`. */
@@ -268,6 +284,7 @@ export interface ResolvedConfig extends Omit<
   | 'passwordPolicy'
   | 'sessionManagement'
   | 'accountDeletion'
+  | 'emailVerification'
 > {
   users: UsersAdapter
   enabled: Capability[]
@@ -292,6 +309,7 @@ export interface ResolvedConfig extends Omit<
   passwordPolicy: PasswordRules
   sessionManagement: SessionManagementConfig & { idleExpiry: string | number }
   accountDeletion: Required<AccountDeletionConfig>
+  emailVerification: Required<EmailVerificationConfig>
 }
 
 /**

@@ -23,7 +23,7 @@ import { signupValidator } from '../src/http/validators.ts'
 import type { CurrentAccount } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { insertUser, makeService, tokenFrom } from './helpers/fakes.ts'
-import { fakeManagedHttp } from './helpers/managed_http_fakes.ts'
+import { fakeManagedHttp, stubGuard } from './helpers/managed_http_fakes.ts'
 import { allCapabilities, conformance } from './helpers/openapi.ts'
 
 type Strategy = 'session' | 'access_tokens'
@@ -519,5 +519,58 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
       ),
       []
     )
+  })
+
+  test('confirm-only email verification handler responses conform to the confirm-only OpenAPI document', async ({
+    assert,
+  }) => {
+    const { account, recorder } = makeService(app, {
+      enabled: ['registration', 'emailVerification'],
+      registration: { availability: 'open' },
+      authentication: { strategy: 'session', guard: 'web' },
+      emailVerification: { completionMode: 'confirm-only' },
+    })
+    const { router, routes, context } = fakeManagedHttp()
+    const managed = new ManagedRoutes()
+    managed.register(router, {
+      prefix: '/api/v1',
+      kit: async () => account,
+      guard: stubGuard(),
+      enabled: ['emailVerification'],
+    })
+    const document = generateManagedOpenApi({
+      registration: managed.registration(router)!,
+      info: { title: 'Confirm-Only Accounts', version: '1.0.0' },
+      emailVerificationCompletionMode: 'confirm-only',
+    })
+
+    await account.registration.register({
+      email: 'conformance-confirm@example.test',
+      password: 'Password123',
+    })
+    const token = tokenFrom(recorder.calls[0].args[1])
+
+    const rejectedCtx = context({ token })
+    Object.assign(rejectedCtx.request, {
+      csrfToken: 'proof',
+      input: (key: string) => (key === 'password' ? 'Unexpected123' : undefined),
+    })
+    const rejected = (await routes.get('POST /api/v1/auth/email-verification/:token')!(
+      rejectedCtx
+    )) as { status: number; body: unknown }
+    assert.equal(rejected.status, 422)
+    assert.deepEqual(conformance(document, 'auth.emailVerification.complete', rejected), [])
+
+    const okCtx = context({ token })
+    Object.assign(okCtx.request, {
+      csrfToken: 'proof',
+      input: () => undefined,
+    })
+    const ok = (await routes.get('POST /api/v1/auth/email-verification/:token')!(okCtx)) as {
+      status: number
+      body: unknown
+    }
+    assert.equal(ok.status, 200)
+    assert.deepEqual(conformance(document, 'auth.emailVerification.complete', ok), [])
   })
 })

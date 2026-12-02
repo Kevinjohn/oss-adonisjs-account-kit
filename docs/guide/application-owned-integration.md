@@ -265,11 +265,16 @@ the provided `trx`. Do not put package writes inside an application-wide transac
 external services from transaction callbacks. The [registration guide](registration.md) and
 [authentication guide](authentication.md) describe these service contracts.
 
-Activation completion uses `emailVerification.complete({ token, password })`: the address owner
-sets a fresh password, replacing the pre-verification password. The selected guard adapter then
-rejects credentials issued before that proof. Apply `ActiveAccountMiddleware` to routes that
-require an active account. The new-password ceiling applies across registration, reset, invitation
-acceptance, activation, and password changes; login remains compatible with existing passwords.
+In the default `'set-password'` mode, activation completion uses
+`emailVerification.complete({ token, password })`: the address owner sets a fresh password,
+replacing any pre-verification password, and the selected guard adapter rejects credentials issued
+before that proof. With `emailVerification.completionMode: 'confirm-only'`, activation uses
+`emailVerification.complete({ token })` without changing the password or revoking active sessions;
+the existing limited session becomes active on the next request. See
+[choosing a signup and verification flow](registration.md#choosing-a-signup-and-verification-flow).
+Apply `ActiveAccountMiddleware` to routes that require an active account. The new-password ceiling
+applies across registration, reset, invitation acceptance, activation, and password changes; login
+remains compatible with existing passwords.
 
 The application owns notification transport. Maintained AdonisJS Mail callbacks use `sendLater`
 after the account operation commits; this queues according to the application's Mail transport,

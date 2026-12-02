@@ -467,4 +467,90 @@ test.group('registration', (group) => {
       E_ACCOUNT_KIT_INVALID_INPUT
     )
   })
+
+  test('passwordless email-first registration works when emailVerification is enabled in set-password mode', async ({
+    assert,
+  }) => {
+    const { account, recorder } = makeService(kit, {
+      enabled: ['registration', 'emailVerification'],
+      registration: {
+        availability: 'open',
+        mapFields: async (input) => ({ displayName: (input as { name: string }).name }),
+      },
+      authentication: { strategy: 'session', guard: 'web' },
+    })
+
+    const user = await account.registration.register({
+      email: 'email-first@example.test',
+      registrationData: { name: 'Ada' },
+    })
+    assert.equal(user.email, 'email-first@example.test')
+    assert.equal(user.unverifiedEmail, 'email-first@example.test')
+    assert.isNull(user.emailVerifiedAt)
+    assert.isFalse(user.hasPassword)
+
+    const guard = {
+      strategy: 'session' as const,
+      name: 'web',
+      establish: async () => 'session',
+      terminate: async () => {},
+    }
+    await assert.rejects(
+      () =>
+        account.authentication.login(
+          { email: user.email, password: 'any-password', clientKey: 'client-1' },
+          guard
+        ),
+      /Invalid/i
+    )
+
+    const token = tokenFrom(recorder.calls[0].args[1])
+    assert.equal(
+      await account.emailVerification.complete({ token, password: 'ChosenOncePassword123' }),
+      'verified'
+    )
+
+    const loginResult = await account.authentication.login(
+      { email: user.email, password: 'ChosenOncePassword123', clientKey: 'client-1' },
+      guard
+    )
+    assert.equal(loginResult.account.id, user.id)
+    assert.isTrue(loginResult.account.active)
+    assert.isTrue(loginResult.account.hasPassword)
+  })
+
+  test('omitting password is rejected in confirm-only mode or when emailVerification is disabled, and empty password is always rejected', async ({
+    assert,
+  }) => {
+    const confirmOnly = makeService(kit, {
+      enabled: ['registration', 'emailVerification'],
+      registration: { availability: 'open' },
+      emailVerification: { completionMode: 'confirm-only' },
+    })
+    await assert.rejects(
+      () => confirmOnly.account.registration.register({ email: 'a@example.test' }),
+      E_ACCOUNT_KIT_INVALID_INPUT
+    )
+
+    const withoutVerification = makeService(kit, {
+      enabled: ['registration'],
+      registration: { availability: 'open' },
+    })
+    await assert.rejects(
+      () => withoutVerification.account.registration.register({ email: 'b@example.test' }),
+      E_ACCOUNT_KIT_INVALID_INPUT
+    )
+
+    const emailFirst = makeService(kit, {
+      enabled: ['registration', 'emailVerification'],
+      registration: { availability: 'open' },
+    })
+    for (const password of ['', null as never]) {
+      await assert.rejects(
+        () => emailFirst.account.registration.register({ email: 'c@example.test', password }),
+        E_ACCOUNT_KIT_INVALID_INPUT
+      )
+    }
+    assert.lengthOf(await kit.db.from('users'), 0)
+  })
 })

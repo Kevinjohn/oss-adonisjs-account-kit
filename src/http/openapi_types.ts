@@ -1,3 +1,4 @@
+import type { EmailVerificationCompletionMode } from '../types_configuration.ts'
 import type { SocialProviderName } from '../types_social.ts'
 import type { ManagedCapability, ManagedRoute } from './route_types.ts'
 
@@ -51,6 +52,11 @@ export interface ManagedOpenApiInput extends ManagedOpenApiOptions {
   info: { title: string; version: string; description?: string }
   /** Session cookie name for session guards. Defaults to `adonis-session`. */
   sessionCookieName?: string
+  /**
+   * Email verification completion mode. Defaults to `'set-password'`. Set to `'confirm-only'`
+   * when `config/account_kit.ts` uses `emailVerification.completionMode: 'confirm-only'`.
+   */
+  emailVerificationCompletionMode?: EmailVerificationCompletionMode
 }
 
 /** An OpenAPI 3.1 document for the mounted managed routes. */

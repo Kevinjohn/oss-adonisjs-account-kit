@@ -12,6 +12,14 @@ export const emailVerificationHandlers = {
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
   'auth.emailVerification.complete': async ({ context, kit }) => {
     const { request, response, params } = context
+    if (kit.managedHttp.emailVerificationCompletionMode === 'confirm-only') {
+      const password = request.input('password')
+      await kit.emailVerification.complete({
+        token: params.token,
+        ...(password !== undefined ? { password } : {}),
+      })
+      return response.ok({ verified: true })
+    }
     const { password } = await request.validateUsing(newPasswordValidator)
     if (!kit.managedHttp.passwordAllowed(password))
       return sendPasswordRulesErrorResponse(context, 'password')

@@ -4,6 +4,7 @@ import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { configProvider } from '@adonisjs/core'
 import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
 import { generateManagedOpenApi } from '../src/http/openapi.ts'
+import type { EmailVerificationCompletionMode } from '../src/types_configuration.ts'
 
 const openApiErrorCode = 'E_ACCOUNT_KIT_OPENAPI_COMMAND'
 
@@ -44,6 +45,7 @@ export default class ManagedOpenApi extends BaseCommand {
       )
     const host = await this.#readHostMetadata()
     const sessionCookieName = await this.#readSessionCookieName()
+    const emailVerificationCompletionMode = await this.#readEmailVerificationCompletionMode()
     let document
     try {
       document = generateManagedOpenApi({
@@ -53,6 +55,7 @@ export default class ManagedOpenApi extends BaseCommand {
           version: this.apiVersion ?? host.version ?? '0.0.0',
         },
         sessionCookieName,
+        emailVerificationCompletionMode,
       })
     } catch (cause) {
       if (!(cause instanceof InvalidArgumentsException)) throw cause
@@ -111,5 +114,16 @@ export default class ManagedOpenApi extends BaseCommand {
     const session = this.app.config.get<unknown>('session', undefined)
     const resolved = (await configProvider.resolve(this.app, session)) ?? session
     return (resolved as { cookieName?: string } | undefined)?.cookieName
+  }
+
+  /** `config/account_kit.ts` exports a lazy config provider, so resolve it for verification mode. */
+  async #readEmailVerificationCompletionMode(): Promise<
+    EmailVerificationCompletionMode | undefined
+  > {
+    const accountKit = this.app.config.get<unknown>('account_kit', undefined)
+    const resolved = (await configProvider.resolve(this.app, accountKit)) ?? accountKit
+    const mode = (resolved as { emailVerification?: { completionMode?: unknown } } | undefined)
+      ?.emailVerification?.completionMode
+    return mode === 'confirm-only' || mode === 'set-password' ? mode : undefined
   }
 }

@@ -576,3 +576,235 @@ test.group('emailVerification.complete', (group) => {
     }
   }).timeout(5000)
 })
+
+test.group('emailVerification.complete (confirm-only mode)', (group) => {
+  const kit = useTestApp(group)
+
+  test('confirms email, matches invitations, clears pending tokens, preserves password and keeps active session', async ({
+    assert,
+  }) => {
+    const inviter = await insertUser(kit, { email: 'inviter@example.test' })
+    const events: unknown[] = []
+    let onCredentialsChangedCalls = 0
+    const acceptedInvitations: unknown[] = []
+    const { account, recorder } = makeService(kit, {
+      enabled: ['registration', 'emailVerification', 'invitations', 'passwordReset'],
+      registration: { availability: 'open' },
+      authentication: { strategy: 'session', guard: 'web' },
+      emailVerification: { completionMode: 'confirm-only' },
+      authorize: {
+        invite: async () => true,
+        manageInvitation: async () => true,
+        listInvitations: async () => true,
+      },
+      onInvitationAccepted: async (user, invitation) => {
+        acceptedInvitations.push({ userId: user.id, invitationId: invitation.id })
+      },
+      onCredentialsChanged: async () => {
+        onCredentialsChangedCalls++
+      },
+      onLifecycleNotification: async (event) => {
+        events.push(event)
+      },
+    })
+
+    const invitation = await account.invitations.send({
+      actorId: inviter.id,
+      email: 'classic@example.test',
+      role: 'member',
+    })
+    const registered = await account.registration.register({
+      email: 'classic@example.test',
+      password: 'OriginalPassword123',
+    })
+    const token = tokenFrom(
+      recorder.calls.find((call) => call.method === 'accountActivationProvision')!.args[1]
+    )
+
+    // Seed a pending password reset token and social state to verify activateClaim clears them.
+    await kit.db.table('password_reset_tokens').insert({
+      tokenable_id: registered.id,
+      email: registered.email,
+      hash: hashToken(generateToken(40)),
+      expires_at: dbTime(kit, DateTime.utc().plus({ hours: 1 })),
+      created_at: dbTime(kit),
+    })
+
+    // Establish a limited session before email verification.
+    let sessionRevision: string | null = null
+    const loginResult = await account.authentication.login(
+      { email: registered.email, password: 'OriginalPassword123', clientKey: 'client-1' },
+      {
+        strategy: 'session',
+        name: 'web',
+        establish: async (_user, revision) => {
+          sessionRevision = revision
+          return revision
+        },
+        terminate: async () => {},
+      }
+    )
+    assert.isFalse(loginResult.account.active)
+
+    // Fail closed if password is supplied in confirm-only mode without consuming the token.
+    await assert.rejects(
+      () => account.emailVerification.complete({ token, password: 'ShouldBeRejected123' }),
+      E_ACCOUNT_KIT_INVALID_INPUT
+    )
+    assert.isTrue(await account.emailVerification.inspect({ token }))
+
+    // Complete verification without a password.
+    assert.equal(await account.emailVerification.complete({ token }), 'verified')
+
+    const updated = await kit.db.from('users').where('id', registered.id).firstOrFail()
+    assert.isNotNull(updated.email_verified_at)
+    assert.isNull(updated.unverified_email)
+    assert.isNull(updated.credentials_changed_at)
+    assert.isTrue(await kit.hash.verify(updated.password, 'OriginalPassword123'))
+    assert.lengthOf(await kit.db.from('password_reset_tokens'), 0)
+    assert.equal(onCredentialsChangedCalls, 0)
+    assert.deepEqual(acceptedInvitations, [{ userId: registered.id, invitationId: invitation.id }])
+    assert.includeMembers(
+      events.map((event) => (event as { type: string }).type),
+      ['verification.completed', 'invitation.accepted']
+    )
+
+    // Existing limited session immediately passes requireActive without re-authenticating.
+    const active = await account.authentication.requireActive({
+      userId: registered.id,
+      revision: sessionRevision,
+    })
+    assert.isTrue(active.active)
+    assert.equal(active.id, registered.id)
+
+    // Reusing the token is rejected.
+    await assert.rejects(
+      () => account.emailVerification.complete({ token }),
+      E_ACCOUNT_KIT_INVALID_TOKEN
+    )
+  })
+
+  test('does not call onCredentialsChangedTransaction and rejects invalid or expired tokens', async ({
+    assert,
+  }) => {
+    let txHookCalls = 0
+    const { account, recorder } = makeService(kit, {
+      enabled: ['registration', 'emailVerification'],
+      registration: { availability: 'open' },
+      emailVerification: { completionMode: 'confirm-only' },
+      expiresIn: { emailVerification: '5m' },
+      onCredentialsChangedTransaction: async () => {
+        txHookCalls++
+      },
+    })
+
+    await assert.rejects(
+      () => account.emailVerification.complete({ token: 'not-a-valid-token' }),
+      E_ACCOUNT_KIT_INVALID_TOKEN
+    )
+
+    await account.registration.register({
+      email: 'expired@example.test',
+      password: 'Password123',
+    })
+    const expiredToken = tokenFrom(recorder.calls[0].args[1])
+    timeTravel(DateTime.utc().plus({ minutes: 6 }).toJSDate())
+    await assert.rejects(
+      () => account.emailVerification.complete({ token: expiredToken }),
+      E_ACCOUNT_KIT_INVALID_TOKEN
+    )
+
+    await account.registration.register({
+      email: 'fresh@example.test',
+      password: 'Password123',
+    })
+    const freshToken = tokenFrom(recorder.calls[1].args[1])
+    assert.equal(await account.emailVerification.complete({ token: freshToken }), 'verified')
+    assert.equal(txHookCalls, 0)
+  })
+
+  test('refuses to activate a passwordless account or delete pending social identities in confirm-only mode', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit, {
+      email: 'social-pending@example.test',
+      password: null,
+      verified: false,
+    })
+    await kit.db.table('social_identities').insert({
+      user_id: user.id,
+      provider: 'google',
+      provider_user_id: 'google-sub-1',
+      email: user.email,
+      email_verified: false,
+      confirmed_at: null,
+      created_at: dbTime(kit),
+      updated_at: dbTime(kit),
+    })
+
+    const { account, recorder } = makeService(kit, {
+      enabled: ['emailVerification'],
+      emailVerification: { completionMode: 'confirm-only' },
+    })
+    assert.equal(await account.emailVerification.send({ userId: user.id }), 'sent')
+    const token = tokenFrom(recorder.calls[0].args[1])
+
+    await assert.rejects(
+      () => account.emailVerification.complete({ token }),
+      E_ACCOUNT_KIT_INVALID_INPUT
+    )
+
+    // Token, unverified state, and pending social identity remain intact after rollback.
+    assert.isTrue(await account.emailVerification.inspect({ token }))
+    const unchanged = await kit.db.from('users').where('id', user.id).firstOrFail()
+    assert.isNull(unchanged.email_verified_at)
+    assert.equal(unchanged.unverified_email, user.email)
+    assert.lengthOf(await kit.db.from('social_identities').where('user_id', user.id), 1)
+  })
+
+  test('preserves access tokens and passes requireActive immediately in confirm-only mode', async ({
+    assert,
+  }) => {
+    const { account, recorder } = makeService(kit, {
+      enabled: ['registration', 'emailVerification'],
+      registration: { availability: 'open' },
+      authentication: { strategy: 'access_tokens', guard: 'api' },
+      emailVerification: { completionMode: 'confirm-only' },
+    })
+    const registered = await account.registration.register({
+      email: 'token-classic@example.test',
+      password: 'TokenPassword123',
+    })
+    const verificationToken = tokenFrom(recorder.calls[0].args[1])
+
+    const tokenHash = hashToken(generateToken(40))
+    await kit.db.table('auth_access_tokens').insert({
+      tokenable_id: registered.id,
+      type: 'auth_token',
+      name: 'initial',
+      hash: tokenHash,
+      abilities: '["*"]',
+      created_at: dbTime(kit),
+      updated_at: dbTime(kit),
+    })
+    const { id: tokenId } = await kit.db
+      .from('auth_access_tokens')
+      .where('hash', tokenHash)
+      .firstOrFail()
+
+    await assert.rejects(() =>
+      account.authentication.requireActive({ userId: registered.id, tokenId })
+    )
+
+    assert.equal(await account.emailVerification.complete({ token: verificationToken }), 'verified')
+
+    // Access token row was not revoked and immediately passes requireActive.
+    assert.lengthOf(await kit.db.from('auth_access_tokens').where('id', tokenId), 1)
+    const active = await account.authentication.requireActive({
+      userId: registered.id,
+      tokenId,
+    })
+    assert.isTrue(active.active)
+    assert.equal(active.id, registered.id)
+  })
+})

@@ -46,7 +46,7 @@ test.group('maintained notifications', () => {
       ],
       accountActivationProvision: [
         'Confirm your email address',
-        'Use the link below to confirm your email address.',
+        'Use the link below to confirm your email address. If you did not create this account, you can ignore this message.',
         'Confirm email address',
       ],
       invitationProvision: [

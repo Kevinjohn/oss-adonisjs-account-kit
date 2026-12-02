@@ -53,19 +53,27 @@ export async function register(
   assertRegistrationAvailable(deps.config, typeof admit === 'function')
   if (!isEmailShaped(input.email)) throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid email')
   const email = normalizeEmail(input.email)
+  const allowsPasswordless =
+    deps.config.enabled.includes('emailVerification') &&
+    deps.config.emailVerification.completionMode === 'set-password'
+  const isPasswordless = input.password === undefined && allowsPasswordless
   const newPassword = input.password
   const policy = deps.config.passwordPolicy
-  if (!isPasswordAllowed(newPassword, policy))
-    throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid password')
+  if (!isPasswordless) {
+    if (!isPasswordAllowed(newPassword, policy))
+      throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid password')
 
-  screenPasswordLocally(newPassword, policy, input.contextWords, 'password')
-  screenAccountEmail(newPassword, email, policy, 'password')
-  await screenBreachedPassword(newPassword, policy.breached, 'password')
+    screenPasswordLocally(newPassword, policy, input.contextWords, 'password')
+    screenAccountEmail(newPassword, email, policy, 'password')
+    await screenBreachedPassword(newPassword, policy.breached, 'password')
+  }
   const registrationData = await mapRegistrationFields(deps.config, input.registrationData)
 
   const token = generateToken(deps.config.tokenSecretLength)
   const operationId = randomUUID()
-  const password = await preparePassword(deps.config.users, newPassword)
+  const password = isPasswordless
+    ? null
+    : await preparePassword(deps.config.users, newPassword as string)
   let created: AccountUser
   let fault: InstanceType<typeof E_ACCOUNT_KIT_POST_COMMIT> | undefined
   try {
@@ -82,12 +90,19 @@ export async function register(
         if (await deps.config.users.findByEmail(email, trx))
           throw new E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED()
         const user = await deps.config.users.create(
-          {
-            email,
-            unverifiedEmail: email,
-            ...buildPasswordAttributes(password),
-            registrationData,
-          },
+          password === null
+            ? {
+                email,
+                unverifiedEmail: email,
+                password: null,
+                registrationData,
+              }
+            : {
+                email,
+                unverifiedEmail: email,
+                ...buildPasswordAttributes(password),
+                registrationData,
+              },
           trx
         )
         const now = DateTime.utc()

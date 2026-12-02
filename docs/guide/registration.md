@@ -1,5 +1,92 @@
 # Registration
 
+## Choosing a signup and verification flow
+
+Account Kit supports three signup and email verification flows. The default (`emailVerification.completionMode: 'set-password'`) protects against pre-registration hijacking by requiring a password when the mailbox owner claims an activation link and revoking any prior sessions. Choose the pattern that matches your product's signup UX:
+
+| Flow                 | Config                                       | Signup step                                                                                   | Verification step                                                           | Session behaviour                                                                      | When to choose                                                                                                                         |
+| -------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Email-first**      | `completionMode: 'set-password'` _(default)_ | `registration.register({ email, registrationData })` — no password, no session                | `emailVerification.complete({ token, password })` — user sets password once | No pre-verification session; user signs in after verifying                             | **Recommended for new interactive apps** wanting full pre-registration hijacking defence with clean UX                                 |
+| **Classic SaaS**     | `completionMode: 'confirm-only'`             | `registration.register({ email, password, registrationData })` + sign in to a limited session | `emailVerification.complete({ token })` — no password                       | Keeps the current session active; next request passes `requireActive` / `active: true` | Classic SaaS apps with password-up-front signup and immediate limited-session onboarding                                               |
+| **Strict pre-claim** | `completionMode: 'set-password'` _(default)_ | `registration.register({ email, password, registrationData })` (optional limited session)     | `emailVerification.complete({ token, password })` — fresh password          | Overwrites the registration password and revokes all existing sessions/tokens          | Headless/API-first or third-party-initiated registration where mailbox claim must forcibly rotate credentials and evict prior sessions |
+
+### 1. Email-first (recommended for new interactive apps)
+
+Keep the default `emailVerification.completionMode: 'set-password'` and omit `password` at signup. The user enters their email (and any profile fields), clicks the verification link in their inbox, and chooses their password once:
+
+```ts
+// 1. Signup controller (no password collected, no session created)
+await kit.registration.register({
+  email: payload.email,
+  registrationData: { fullName: payload.fullName },
+})
+
+// 2. Email verification controller (user sets their password once)
+await kit.emailVerification.complete({
+  token: params.token,
+  password: payload.password,
+})
+```
+
+For managed routes (`POST auth/signup`), supply `extensions.registration.validate` returning `{ email, registrationData? }` without `password` (and a matching `openapi.requestBodies['auth.signup']` schema). Managed signup creates the passwordless inactive account and returns `201 { registered: true, authenticated: false }` (or `202` when `hideAccountExistence: true`) without attempting login.
+
+Omitting `password` is only allowed when `emailVerification` is enabled in `'set-password'` mode. Passing `password: ''` or omitting `password` in `'confirm-only'` mode throws `E_ACCOUNT_KIT_INVALID_INPUT`. Keep `passwordReset` enabled (or provide an application-owned recovery flow) so registrants whose activation link expires before they set a password can still claim their account without an existing session.
+
+### 2. Classic SaaS (`confirm-only`)
+
+Enable `emailVerification.completionMode: 'confirm-only'` in `config/account_kit.ts`:
+
+```ts
+// config/account_kit.ts
+export default defineConfig({
+  enabled: ['passwordReset', 'emailVerification', 'emailPasswordManagement', 'registration'],
+  emailVerification: {
+    completionMode: 'confirm-only',
+  },
+  // ...
+})
+```
+
+The user submits their email and password at signup, receives a limited session, and confirms their address without re-entering a password or losing their session:
+
+```ts
+// 1. Signup controller (password collected up front, limited session established)
+await kit.registration.register({
+  email: payload.email,
+  password: payload.password,
+  registrationData: { fullName: payload.fullName },
+})
+await kit.authentication.login(
+  { email: payload.email, password: payload.password, clientKey: request.ip() },
+  guard
+)
+
+// 2. Email verification controller (confirm only — no password accepted)
+await kit.emailVerification.complete({ token: params.token })
+```
+
+On the next request, the existing session passes `authentication.requireActive` and `ManagedAccountMiddleware` with `active: true` automatically because `credentials_changed_at` was not bumped. Passing a `password` in `'confirm-only'` mode fails closed with `E_ACCOUNT_KIT_INVALID_INPUT` (HTTP 422 on managed routes) without consuming the token.
+
+#### Pre-hijacking guidance for `confirm-only`
+
+In `'confirm-only'` mode, clicking the verification link activates the account with the password set at signup. Protect against pre-registration hijacking with three controls:
+
+1. **Clear email wording:** Tell recipients _"If you did not create this account, you can ignore this message."_ (included in the built-in `accountActivationProvision` template).
+2. **Gate unverified sessions:** Keep protected routes behind `authentication.requireActive` or `ManagedAccountMiddleware({ active: true })` so an unverified session can only access verification resend, logout, and intentionally limited onboarding screens.
+3. **Password reset recovery:** If an attacker pre-registered a victim's address, `passwordReset.reset` still overwrites the password and revokes all existing sessions and tokens in every mode.
+
+### 3. Strict pre-claim (original default)
+
+Keep the default `completionMode: 'set-password'` and pass a password to both `registration.register` and `emailVerification.complete`:
+
+```ts
+await kit.registration.register({ email: payload.email, password: payload.password })
+// Later, when the mailbox owner claims the activation link:
+await kit.emailVerification.complete({ token: params.token, password: payload.newPassword })
+```
+
+Use this flow for headless/API-first integrations or third-party-initiated registration where claiming the mailbox must forcibly overwrite the initial password and evict every prior session or token.
+
 ## Configuration
 
 The generated configuration enables `registration` and sets `registration.availability: 'open'`.
@@ -118,8 +205,10 @@ password leaves an invitation, activation or reset proof available for another a
   description="Signup creates an unverified account and emails a verification link; after the link is used, login returns an active account"
 />
 
-`registration.register({ email, password, registrationData? })` normalises the address and creates
-an inactive account with `email` and `unverifiedEmail` equal. The account and a hashed one-use
+`registration.register({ email, password?, registrationData? })` normalises the address and creates
+an inactive account with `email` and `unverifiedEmail` equal. `password` may be omitted only when
+`emailVerification` is enabled with `completionMode: 'set-password'`; otherwise a valid password is
+required. The account and a hashed one-use
 activation proof commit in one transaction. A unique email constraint decides concurrent attempts;
 all duplicate account states produce `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` (422). An HTTP
 controller should translate it to the same `email` field error using the `unique` rule, regardless
@@ -147,18 +236,30 @@ after successful registration. `authentication.requireActive` denies protected a
 `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` in both bearer and session integrations. Verification resend and logout remain
 available to inactive accounts.
 
-An activation proof requires a fresh password. This also applies when an existing active account
-has neither a pending address nor a verification timestamp. The account can confirm its stored
-address through activation or password reset.
-With `emailVerification.complete({ token, password })`, the claimant's password replaces the earlier
+In `'set-password'` mode (the default), an activation proof requires a fresh password. This also
+applies when an existing active account has neither a pending address nor a verification timestamp.
+The account can confirm its stored address through activation or password reset.
+With `emailVerification.complete({ token, password })`, the claimant's password replaces any earlier
 password under the account lock. The same transaction invalidates prior bearer credentials or
 advances the browser-session revision. In-flight login cannot issue a usable credential from the
-old password after that claim. Active-account email changes retain their separate proof behaviour.
+old password after that claim.
+
+In `'confirm-only'` mode, `emailVerification.complete({ token })` confirms the address, matches
+pending invitations, and clears pending password-reset tokens and unconfirmed social state without
+changing the password or advancing `credentials_changed_at`. Existing limited sessions and tokens
+stay valid and immediately pass `authentication.requireActive`. Supplying `password` in
+`'confirm-only'` mode throws `E_ACCOUNT_KIT_INVALID_INPUT` without consuming the token. Accounts
+without a password (such as unverified-email social signups) are also rejected with
+`E_ACCOUNT_KIT_INVALID_INPUT` without consuming the token or deleting pending social identities, so
+they cannot be activated with no login method.
+
+Active-account email changes retain their separate proof behaviour in both modes.
 
 ## Files and migrations
 
 The service and policy live in `src/registration.ts` and `src/password.ts`, with configuration and
-types in `src/config.ts` and `src/types.ts`. Inactive activation is in `src/verification.ts`. The
+types in `src/config.ts`, `src/config_email_verification.ts`, and `src/types.ts`. Inactive activation
+is in `src/verification.ts`. The
 API example provides the application-owned signup route, selected-guard credential integration,
 and the password-bearing verification completion route. This capability adds no schema migration;
 it uses the users and verification-proof schema described in
@@ -166,10 +267,10 @@ it uses the users and verification-proof schema described in
 
 ## Before deployment
 
-Set registration availability explicitly, review the trusted field mapping and user adapter, and
-confirm the users table has a unique normalised email key. Wire the application-owned signup
-controller to validate request fields and translate duplicate errors consistently. Give inactive
-credentials access only to verification resend, logout, and other intentionally limited actions.
-Completion is a POST with a fresh password and confirmation; a token alone does not claim an
-inactive account. Exercise both
-guard modes and both databases before deployment.
+Set registration availability and `emailVerification.completionMode` explicitly, review the trusted
+field mapping and user adapter, and confirm the users table has a unique normalised email key. Wire
+the application-owned signup controller to validate request fields and translate duplicate errors
+consistently. Give inactive credentials access only to verification resend, logout, and other
+intentionally limited actions. Completion is always a POST (never a GET); in `'set-password'` mode
+it requires a password and confirmation, while in `'confirm-only'` mode it accepts an empty body and
+rejects a password. Exercise both guard modes and both databases before deployment.

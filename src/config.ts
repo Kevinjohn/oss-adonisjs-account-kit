@@ -10,6 +10,7 @@ import { capabilities, capabilityRequirements, defaultCapabilities } from './cap
 import { resolveAuthentication } from './config_authentication.ts'
 import { resolvePasswordRules } from './config_password_rules.ts'
 import { resolveAccountDeletion } from './config_account_deletion.ts'
+import { resolveEmailVerification } from './config_email_verification.ts'
 import { resolveSessionManagement } from './config_session_management.ts'
 import {
   assertSocialAuthenticationConfig,
@@ -283,6 +284,7 @@ export function resolveConfig(config: AccountKitConfig, deferCallbacks = true): 
     )
   const sessionManagement = resolveSessionManagement(config)
   const accountDeletion = resolveAccountDeletion(config)
+  const emailVerification = resolveEmailVerification(config)
   if (
     config.users?.resolveMetadata !== undefined &&
     typeof config.users.resolveMetadata !== 'function'
@@ -345,6 +347,7 @@ export function resolveConfig(config: AccountKitConfig, deferCallbacks = true): 
     passwordPolicy,
     sessionManagement,
     accountDeletion,
+    emailVerification,
     usersTable,
     limiterSecret,
     limiterNamespace,

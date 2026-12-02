@@ -90,7 +90,12 @@ function buildErrorResponseSchema(
   }
 }
 
-function buildErrorResponses(route: ManagedRoute, hasInput: boolean, conflict: boolean) {
+function buildErrorResponses(
+  route: ManagedRoute,
+  hasInput: boolean,
+  conflict: boolean,
+  setsPassword: boolean
+) {
   const headers = route.proof
     ? proofHeaders
     : { 'Cache-Control': { $ref: '#/components/headers/NoStore' } }
@@ -117,7 +122,7 @@ function buildErrorResponses(route: ManagedRoute, hasInput: boolean, conflict: b
     'Retry-After': { $ref: '#/components/headers/RetryAfter' },
   })
   responses[500] = error('The operation failed.')
-  if (schemas.setsPassword)
+  if (setsPassword)
     responses[503] = error('Required password screening is temporarily unavailable.')
   return responses
 }
@@ -206,10 +211,17 @@ export function generateManagedOpenApi(input: ManagedOpenApiInput): OpenApiDocum
     const schemas = managedEndpointSchemas[route.name]
     const hidesAccountExistence =
       route.name === 'auth.signup' && registration.signupHidesAccountExistence === true
+    const confirmOnlyVerification =
+      route.name === 'auth.emailVerification.complete' &&
+      input.emailVerificationCompletionMode === 'confirm-only'
     const description = hidesAccountExistence
       ? 'Application-mode signup requires an admission callback. Closed registration returns 403. Eligible new and duplicate addresses receive the same response.'
-      : schemas.description
-    const body = buildRequestBodySchema(route, input, requestBodies)
+      : confirmOnlyVerification
+        ? undefined
+        : schemas.description
+    const body = confirmOnlyVerification
+      ? undefined
+      : buildRequestBodySchema(route, input, requestBodies)
     const parameters = [
       ...buildPathParameters(route, registration.socialProviders),
       ...(schemas.query ?? []).map((parameter) => ({ in: 'query', ...parameter })),
@@ -220,7 +232,9 @@ export function generateManagedOpenApi(input: ManagedOpenApiInput): OpenApiDocum
       tags: [route.capability],
       summary: hidesAccountExistence
         ? 'Accept a signup request without signing in'
-        : schemas.summary,
+        : confirmOnlyVerification
+          ? 'Verify the email address'
+          : schemas.summary,
       ...(description ? { description } : {}),
       security: security(route, registration.strategy),
       ...(parameters.length ? { parameters } : {}),
@@ -230,7 +244,8 @@ export function generateManagedOpenApi(input: ManagedOpenApiInput): OpenApiDocum
         ...buildErrorResponses(
           route,
           Boolean(body || parameters.length),
-          Boolean(schemas.conflict)
+          Boolean(schemas.conflict),
+          Boolean(schemas.setsPassword && !confirmOnlyVerification)
         ),
       },
     }

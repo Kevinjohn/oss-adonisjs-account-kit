@@ -67,7 +67,7 @@ node ace account-kit:openapi --output=openapi.json
 
 The command boots the app, commits the router (which also runs the managed route collision
 checks), and reads what `managedRoutes.register` recorded. It takes the session cookie name from
-`session.cookieName`. Without a host manifest, the default title is `Account API` and the default
+`session.cookieName` and the email verification completion mode from `account_kit.emailVerification.completionMode`. Without a host manifest, the default title is `Account API` and the default
 version is `0.0.0`. The command exits with code 1 and reports the failure on stderr if the router
 cannot commit, no managed routes are registered, the host manifest is unreadable or malformed,
 or the output file cannot be written.
@@ -84,10 +84,14 @@ const document = generateManagedOpenApi({
   registration: managedRoutes.registration(router)!,
   info: { title: 'Accounts API', version: '1.0.0' },
   sessionCookieName: 'adonis-session',
+  emailVerificationCompletionMode: 'set-password', // or 'confirm-only'
 })
 ```
 
 `accountSchema` and `requestBodies` passed here override those given to `managedRoutes.register`.
+Pass `emailVerificationCompletionMode: 'confirm-only'` when `config/account_kit.ts` uses
+confirm-only verification so `auth.emailVerification.complete` omits its request body and `503`
+password-screening response.
 
 ## How it works
 

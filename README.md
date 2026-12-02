@@ -72,6 +72,31 @@ If you build the provider list dynamically, follow
 [dynamic providers](docs/guide/application-owned-integration.md#dynamic-providers) before
 running the migrations.
 
+## Configuration
+
+### Signup and email verification flows
+
+Account Kit supports three signup and email verification patterns, controlled by
+`emailVerification.completionMode` (default `'set-password'`) in `config/account_kit.ts` and
+whether `registration.register` collects a password up front:
+
+| Flow                 | Config                                       | Signup step                                                                                   | Verification step                                                           | Session behaviour                                                                      | When to choose                                                                                                                         |
+| -------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Email-first**      | `completionMode: 'set-password'` _(default)_ | `registration.register({ email, registrationData })` — no password, no session                | `emailVerification.complete({ token, password })` — user sets password once | No pre-verification session; user signs in after verifying                             | **Recommended for new interactive apps** wanting full pre-registration hijacking defence without asking for a password twice           |
+| **Classic SaaS**     | `completionMode: 'confirm-only'`             | `registration.register({ email, password, registrationData })` + sign in to a limited session | `emailVerification.complete({ token })` — no password                       | Keeps the current session active; next request passes `requireActive` / `active: true` | Classic SaaS apps with password-up-front signup and immediate limited-session onboarding                                               |
+| **Strict pre-claim** | `completionMode: 'set-password'` _(default)_ | `registration.register({ email, password, registrationData })` (optional limited session)     | `emailVerification.complete({ token, password })` — fresh password          | Overwrites the registration password and revokes all existing sessions/tokens          | Headless/API-first or third-party-initiated registration where mailbox claim must forcibly rotate credentials and evict prior sessions |
+
+Switch to **Classic SaaS** (`confirm-only`) with one line in `config/account_kit.ts`:
+
+```ts
+emailVerification: {
+  completionMode: 'confirm-only',
+},
+```
+
+See [Choosing a signup and verification flow](docs/guide/registration.md#choosing-a-signup-and-verification-flow)
+for step-by-step code examples and pre-registration hijacking guidance.
+
 ## Usage
 
 ### Middleware
