@@ -137,7 +137,6 @@ test.group('managed HTTP dispatch', () => {
         assertGuard: () => {},
         consume: async () => {},
         passwordAllowed: () => true,
-        takeCorrectionRevision: () => undefined,
       },
       authentication: {
         current: async () => account,

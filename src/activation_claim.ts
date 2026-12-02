@@ -5,29 +5,20 @@ import {
   clearSocialTransactions,
 } from './credential_cleanup.ts'
 import { DateTime } from 'luxon'
-import { isActiveAccount } from './account_projection.ts'
+import {
+  matchEmailVerificationProof,
+  type EmailVerificationRow,
+} from './email_verification_proof.ts'
 import { consumeUserTokenHash } from './db.ts'
 import { matchInvitation } from './invitation_match.ts'
 import type { AccountUser, ResolvedConfig, UserId, Trx } from './types.ts'
 
-export type ActivationRow = {
-  tokenable_id: UserId
-  email: string
-  current_email: string
-  purpose: string
-}
-
-/** An activation proof still matches when the user is unverified at the address it was sent to. */
+/** Whether the activation proof matches the account's still-unconfirmed sign-in address. */
 export function activationMatches(
-  proof: Pick<ActivationRow, 'purpose' | 'email' | 'current_email'>,
-  user: Pick<AccountUser, 'email' | 'unverifiedEmail'>
+  proof: Pick<EmailVerificationRow, 'purpose' | 'email' | 'current_email'>,
+  user: AccountUser
 ): boolean {
-  return (
-    proof.purpose === 'activation' &&
-    !isActiveAccount(user) &&
-    user.unverifiedEmail === proof.email &&
-    user.email === proof.current_email
-  )
+  return matchEmailVerificationProof(proof, user)?.purpose === 'activation'
 }
 
 /**
@@ -66,7 +57,7 @@ export async function completeActivationByHash(
   tokenHash: string,
   confirmedSocialIdentityId?: number
 ): Promise<{ userId: UserId; invitationIds: number[] }> {
-  const { user } = await consumeUserTokenHash<ActivationRow>(
+  const { user } = await consumeUserTokenHash<EmailVerificationRow>(
     trx,
     config,
     'email_verification_tokens',

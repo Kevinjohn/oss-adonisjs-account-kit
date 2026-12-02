@@ -236,12 +236,12 @@ class AuthorizationException extends AccountKitException {
 export const E_ACCOUNT_KIT_AUTHORIZATION = AuthorizationException
 
 /**
- * A managed signup route lacks the admission policy required in application mode.
+ * Signup lacks the admission policy required in application mode.
  *
  * @example
  * ```ts
  * if (error instanceof E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED) {
- *   logger.warn('Managed signup requires an application admission policy')
+ *   logger.warn('Signup requires an application admission policy')
  * }
  * ```
  */
@@ -394,6 +394,8 @@ class DeliveryException extends AccountKitException {
   static status = 500
   /** Set by `changePassword`; read it with `passwordChangeRevision(error)`. */
   declare readonly passwordChangeRevision?: string | null
+  /** The revision committed by an inactive address correction with `keepCurrent`. */
+  declare revision?: string | null
 }
 
 /** @reexport */
@@ -410,6 +412,8 @@ class PostCommitException extends AccountKitException {
   static status = 500
   /** Set by `changePassword`; read it with `passwordChangeRevision(error)`. */
   declare readonly passwordChangeRevision?: string | null
+  /** The revision committed by an inactive address correction with `keepCurrent`. */
+  declare revision?: string | null
   /** Always true: the transaction committed; an inspection snapshot may still be discarded. */
   readonly committed = true
 }
@@ -494,7 +498,7 @@ class InvalidSessionException extends AccountKitException {
 /** @reexport */
 export const E_ACCOUNT_KIT_INVALID_SESSION = InvalidSessionException
 
-/** `requireActive` rejected an account that has not confirmed its email address. */
+/** The operation cannot proceed with the account’s unconfirmed address. */
 class UnverifiedEmailException extends AccountKitException {
   static code = 'E_ACCOUNT_KIT_UNVERIFIED_EMAIL'
   static status = 403

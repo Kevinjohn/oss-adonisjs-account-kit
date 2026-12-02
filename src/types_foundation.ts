@@ -15,7 +15,7 @@ export type UserId = number | string
 export interface AccountUser {
   /** The user's primary key. */
   id: UserId
-  /** The confirmed address, stored trimmed and lowercase. */
+  /** The sign-in address, stored trimmed and lowercase. */
   email: string
   /** An address waiting for confirmation, or null. */
   unverifiedEmail: string | null
@@ -174,7 +174,7 @@ export interface UsersAdapter {
    */
   updateRegistrationData?(id: UserId, data: Record<string, unknown>, trx: Trx): Promise<void>
   /**
-   * Records when the address was confirmed, through `trx`.
+   * Records when the sign-in address was confirmed and clears `unverifiedEmail` in the same write through `trx`.
    *
    * @example
    * ```ts
@@ -272,6 +272,7 @@ export type LifecycleNotification =
   | {
       type:
         | 'registration.created'
+        | 'registration.email_corrected'
         | 'verification.completed'
         | 'password_reset.requested'
         | 'password.reset'

@@ -1,6 +1,7 @@
 /** Managed handlers for the email and password management capability: email change, profile, password. */
 import type { ManagedEndpointName } from './routes.ts'
 import type { ManagedHandler } from './managed_types.ts'
+import { isCommittedFailure } from '../errors.ts'
 import { buildAccountProjection } from '../account_projection.ts'
 import { passwordChangeRevision } from '../password_change_revision.ts'
 import { sendInvalidProofResponse, sendPasswordRulesErrorResponse } from './response_helpers.ts'
@@ -34,9 +35,8 @@ export const emailPasswordManagementHandlers = {
     const guard = options.guard.forRequest(context)
     // A new address on an account that is not yet active advances the credential revision; the
     // caller keeps this sign-in, so a session stores the revision the correction committed.
-    const keepSession = async (outcome: unknown) => {
-      const committed = kit.managedHttp.takeCorrectionRevision(outcome)
-      if (committed !== undefined && guard.strategy === 'session') await guard.refresh?.(committed)
+    const keepSession = async (revision: string | null | undefined) => {
+      if (revision !== undefined && guard.strategy === 'session') await guard.refresh?.(revision)
     }
     const user = await kit.emailPasswordManagement
       .updateProfile({
@@ -54,10 +54,10 @@ export const emailPasswordManagementHandlers = {
       })
       .catch(async (error: unknown) => {
         // The correction committed; only a follow-up or its message failed.
-        await keepSession(error)
+        if (isCommittedFailure(error)) await keepSession(error.revision)
         throw error
       })
-    await keepSession(user)
+    await keepSession(user.revision)
     return response.ok({ account: await representIssued(buildAccountProjection(user)) })
   },
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- **Breaking:** Password signup in application mode requires a trusted admission callback as the second argument to `registration.register`. Managed routes continue to take the callback through `extensions.registration.admit`.
+- Expose the kept sign-in’s credential revision on inactive address correction results and committed errors. Report actual corrections through `registration.email_corrected` and active address change requests through `email_change.requested`.
+- Exclude expired sent invitations and obsolete pending proof records from account exports.
+
 ### Fixed
 
 - Clear outstanding sign-in links, pending social proofs and callbacks, and browser session rows when signing out a target account everywhere.
@@ -11,6 +17,9 @@
 - Reject conflicting setup flags, check live login methods when saved choices are missing or
   invalid, validate selected environment values consistently, report setup publication and cleanup
   failures accurately, and preserve existing command registration with dynamic providers.
+- Let active accounts with no pending address or verification timestamp confirm their stored address through activation or password reset. Keep outstanding activation proofs on unclaimed accounts when they change passwords.
+- Use the verification lifetime for inactive address corrections and apply the matching proof cooldown on retries. New verification token tables reject unsupported proof purposes.
+- Refuse activation resend while an unconfirmed account has a pending address change, preserving its email-change proof.
 
 ## 0.14.0 - 2026-12-01
 

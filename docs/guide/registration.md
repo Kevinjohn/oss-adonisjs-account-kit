@@ -7,8 +7,10 @@ Every configuration must include availability explicitly, even when registration
 When `enabled` is omitted, both registration and invitations are disabled; applications must
 select either capability explicitly.
 Choose `open`, `closed`, or `application`. `open` is the recommended public default. `closed` rejects creation with `E_ACCOUNT_KIT_AUTHORIZATION` (403);
-`application` lets the application own the signup decision. Call `kit.registration.register`
-after your checks, or mount managed signup with `extensions.registration.admit`. The setup
+`application` lets the application own the signup decision. Pass a trusted admission callback
+as the second argument to `kit.registration.register`, or supply `extensions.registration.admit`
+for managed signup. A call in application mode without an admission callback throws
+`E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED`. The setup
 command excludes managed signup in application mode. Enable `emailVerification` and configure
 `urls.emailVerification` and `notify.accountActivationProvision` to deliver activation proofs.
 
@@ -123,6 +125,16 @@ all duplicate account states produce `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_R
 controller should translate it to the same `email` field error using the `unique` rule, regardless
 of whether the account is verified, inactive, passwordless, or restricted.
 
+For application-owned admission, run the policy against the normalised email in the supplied
+transaction. Resolve to admit the request or throw to refuse it. Use the same transaction for
+related writes.
+
+```ts
+await kit.registration.register({ email, password, registrationData }, ({ email }, trx) =>
+  admission.requireApproval(email, trx)
+)
+```
+
 After commit, the configured callback delivers the proof. Delivery or observer failure reports a
 committed failure; the account and proof remain. Do not retry registration as if it rolled back.
 The account can request a new activation proof through `emailVerification.send`, or use password
@@ -135,8 +147,10 @@ after successful registration. `authentication.requireActive` denies protected a
 `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` in both bearer and session integrations. Verification resend and logout remain
 available to inactive accounts.
 
-An activation proof for an inactive account now requires a fresh password:
-`emailVerification.complete({ token, password })`. The claimant's password replaces the earlier
+An activation proof requires a fresh password. This also applies when an existing active account
+has neither a pending address nor a verification timestamp. The account can confirm its stored
+address through activation or password reset.
+With `emailVerification.complete({ token, password })`, the claimant's password replaces the earlier
 password under the account lock. The same transaction invalidates prior bearer credentials or
 advances the browser-session revision. In-flight login cannot issue a usable credential from the
 old password after that claim. Active-account email changes retain their separate proof behaviour.

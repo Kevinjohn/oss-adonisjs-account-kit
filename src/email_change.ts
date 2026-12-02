@@ -11,13 +11,12 @@ import {
   type E_ACCOUNT_KIT_POST_COMMIT,
 } from './errors.ts'
 import { clearRecoveryTokens } from './credential_cleanup.ts'
+import {
+  matchEmailVerificationProof,
+  type EmailVerificationRow,
+} from './email_verification_proof.ts'
 import { hashToken, isTokenShaped } from './tokens.ts'
-import type {
-  AccountUser,
-  CompleteEmailChangeInput,
-  InspectEmailChangeInput,
-  UserId,
-} from './types.ts'
+import type { AccountUser, CompleteEmailChangeInput, InspectEmailChangeInput } from './types.ts'
 import type { ServiceDependencies } from './service_dependencies.ts'
 
 export async function inspectEmailChange(
@@ -33,14 +32,7 @@ export async function inspectEmailChange(
     .first()
   if (!proof || proof.purpose !== 'email_change') return false
   const user = await deps.config.users.findById(proof.tokenable_id)
-  return user !== null && user.email === proof.current_email && user.unverifiedEmail === proof.email
-}
-
-interface EmailChangeRow {
-  tokenable_id: UserId
-  email: string
-  current_email: string
-  purpose: string
+  return user !== null && matchEmailVerificationProof(proof, user)?.purpose === 'email_change'
 }
 
 /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
@@ -56,15 +48,13 @@ export async function completeEmailChange(
   try {
     ;({ value: changed, fault } = await settleCommitted(
       transaction(deps.db, async (trx) => {
-        const { row, user } = await consumeUserToken<EmailChangeRow>(
+        const { row, user } = await consumeUserToken<EmailVerificationRow>(
           trx,
           deps.config,
           'email_verification_tokens',
           input.token,
           (candidate, current) =>
-            candidate.purpose === 'email_change' &&
-            candidate.email === current.unverifiedEmail &&
-            candidate.current_email === current.email
+            matchEmailVerificationProof(candidate, current)?.purpose === 'email_change'
         )
         const colliding = await deps.config.users.findByEmail(row.email, trx)
         if (colliding && colliding.id !== user.id)

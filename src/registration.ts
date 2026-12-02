@@ -7,6 +7,7 @@ import { normalizeEmail, isEmailShaped } from './email.ts'
 import {
   E_ACCOUNT_KIT_AUTHORIZATION,
   E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED,
+  E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED,
   E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED,
   E_ACCOUNT_KIT_INVALID_INPUT,
   isCommittedFailure,
@@ -20,8 +21,24 @@ import { generateToken, hashToken } from './tokens.ts'
 import { reopenResendOnFailure } from './token_reuse.ts'
 import { expiresAt } from './ttl.ts'
 import type { E_ACCOUNT_KIT_POST_COMMIT } from './errors.ts'
-import type { AccountUser, RegistrationInput, Trx } from './types.ts'
+import type {
+  AccountUser,
+  RegistrationAdmission,
+  RegistrationInput,
+  ResolvedConfig,
+} from './types.ts'
 import type { ServiceDependencies } from './service_dependencies.ts'
+
+/** Require the configured admission policy before validation or account work. */
+export function assertRegistrationAvailable(
+  config: Pick<ResolvedConfig, 'registration'>,
+  hasAdmission: boolean
+): void {
+  if (config.registration.availability === 'closed')
+    throw new E_ACCOUNT_KIT_AUTHORIZATION('Registration is closed')
+  if (config.registration.availability === 'application' && !hasAdmission)
+    throw new E_ACCOUNT_KIT_REGISTRATION_ADMISSION_REQUIRED()
+}
 
 /**
  * Create an inactive account and its activation proof in one transaction.
@@ -31,10 +48,9 @@ import type { ServiceDependencies } from './service_dependencies.ts'
 export async function register(
   deps: Pick<ServiceDependencies, 'config' | 'db'>,
   input: RegistrationInput,
-  admit?: (input: { email: string }, trx: Trx) => Promise<void>
+  admit?: RegistrationAdmission
 ): Promise<AccountUser> {
-  if (deps.config.registration?.availability === 'closed')
-    throw new E_ACCOUNT_KIT_AUTHORIZATION('Registration is closed')
+  assertRegistrationAvailable(deps.config, typeof admit === 'function')
   if (!isEmailShaped(input.email)) throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid email')
   const email = normalizeEmail(input.email)
   const newPassword = input.password
@@ -55,7 +71,7 @@ export async function register(
   try {
     ;({ value: created, fault } = await settleCommitted(
       transaction(deps.db, async (trx) => {
-        if (admit) {
+        if (typeof admit === 'function') {
           try {
             await admit({ email }, trx)
           } catch (error) {

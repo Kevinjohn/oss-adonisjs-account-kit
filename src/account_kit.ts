@@ -11,7 +11,6 @@ import { createAuthentication } from './authentication.ts'
 import { completeMagicLink, inspectMagicLink, requestMagicLink } from './magic_link.ts'
 import { createSignInRegistry } from './session_management.ts'
 import { RevocationOutcomes } from './session_revocation.ts'
-import { CorrectionRevisions } from './profile_correction_revision.ts'
 import { register } from './registration.ts'
 import { completeVerification, inspectVerification, sendVerification } from './verification.ts'
 import {
@@ -52,6 +51,7 @@ import type {
   InspectEmailChangeInput,
   RequestEmailChangeInput,
   UpdateProfileInput,
+  UpdateProfileResult,
   Invitation,
   InvitationPage,
   Capability,
@@ -69,6 +69,7 @@ import type {
   PasswordResetRequestInput,
   PasswordResetCompleteInput,
   ResolvedConfig,
+  RegistrationAdmission,
   RegistrationInput,
   VerificationCompleteInput,
   VerificationInspectInput,
@@ -110,7 +111,6 @@ export class AccountKit {
       }),
       exportFaults: new ExportFaults(),
       revocationOutcomes: new RevocationOutcomes(),
-      correctionRevisions: new CorrectionRevisions(),
     }
   }
 
@@ -202,15 +202,7 @@ export class AccountKit {
    * @internal
    */
   get managedHttp() {
-    return {
-      ...createManagedHttp(this.#deps),
-      /** @throws {AggregateError} If registration and transaction cleanup fail. */
-      registerWithAdmission: (
-        input: RegistrationInput,
-        admit: NonNullable<Parameters<typeof register>[2]>
-      ): Promise<AccountUser> =>
-        this.#runEnabledCapability('registration', () => register(this.#deps, input, admit)),
-    }
+    return createManagedHttp(this.#deps)
   }
 
   /**
@@ -230,18 +222,20 @@ export class AccountKit {
   /** Self-service signup, for `registration`. */
   readonly registration = {
     /**
-     * Creates an account when registration availability allows it and sends the confirmation link.
-     * Throws `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` for a taken address.
+     * Creates an account and sends its activation link. In application mode pass a trusted
+     * `admit` callback that resolves to allow signup or throws to reject it.
      *
      * @example
      * ```ts
-     * await kit.registration.register({ email: 'sam@example.test', password })
+     * await kit.registration.register({ email: 'sam@example.test', password }, (candidate, trx) =>
+     *   admission.requireApproval(candidate.email, trx)
+     * )
      * ```
      *
      * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
      */
-    register: (input: RegistrationInput): Promise<AccountUser> =>
-      this.#runEnabledCapability('registration', () => register(this.#deps, input)),
+    register: (input: RegistrationInput, admit?: RegistrationAdmission): Promise<AccountUser> =>
+      this.#runEnabledCapability('registration', () => register(this.#deps, input, admit)),
   }
 
   /** Google and GitHub sign-in, linking and recent proof, for `socialAuthentication`. */
@@ -341,6 +335,7 @@ export class AccountKit {
     /**
      * Ensures an activation link is current, or returns `already_verified`. A `sent` result
      * inside the one-minute resend cooldown reuses the link without delivering another message.
+     * An unconfirmed address with a pending change throws `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`.
      *
      * @example
      * ```ts
@@ -501,7 +496,8 @@ export class AccountKit {
         changePassword(this.#deps, input)
       ),
     /**
-     * Emails a confirmation link to the new address. The email changes only when it is confirmed.
+     * Emails a confirmation link to the new address. For an inactive account, corrects the
+     * stored address immediately and sends an activation link.
      *
      * @example
      * ```ts
@@ -515,7 +511,8 @@ export class AccountKit {
         requestEmailChange(this.#deps, input)
       ),
     /**
-     * Updates profile fields, and starts an email change when `email` differs.
+     * Updates profile fields and handles address changes. When an inactive account's address is
+     * corrected with `keepCurrent`, the result and any committed failure carry its new revision.
      *
      * @example
      * ```ts
@@ -524,7 +521,7 @@ export class AccountKit {
      *
      * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
      */
-    updateProfile: (input: UpdateProfileInput): Promise<AccountUser> =>
+    updateProfile: (input: UpdateProfileInput): Promise<UpdateProfileResult> =>
       this.#runEnabledCapability('emailPasswordManagement', () => updateProfile(this.#deps, input)),
     /**
      * Whether an email-change link is still usable, without using it up.

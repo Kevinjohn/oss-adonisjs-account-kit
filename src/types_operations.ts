@@ -13,6 +13,12 @@ export interface RegistrationInput {
   registrationData?: unknown
 }
 
+/**
+ * A trusted signup policy for `registration.register`. Resolve to admit the normalised email
+ * or throw to reject it. Use the supplied transaction for application writes.
+ */
+export type RegistrationAdmission = (input: { email: string }, trx: Trx) => Promise<void>
+
 /** How an operator command delivers its link: `send` emails it, `print` returns it. */
 export type OperatorDelivery = 'send' | 'print'
 
@@ -261,6 +267,12 @@ export interface UpdateProfileInput {
    * that is not yet active ends every other sign-in and keeps this one.
    */
   keepCurrent?: { sessionHandle?: string; tokenId?: UserId }
+}
+
+/** Updated account fields. A kept sign-in receives the revision committed by an address correction. */
+export interface UpdateProfileResult extends AccountUser {
+  /** Present when an inactive account's address was corrected with `keepCurrent` and authentication is configured. */
+  revision?: string | null
 }
 
 /** Input for `emailPasswordManagement.completeEmailChange`. */
