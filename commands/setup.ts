@@ -7,10 +7,16 @@ import { inspectSetup } from '../src/setup/inspect.ts'
 import { planSetup } from '../src/setup/plan.ts'
 import { applySetup } from '../src/setup/apply.ts'
 import type { SetupChoices, SetupInspection } from '../src/setup/types.ts'
+import type { RetirementInventory } from '../src/setup/validate.ts'
 import { collectSetupChoices } from '../src/setup/prompts.ts'
 import { requireSetupChoices } from '../src/setup/parse.ts'
 import type RetirementImpact from './retirement_impact.ts'
 import { writeWarning } from './operator_output.ts'
+
+type SetupMode =
+  | { kind: 'check' }
+  | { kind: 'input'; path: string; apply: boolean }
+  | { kind: 'interactive'; apply: boolean }
 
 /** No prompt path is reachable from --input or --check. */
 export default class SetupAccountKit extends BaseCommand {
@@ -53,27 +59,37 @@ export default class SetupAccountKit extends BaseCommand {
     return collectSetupChoices(ask, (message) => this.logger.info(message), initialChoices)
   }
 
-  /** Choices from the saved file (--check), the --input file, or the prompts. */
-  async #loadChoices(root: string, state: SetupInspection): Promise<SetupChoices> {
+  #mode(): SetupMode {
     if (this.check) {
-      if (!state.existingChoices)
-        throw new InvalidArgumentsException(
-          'No config/account_kit_setup.json exists; run setup first'
-        )
-      return state.existingChoices
+      if (this.apply) throw new InvalidArgumentsException('--check cannot be combined with --apply')
+      if (this.input !== undefined)
+        throw new InvalidArgumentsException('--check cannot be combined with --input')
+      return { kind: 'check' }
     }
-    if (this.input) {
-      const content = await readFile(resolve(root, this.input), 'utf8')
-      return requireSetupChoices(JSON.parse(content))
+    if (this.input === '') throw new InvalidArgumentsException('--input requires a choices file')
+    return this.input === undefined
+      ? { kind: 'interactive', apply: this.apply }
+      : { kind: 'input', path: this.input, apply: this.apply }
+  }
+
+  /** Choices from the saved file (--check), the --input file, or the prompts. */
+  async #loadChoices(root: string, state: SetupInspection, mode: SetupMode): Promise<SetupChoices> {
+    switch (mode.kind) {
+      case 'check':
+        if (!state.existingChoices)
+          throw new InvalidArgumentsException(
+            'No config/account_kit_setup.json exists; run setup first'
+          )
+        return state.existingChoices
+      case 'input':
+        return requireSetupChoices(JSON.parse(await readFile(resolve(root, mode.path), 'utf8')))
+      case 'interactive':
+        return this.interactiveChoices(undefined, state.existingChoices ?? undefined)
     }
-    return this.interactiveChoices(undefined, state.existingChoices ?? undefined)
   }
 
   /** Count accounts the choices would retire, through the booted read-only inventory command. */
-  async #readRetirementInventory(choices: SetupChoices): Promise<{
-    retirementImpact: RetirementImpact['impact'] | null
-    runtimeInventoryUnavailable: boolean
-  }> {
+  async #readRetirementInventory(choices: SetupChoices): Promise<RetirementInventory> {
     const remainingProviders = choices.social.status === 'enabled' ? choices.social.providers : []
     try {
       const inventory = await this.kernel.exec<typeof RetirementImpact>(
@@ -87,7 +103,7 @@ export default class SetupAccountKit extends BaseCommand {
       )
       if (inventory.failure || !inventory.impact) {
         writeWarning(this, 'Read-only account inventory could not query the application database')
-        return { retirementImpact: inventory.impact, runtimeInventoryUnavailable: true }
+        return { retirementImpact: null, runtimeInventoryUnavailable: true }
       }
       return { retirementImpact: inventory.impact, runtimeInventoryUnavailable: false }
     } catch {
@@ -102,15 +118,16 @@ export default class SetupAccountKit extends BaseCommand {
   @flags.array({ description: 'Explicit setup environment override (NAME=value, repeatable)' })
   declare env?: string[]
 
-  /** @throws {AggregateError} If setup publication or lock handling and cleanup fail before any file is written, or multiple cleanup steps fail before any file is written. */
+  /** @throws {AggregateError} If multiple failures occur before or after publication. */
   async run(): Promise<void> {
+    const mode = this.#mode()
     const root = this.app.makePath('')
     const env = environmentOverrides(this.env)
     let invalidSavedChoices = false
     const state = await inspectSetup(root, {
       migrationDirectory: this.migrationDirectory,
       env,
-      ...(!this.check
+      ...(mode.kind !== 'check'
         ? {
             onInvalidSavedChoices: () => {
               invalidSavedChoices = true
@@ -118,32 +135,35 @@ export default class SetupAccountKit extends BaseCommand {
           }
         : {}),
     })
-    if (!this.check && invalidSavedChoices && this.input) {
+    if (invalidSavedChoices && mode.kind === 'input') {
       writeWarning(
         this,
         'Saved setup choices are invalid; using the explicit --input file. The invalid saved choices cannot provide a comparison baseline.'
       )
-    } else if (!this.check && invalidSavedChoices) {
+    } else if (invalidSavedChoices && mode.kind === 'interactive') {
       writeWarning(
         this,
         'Saved setup choices are invalid; using safe defaults for this interview. Correct or remove config/account_kit_setup.json, or rerun with --input=choices.json to provide valid choices.'
       )
-    } else if (!this.check && !this.input && state.existingInstallation && !state.existingChoices) {
+    } else if (
+      mode.kind === 'interactive' &&
+      state.existingInstallation &&
+      !state.existingChoices
+    ) {
       writeWarning(
         this,
         'No saved setup choices were found; using starter defaults. Provide a reviewed choices file with --input=choices.json to preserve an earlier configuration.'
       )
     }
-    const choices = await this.#loadChoices(root, state)
-    const { retirementImpact, runtimeInventoryUnavailable } = state.existingChoices
+    const choices = await this.#loadChoices(root, state, mode)
+    const inventory = state.existingInstallation
       ? await this.#readRetirementInventory(choices)
       : { retirementImpact: null, runtimeInventoryUnavailable: false }
     const plan = await planSetup(choices, state, {
-      apply: this.apply && !this.check,
+      apply: mode.kind !== 'check' && mode.apply,
       production: this.production,
-      retirementImpact,
+      ...inventory,
       retirementMaintenanceWindow: this.retirementMaintenanceWindow,
-      runtimeInventoryUnavailable,
       env,
     })
     // The report alone goes to stdout, so `--check | jq` works; everything else goes to stderr.
@@ -166,7 +186,7 @@ export default class SetupAccountKit extends BaseCommand {
         2
       )
     )
-    if (this.check) {
+    if (mode.kind === 'check') {
       if (!plan.readiness.configurationValid) this.exitCode = 1
       return
     }

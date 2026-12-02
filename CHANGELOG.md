@@ -8,6 +8,9 @@
 - Allow a stale browser session to complete managed logout, and apply proof URL privacy headers to HEAD requests.
 - Refuse expired invitation resends and revocations, recheck recipient eligibility when issuing invitations, and check eligibility before charging resend limits.
 - Let users immediately request a new activation link after signup delivery fails.
+- Reject conflicting setup flags, check live login methods when saved choices are missing or
+  invalid, validate selected environment values consistently, report setup publication and cleanup
+  failures accurately, and preserve existing command registration with dynamic providers.
 
 ## 0.14.0 - 2026-12-01
 

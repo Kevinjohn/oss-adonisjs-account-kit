@@ -2,11 +2,13 @@ import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
 import { ListLoader, type Kernel } from '@adonisjs/core/ace'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { IgnitorFactory } from '@adonisjs/core/factories'
 import { pathToFileURL } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
 import SetupAccountKit from '../commands/setup.ts'
 import { buildDefaultSetupChoices } from '../src/setup/defaults.ts'
+import { generateAccountConfigSource } from '../src/setup/generated_sources.ts'
 import { inspectSetup } from '../src/setup/inspect.ts'
 import { collectSetupChoices } from '../src/setup/prompts.ts'
 import type { SetupChoices, SetupPlan } from '../src/setup/types.ts'
@@ -244,6 +246,23 @@ test.group('setup Ace command', (group) => {
     )
   })
 
+  test('--check rejects conflicting flags before it reads choices or runs inventory')
+    .with([
+      { flag: '--apply', name: '--apply' },
+      { flag: '--input=missing.json', name: '--input' },
+    ])
+    .run(async ({ assert }, { flag, name }) => {
+      const { root } = await fixture()
+      const ignitor = retirementIgnitor(root, async () => {
+        throw new Error('unexpected retirement inventory')
+      })
+      const outcome = await runSetup(ignitor, ['--check', flag])
+      assert.instanceOf(outcome.error, InvalidArgumentsException)
+      assert.include((outcome.error as Error).message, `--check cannot be combined with ${name}`)
+      assert.equal(outcome.exitCode, 1)
+      assert.isEmpty(outcome.reports)
+    })
+
   test('explicit input choices take precedence over saved choices without prompting', async ({
     assert,
   }) => {
@@ -297,16 +316,17 @@ test.group('setup Ace command', (group) => {
         return promptedChoices
       }
     }
-    const ignitor = new IgnitorFactory()
-      .withCoreProviders()
-      .withCoreConfig()
-      .merge({
-        rcFileContents: {
-          providers: [],
-          commands: [async () => new ListLoader([ScriptedSetup])],
-        },
-      })
-      .create(pathToFileURL(`${root}/`))
+    const ignitor = retirementIgnitor(
+      root,
+      async () => ({
+        inspectedAccounts: 0,
+        affectedAccounts: 0,
+        checkedAt: '2026-11-04T00:00:00.000Z',
+        currentPasswordLogin: true,
+        currentProviders: [],
+      }),
+      ScriptedSetup
+    )
 
     const previousExitCode = process.exitCode
     try {
@@ -412,17 +432,94 @@ test.group('setup Ace command', (group) => {
       outcome.warnings,
       'Read-only account inventory could not query the application database'
     )
-    assert.includeDeepMembers(outcome.reports[0].diagnostics, [
-      {
-        field: 'authentication.retirement',
-        severity: 'error',
-        message:
-          'Booted login-method inventory is unavailable; verify Account Kit configuration and database access before reconfiguration',
-      },
-    ])
+    assert.deepEqual(
+      outcome.reports[0].diagnostics.filter(
+        ({ field, severity }) => field.endsWith('.retirement') && severity === 'error'
+      ),
+      [
+        {
+          field: 'authentication.retirement',
+          severity: 'error',
+          message:
+            'Booted login-method inventory is unavailable; verify Account Kit configuration and database access before reconfiguration',
+        },
+      ]
+    )
     assert.notInclude(await readdir(join(root, 'config')), 'account_kit.ts')
     const state = await inspectSetup(root)
     assert.isNotNull(state.existingChoices?.authentication)
+  })
+
+  test('Ace checks live password and social retirement when saved choices are missing or invalid')
+    .with([{ saved: undefined }, { saved: '{ malformed json' }])
+    .run(async ({ assert }, { saved }) => {
+      const { root, choices } = await fixture()
+      choices.authentication = null
+      choices.managed = []
+      const input = join(root, 'retire.json')
+      await writeFile(input, `${JSON.stringify(choices)}\n`)
+      const config = generateAccountConfigSource(choices)
+      await writeFile(join(root, 'config/account_kit.ts'), config)
+      if (saved !== undefined) await writeFile(join(root, 'config/account_kit_setup.json'), saved)
+      const calls: unknown[] = []
+      const impact: NonNullable<SetupPlan['retirementImpact']> = {
+        inspectedAccounts: 2,
+        affectedAccounts: 1,
+        checkedAt: '2026-11-04T00:00:00.000Z',
+        currentPasswordLogin: true,
+        currentProviders: ['google'],
+      }
+      const ignitor = retirementIgnitor(root, async (value) => {
+        calls.push(value)
+        return impact
+      })
+      const outcome = await runSetup(ignitor, [
+        `--input=${input}`,
+        '--apply',
+        '--retirement-maintenance-window',
+      ])
+      assert.deepEqual(calls, [{ passwordLogin: false, providers: [], onlyWhenRetiring: true }])
+      assert.equal(outcome.exitCode, 1)
+      assert.lengthOf(outcome.reports, 1)
+      assert.deepEqual(outcome.reports[0].retirementImpact, impact)
+      assert.deepEqual(
+        outcome.reports[0].diagnostics
+          .filter(({ severity }) => severity === 'error')
+          .map(({ field }) => field),
+        ['authentication.retirement', 'social.retirement']
+      )
+      assert.equal(await readFile(join(root, 'config/account_kit.ts'), 'utf8'), config)
+      if (saved === undefined) {
+        assert.notInclude(await readdir(join(root, 'config')), 'account_kit_setup.json')
+      } else {
+        assert.equal(await readFile(join(root, 'config/account_kit_setup.json'), 'utf8'), saved)
+      }
+    })
+
+  test('Ace blocks an installed project without saved choices when inventory is unavailable', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    const input = join(root, 'reconfigure.json')
+    await writeFile(input, `${JSON.stringify(choices)}\n`)
+    await writeFile(join(root, 'config/account_kit.ts'), generateAccountConfigSource(choices))
+    const ignitor = retirementIgnitor(root, async () => {
+      throw new Error('database unavailable')
+    })
+    const outcome = await runSetup(ignitor, [`--input=${input}`, '--apply'])
+    assert.equal(outcome.exitCode, 1)
+    assert.isNull(outcome.reports[0].retirementImpact)
+    assert.include(
+      outcome.warnings,
+      'Read-only account inventory could not query the application database'
+    )
+    assert.deepEqual(
+      outcome.reports[0].diagnostics
+        .filter(({ severity }) => severity === 'error')
+        .map(({ field }) => field),
+      ['authentication.retirement']
+    )
+    assert.notInclude(await readdir(join(root, 'config')), 'account_kit_setup.json')
   })
 
   test('Ace retirement applies after a zero-impact inventory in a maintenance window', async ({

@@ -248,7 +248,7 @@ for operators. See [setup guidance](../guide/setup.md) for recovery.
 | `E_ACCOUNT_KIT_UNSUPPORTED_CONFIG_SHAPE`            | `E_ACCOUNT_KIT_UNSUPPORTED_CONFIG_SHAPE`            | 500    | The application configuration is not statically inspectable.                       |
 | `E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG`              | `E_ACCOUNT_KIT_INVALID_PROVIDERS_FLAG`              | 500    | The retirement command received an unsupported or repeated provider.               |
 | `E_ACCOUNT_KIT_MIGRATION_DIRECTORY`                 | `E_ACCOUNT_KIT_MIGRATION_DIRECTORY`                 | 500    | Setup cannot use the selected migration directory.                                 |
-| `E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED`             | `E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED`             | 500    | Setup failed after publishing some files. The exception carries the written paths. |
+| `E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED`             | `E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED`             | 500    | Setup stopped during publication. The exception carries the paths already written. |
 | `E_ACCOUNT_KIT_INVALID_SETUP_SOURCE`                | `E_ACCOUNT_KIT_INVALID_SETUP_SOURCE`                | 500    | Setup cannot inspect invalid TypeScript.                                           |
 | `E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE`          | `E_ACCOUNT_KIT_SELECTED_ENVIRONMENT_VALUE`          | 500    | A selected environment value cannot be read safely.                                |
 | `E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE`          | `E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE`          | 500    | Reading a selected environment value would require evaluation.                     |

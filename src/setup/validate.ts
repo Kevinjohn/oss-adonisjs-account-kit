@@ -15,10 +15,12 @@ import { addMailDiagnostics } from './validate_mail.ts'
 import { addSocialDiagnostics } from './validate_social.ts'
 import type { SelectedSetupOrigins } from './diagnostics.ts'
 
-export type RetirementOptions = {
-  retirementImpact: SetupPlan['retirementImpact']
+export type RetirementInventory =
+  | { runtimeInventoryUnavailable: true; retirementImpact: null }
+  | { runtimeInventoryUnavailable: false; retirementImpact: SetupPlan['retirementImpact'] }
+
+export type RetirementOptions = RetirementInventory & {
   retirementMaintenanceWindow: boolean
-  runtimeInventoryUnavailable: boolean
 }
 
 export type ValidateOptions = RetirementOptions & {
@@ -128,6 +130,14 @@ function addRetirementDiagnostics(
   state: SetupInspection,
   { retirementImpact, retirementMaintenanceWindow, runtimeInventoryUnavailable }: RetirementOptions
 ) {
+  if (runtimeInventoryUnavailable) {
+    addSetupDiagnostic(
+      diagnostics,
+      'authentication.retirement',
+      'Booted login-method inventory is unavailable; verify Account Kit configuration and database access before reconfiguration'
+    )
+    return
+  }
   const beforeProviders =
     retirementImpact?.currentProviders ??
     (state.existingChoices?.social.status === 'enabled'
@@ -138,14 +148,11 @@ function addRetirementDiagnostics(
   const passwordRetirement =
     (retirementImpact?.currentPasswordLogin ?? Boolean(state.existingChoices?.authentication)) &&
     !choices.authentication
-  if (runtimeInventoryUnavailable && state.existingChoices)
-    addSetupDiagnostic(
-      diagnostics,
-      'authentication.retirement',
-      'Booted login-method inventory is unavailable; verify Account Kit configuration and database access before reconfiguration'
-    )
-  if (providerRetirement || passwordRetirement) {
-    const field = providerRetirement ? 'social.retirement' : 'authentication.retirement'
+  const retiringFields = [
+    ...(passwordRetirement ? ['authentication.retirement'] : []),
+    ...(providerRetirement ? ['social.retirement'] : []),
+  ]
+  for (const field of retiringFields) {
     if (!retirementImpact)
       addSetupDiagnostic(
         diagnostics,

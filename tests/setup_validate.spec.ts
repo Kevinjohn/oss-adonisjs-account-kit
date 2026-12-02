@@ -517,4 +517,22 @@ test.group('setup choice validation', (group) => {
       )
     })
   })
+
+  test('an unavailable inventory never reports a stale retirement impact', async ({ assert }) => {
+    const { root, choices } = await fixture()
+    await writeFile(join(root, 'config/account_kit_setup.json'), JSON.stringify(choices))
+    const plan = await planSetup(choices, await inspectSetup(root), {
+      retirementImpact: {
+        inspectedAccounts: 3,
+        affectedAccounts: 0,
+        checkedAt: '2026-11-04T00:00:00.000Z',
+      },
+      runtimeInventoryUnavailable: true,
+    })
+    assert.isNull(plan.retirementImpact)
+    assert.deepEqual(
+      plan.diagnostics.filter(({ severity }) => severity === 'error').map(({ field }) => field),
+      ['authentication.retirement']
+    )
+  })
 })
