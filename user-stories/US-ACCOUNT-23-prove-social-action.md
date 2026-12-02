@@ -47,7 +47,7 @@ flowchart TD
  H["Host or managed auth.oauth.redirect calls begin with intent reauth"] --> I["Validate purpose, fresh-auth hook and current account; store state with account and revision"]
  I -->|Refusal| E
  I --> J0["Commit state and request provider URL"]
- J0 -->|Failure| J1["Propagate error; committed provider state expires"]
+ J0 -->|Failure| J1["Attempt state deletion; propagate provider error, or aggregate it with cleanup failure"]
  J0 -->|Success| J["Return provider URL; managed session keeps intent for GET callback"]
  J --> K["Host code or managed GET or bearer POST calls socialAuthentication.callback with current and state"]
  K --> L["Resolve provider profile and verifyFreshAuthentication evidence before transaction"]

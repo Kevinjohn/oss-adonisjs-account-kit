@@ -38,7 +38,7 @@ flowchart TD
  B -->|Other error| C["Return null"]
  B -->|E_ACCOUNT_KIT or invalid access decision exception| D["mapPublicErrorIdentity selects public identity"]
  D -->|Required screening outage| H["Keep the public screening-unavailable code and status 503"]
- D -->|Other server error| I["Return operation failed with status 500 and the marker for E_ACCOUNT_KIT_POST_COMMIT"]
+ D -->|Other server error| I["Return operation failed with status 500 and mark delivery or post-commit failures as committed"]
  D -->|Other mapped error| J["Apply the public code rules, retaining password refusal codes"]
  H --> E["Translate errors.code, negotiate JSON or JSON:API and build headers and body"]
  I --> E

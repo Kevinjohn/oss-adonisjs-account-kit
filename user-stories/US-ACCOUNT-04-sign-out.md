@@ -12,16 +12,16 @@ As a signed-in account holder, I want to sign out of the current session or toke
 ## Acceptance criteria
 
 - **Inputs and result:** `authentication.revokeCredential(guard, credential?, current?)` returns `void`. The host authenticates the request and supplies its guard; managed access-token routes require `credentialForRevocation(context)` to select the current token; a session registry row is removed when a current session handle is supplied and session management is enabled.
-- Managed session logout specifically terminates a session whose guard evidence was read but whose current account check raises `E_ACCOUNT_KIT_INVALID_SESSION`, returning 204. If the guard itself refuses evidence, the route cannot enter that recovery branch.
+- Managed session logout terminates a stale session and returns 204 when current-account resolution raises `E_ACCOUNT_KIT_INVALID_SESSION` and either current input was obtained or the session still carries sign-in state. An anonymous request without that state is refused.
 
 ## User flow
 
 ```mermaid
 flowchart TD
  A["Signed-in person submits sign-out"] --> B{"Does host guard accept current credential?"}
- B -->|No| C["Sign-out request fails authentication"]
+ B -->|No and no retained session state| C["Sign-out request fails authentication"]
  B -->|Yes| D["Terminate current session or token"]
- B -->|Managed session evidence accepted but account check is stale| D
+ B -->|Managed session is stale but retains sign-in state| D
  D --> E["Later use of that credential is denied"]
 ```
 
@@ -29,17 +29,19 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  M["Managed account.credential.revoke reads guard evidence and calls authentication.current"] -->|Current account accepted| N["Resolve request guard; credentialForRevocation is required for tokens and optional for sessions"]
-  M -->|Session evidence read; E_ACCOUNT_KIT_INVALID_SESSION from account check| S["Terminate browser session and return 204"]
-  M -->|Guard refuses evidence or other account-check error| X["Propagate refusal"]
+  M["Managed account.credential.revoke resolves current guard and account"] -->|Current account accepted| N["Resolve request guard; credentialForRevocation is required for tokens and optional for sessions"]
+  M -->|Invalid session with current input or retained session state| S["Terminate browser session and return 204"]
+  M -->|Invalid session without retained state, or another error| X["Propagate refusal"]
   N --> A["authentication.revokeCredential"]
   H["Host supplies guard and available credential/current evidence"] --> A
   A --> B["Require authentication configuration"]
-  B --> C["Delete account-owned registry row for supplied session handle when enabled"]
-  C --> D["Call guard.terminate with credential"]
-  C -->|Registry deletion fails| F["Propagate error before guard termination"]
-  D -->|Success| E["Service resolves void; managed handler returns 204"]
-  D -->|Failure| G["Propagate termination error; any deleted registry row stays deleted"]
+  B --> C["When tracking and a handle are supplied, delete the account-owned registry row in a transaction"]
+  C -->|No transaction or committed, including post-commit fault| D["Call guard.terminate with credential"]
+  C -->|Pre-commit failure| F["Propagate error before guard termination"]
+  D -->|Success without a prior post-commit fault| E["Service resolves void; managed handler returns 204"]
+  D -->|Prior post-commit fault| P["Surface committed failure even if termination succeeded"]
+  D -->|Failure after registry commit| G["Surface committed failure; deleted registry row stays deleted"]
+  D -->|Failure without registry transaction| V["Propagate termination error"]
 ```
 
-**Code references:** [implementation](../src/authentication.ts), [`tests/authentication.spec.ts`](../tests/authentication.spec.ts), [managed request and stale-session branch](../src/http/managed_execution.ts), [managed logout](../src/http/handlers_authentication.ts), [session guard adapter](../src/auth/session_guard.ts)
+**Code references:** [implementation](../src/authentication.ts), [`tests/authentication.spec.ts`](../tests/authentication.spec.ts), [managed request and stale-session branch](../src/http/managed_execution.ts), [session state checks](../src/http/managed_session_guard.ts), [managed logout](../src/http/handlers_authentication.ts), [session guard adapter](../src/auth/session_guard.ts)

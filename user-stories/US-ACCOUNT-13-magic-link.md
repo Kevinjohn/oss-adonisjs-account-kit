@@ -67,7 +67,7 @@ flowchart TD
   V -->|Invalid decision or unexpected error| Y
   V -->|Accepted| C2["Commit consumption, then establishCredential and recheck account before returning"]
   C2 -->|Issuance fails| CF["Refuse; committed link remains consumed"]
-  C2 -->|Success| CF2["Return account and credential; managed session decrements browser binding, then managed handler returns strategy-specific 200"]
+  C2 -->|Success| CF2["Return account and credential; managed handler returns strategy-specific 200; the shared browser binding remains available"]
 ```
 
 **Code references:** [implementation](../src/magic_link.ts), [`tests/magic_link.spec.ts`](../tests/magic_link.spec.ts), [`tests/magic_link_completion.spec.ts`](../tests/magic_link_completion.spec.ts), [managed magic link](../src/http/handlers_magic_link.ts), [session binding](../src/http/magic_link_session.ts), [credential issuance](../src/credential_issuance.ts)

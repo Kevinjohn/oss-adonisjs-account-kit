@@ -16,7 +16,7 @@ As a signed-in account holder, I want to read the representation exposed by my a
 
 ## Acceptance criteria
 
-- The selected guard authenticates the current credential and is responsible for token expiry; `authentication.current` loads the account and checks the stored sign-in. Limited access allows accounts pending verification to reach this read.
+- The selected guard authenticates the current credential and is responsible for token expiry; `authentication.current` loads the account and checks the stored sign-in, or managed dispatch reuses a matching native guard verification from the same request. Limited access allows accounts pending verification to reach this read.
 - A stale or refused credential fails before representation. On success the handler returns 200 with account set to the host representation when supplied or the default public representation.
 - The default representation returns `id`, `email`, `unverifiedEmail`, `hasPassword` and `active`. A registry-backed session check can update its last-seen timestamp.
 
@@ -35,9 +35,10 @@ flowchart TD
 flowchart TD
   A["executeManagedRequest resolves kit and asserts configured guard"] --> B["Configured managed guard authenticates session or token and reads evidence; guard owns token expiry"]
   B -->|Refused| D["Propagate refusal"]
-  B -->|Evidence available| E["authentication.current locks account and checks revision/registry or token ownership, then canAccess"]
+  B -->|Evidence available, no reusable native verification| E["authentication.current locks account and checks revision/registry or token ownership, then canAccess"]
+  B -->|Matching native verification| F
   E -->|Refused| D
-  E -->|Accepted| F["Update session last-seen when due, then project current account"]
+  E -->|Accepted| F["Use verified current account; session check updates last-seen when due"]
   F --> G["account.profile.show awaits host representation or default projection"]
   G -->|Success| H["Return 200 with account"]
   G -->|Host representation fails| D

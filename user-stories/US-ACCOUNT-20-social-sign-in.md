@@ -53,7 +53,7 @@ Scope: host service and managed strategy entry points through sign-in. See [US-A
 flowchart TD
  A["Host begin or auth.oauth.redirect; managed session generates challenge and verifier"] --> B["begin validates provider and challenge, stores login state and requests provider URL"]
  B -->|Validation or persistence refusal| X["Return error"]
- B -->|Provider URL creation fails after state commit| X0["Return error; stored state expires without a usable URL"]
+ B -->|Provider URL creation fails after state commit| X0["Attempt state deletion; propagate provider error, or aggregate it with cleanup failure"]
  B -->|Managed session URL returned| B0["Retain verifier with the state"]
  B0 --> CS["Managed session GET callback reads code and state and restores saved verifier and intent"]
  B -->|Host or managed token URL returned| C0{"Who handles the provider response?"}

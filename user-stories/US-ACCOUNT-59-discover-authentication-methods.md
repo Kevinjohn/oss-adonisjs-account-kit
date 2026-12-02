@@ -12,7 +12,7 @@ As a visitor, I want to see which authentication methods are available so that I
 ## Acceptance criteria
 
 - The public endpoint returns `extensions.social.providers` and nullable `lastUsedMethod` without looking up an account. Registration validates supported, unique names but does not compare this managed inventory with the service's configured providers. The host must align them; a listed but unconfigured provider is refused when [sign-in begins](US-ACCOUNT-20-social-sign-in.md#code-flow).
-- The handler reads the session hint and uses the host’s `lastUsedMethod(context)` result instead when configured. It allowlists the selected value to `password` or one of `extensions.social.providers`, with `null` for an absent or unrecognised selection.
+- The handler first calls the host’s `lastUsedMethod(context)` when configured; a null or undefined result falls back to the session hint. It allowlists the selected value to `password` or one of `extensions.social.providers`, with `null` for an absent or unrecognised selection.
 - When the endpoint is mounted, successful managed password login or a managed social credential handoff attempts to remember the visitor-local hint in the session and then via optional `rememberLastUsedMethod(context, method)`. A session write failure skips the extension write; either failure leaves the completed sign-in valid. A failure reading the hint, including from `lastUsedMethod`, propagates from the methods request.
 
 ## User flow
@@ -32,7 +32,7 @@ Scope: public managed route and visitor-local hint resolution; the host owns the
 ```mermaid
 flowchart TD
     A["managedRoutes.register selects socialAuthentication without excluding auth.methods"] --> B["GET auth/methods reaches public social methods handler"]
-    B --> D["auth.methods reads server-session hint; if configured, use lastUsedMethod extension result"]
+    B --> D["auth.methods uses lastUsedMethod extension result; if null or undefined, read server-session hint"]
     D -->|Read fails| X["Propagate methods-request failure"]
     D --> C["Allowlist selected value to password or extensions.social.providers; return that host inventory and nullable lastUsedMethod with 200"]
     P["Managed password login or social handoff succeeds with auth.methods mounted"] --> W["rememberManagedMethod attempts session write, then optional extension write"]

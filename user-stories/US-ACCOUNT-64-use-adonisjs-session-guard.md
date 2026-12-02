@@ -40,7 +40,8 @@ flowchart TD
  A["accountKitSessionGuard resolver gets emitter and resolves provider"] --> B["Create AccountKitSessionGuard for request with remember-me disabled"]
  B --> C{"Auth calls authenticate directly or through check"}
  C -->|Attempt pending| P["Await the shared authentication promise"]
- C -->|Attempt completed| Q["Use getUserOrFail for the settled guard state"]
+ C -->|Authenticated or unauthenticated| Q["Return stored user or reject with E_UNAUTHORIZED_ACCESS"]
+ C -->|Prior unexpected failure| F
  C -->|First attempt| F["Start shared promise before SessionGuard emits authentication_attempted"]
  F --> M["SessionGuard checks the session and calls the wrapped provider findById"]
  M -->|No session identity or no provider user| I["SessionGuard refuses with E_UNAUTHORIZED_ACCESS"]

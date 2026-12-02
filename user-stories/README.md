@@ -1,6 +1,6 @@
 # User story catalogue
 
-The catalogue contains 56 Account Kit stories, including three stories for testing helpers shipped by the package. This refresh traces the v0.12.0 package changes at `3f6802b2` and adds coverage for account lookups after the Admission extraction. The v0.13.0 update reconciles session authentication, managed signup admission, setup screening defaults and new-password lengths against `6e53ba80`. Application-owned screens, routes and policies depend on the host integration.
+The catalogue contains 56 Account Kit stories, including three stories for testing helpers shipped by the package. This refresh reconciles the package capabilities and existing story flows against source at `f10fd7ca`. Application-owned screens, routes and policies depend on the host integration.
 
 [Find a story by managed HTTP path, public import or Ace command](PATHS.md).
 
@@ -35,7 +35,7 @@ The catalogue contains 56 Account Kit stories, including three stories for testi
 | [US-ACCOUNT-30](US-ACCOUNT-30-generate-openapi.md)                | Generate an OpenAPI document for mounted routes    | Operator                                                                                                |
 | [US-ACCOUNT-31](US-ACCOUNT-31-configure-account-kit.md)           | Preview and apply Account Kit setup                | Operator                                                                                                |
 | [US-ACCOUNT-32](US-ACCOUNT-32-diagnose-account-kit.md)            | Diagnose Account Kit configuration                 | Operator                                                                                                |
-| [US-ACCOUNT-33](US-ACCOUNT-33-prune-expired-records.md)           | Prune expired proof and session records            | Operator                                                                                                |
+| [US-ACCOUNT-33](US-ACCOUNT-33-prune-expired-records.md)           | Prune expired records and stale pending identities | Operator                                                                                                |
 | [US-ACCOUNT-34](US-ACCOUNT-34-choose-user-adapter.md)             | Integrate an application user model                | Current                                                                                                 |
 | [US-ACCOUNT-35](US-ACCOUNT-35-configure-notifications.md)         | Deliver account notifications                      | Current                                                                                                 |
 | [US-ACCOUNT-36](US-ACCOUNT-36-use-operator-account-commands.md)   | Issue an invitation from the shell                 | Operator                                                                                                |
