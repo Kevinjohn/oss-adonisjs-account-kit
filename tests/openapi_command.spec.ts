@@ -202,4 +202,34 @@ test.group('account-kit:openapi', (group) => {
     const names = metadata.map((item) => item.commandName)
     assert.include(names, 'account-kit:openapi')
   })
+
+  test('passes emailVerification.completionMode from account_kit config to generateManagedOpenApi', async ({
+    assert,
+  }) => {
+    const { router } = fakeManagedHttp()
+    const managedRoutes = await kit.app.container.make('account_kit.managed_routes')
+    managedRoutes.register(router, {
+      prefix: '/api/v1',
+      kit: async () => ({}) as AccountKit,
+      guard: {
+        strategy: 'session',
+        name: 'web',
+        forRequest: () => ({}) as never,
+        current: async () => ({ userId: 1, revision: null }),
+      },
+      enabled: ['emailVerification'],
+    })
+    kit.app.config.set('account_kit', {
+      emailVerification: { completionMode: 'confirm-only' },
+    })
+    const { kernel, logs } = kernelFor(kit, router)
+    const command = await kernel.exec('account-kit:openapi', [])
+    assert.equal(command.exitCode ?? 0, 0)
+    const document = JSON.parse(logs()[0].message)
+    assert.deepEqual(documentErrors(document), [])
+    const complete = document.paths['/api/v1/auth/email-verification/{token}'].post
+    assert.equal(complete.summary, 'Verify the email address')
+    assert.isUndefined(complete.requestBody)
+    assert.notProperty(complete.responses, '503')
+  })
 })

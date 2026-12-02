@@ -145,6 +145,10 @@ export async function completeVerification(
           input.token,
           activationMatches
         )
+        if (!user.hasPassword)
+          throw new E_ACCOUNT_KIT_INVALID_INPUT(
+            'Account requires a password or provider confirmation to complete verification'
+          )
         const invitationIds = await activateClaim(trx, deps.config, user)
         return { userId: user.id, invitationIds }
       })

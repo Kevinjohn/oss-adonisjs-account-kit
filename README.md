@@ -72,13 +72,13 @@ If you build the provider list dynamically, follow
 [dynamic providers](docs/guide/application-owned-integration.md#dynamic-providers) before
 running the migrations.
 
-## Usage
+## Configuration
 
 ### Signup and email verification flows
 
 Account Kit supports three signup and email verification patterns, controlled by
-`emailVerification.completionMode` (default `'set-password'`) and whether `registration.register`
-collects a password up front:
+`emailVerification.completionMode` (default `'set-password'`) in `config/account_kit.ts` and
+whether `registration.register` collects a password up front:
 
 | Flow                 | Config                                       | Signup step                                                                                   | Verification step                                                           | Session behaviour                                                                      | When to choose                                                                                                                         |
 | -------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -96,6 +96,8 @@ emailVerification: {
 
 See [Choosing a signup and verification flow](docs/guide/registration.md#choosing-a-signup-and-verification-flow)
 for step-by-step code examples and pre-registration hijacking guidance.
+
+## Usage
 
 ### Middleware
 

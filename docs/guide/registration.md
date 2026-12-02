@@ -30,7 +30,7 @@ await kit.emailVerification.complete({
 
 For managed routes (`POST auth/signup`), supply `extensions.registration.validate` returning `{ email, registrationData? }` without `password` (and a matching `openapi.requestBodies['auth.signup']` schema). Managed signup creates the passwordless inactive account and returns `201 { registered: true, authenticated: false }` (or `202` when `hideAccountExistence: true`) without attempting login.
 
-Omitting `password` is only allowed when `emailVerification` is enabled in `'set-password'` mode. Passing `password: ''` or omitting `password` in `'confirm-only'` mode throws `E_ACCOUNT_KIT_INVALID_INPUT`.
+Omitting `password` is only allowed when `emailVerification` is enabled in `'set-password'` mode. Passing `password: ''` or omitting `password` in `'confirm-only'` mode throws `E_ACCOUNT_KIT_INVALID_INPUT`. Keep `passwordReset` enabled (or provide an application-owned recovery flow) so registrants whose activation link expires before they set a password can still claim their account without an existing session.
 
 ### 2. Classic SaaS (`confirm-only`)
 
@@ -248,7 +248,10 @@ In `'confirm-only'` mode, `emailVerification.complete({ token })` confirms the a
 pending invitations, and clears pending password-reset tokens and unconfirmed social state without
 changing the password or advancing `credentials_changed_at`. Existing limited sessions and tokens
 stay valid and immediately pass `authentication.requireActive`. Supplying `password` in
-`'confirm-only'` mode throws `E_ACCOUNT_KIT_INVALID_INPUT` without consuming the token.
+`'confirm-only'` mode throws `E_ACCOUNT_KIT_INVALID_INPUT` without consuming the token. Accounts
+without a password (such as unverified-email social signups) are also rejected with
+`E_ACCOUNT_KIT_INVALID_INPUT` without consuming the token or deleting pending social identities, so
+they cannot be activated with no login method.
 
 Active-account email changes retain their separate proof behaviour in both modes.
 
