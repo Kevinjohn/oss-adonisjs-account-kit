@@ -1,5 +1,5 @@
 import { getCommittedResult } from './transaction.ts'
-import { E_ACCOUNT_KIT_DELIVERY, E_ACCOUNT_KIT_POST_COMMIT } from './errors.ts'
+import { E_ACCOUNT_KIT_DELIVERY, E_ACCOUNT_KIT_POST_COMMIT, isCommittedFailure } from './errors.ts'
 import type { LifecycleNotification, ResolvedConfig } from './types.ts'
 
 export interface PostCommitEffect {
@@ -61,15 +61,25 @@ export async function settleCommitted<T>(
 export async function finishCommitted(
   fault: InstanceType<typeof E_ACCOUNT_KIT_POST_COMMIT> | undefined,
   message: string,
-  followUps: () => Promise<void>
+  followUps: () => Promise<void>,
+  outcome?: InstanceType<typeof E_ACCOUNT_KIT_POST_COMMIT>['outcome']
 ): Promise<void> {
   try {
     await followUps()
   } catch (error) {
-    if (!fault) throw error
+    if (!fault) {
+      if (!outcome || !isCommittedFailure(error)) throw error
+      const Failure =
+        error instanceof E_ACCOUNT_KIT_DELIVERY ? E_ACCOUNT_KIT_DELIVERY : E_ACCOUNT_KIT_POST_COMMIT
+      throw new Failure(error.message, { cause: error.cause, outcome })
+    }
     throw new E_ACCOUNT_KIT_POST_COMMIT(message, {
       cause: [fault.cause, (error as Error).cause ?? error],
+      outcome,
     })
   }
-  if (fault) throw fault
+  if (fault)
+    throw outcome
+      ? new E_ACCOUNT_KIT_POST_COMMIT(fault.message, { cause: fault.cause, outcome })
+      : fault
 }

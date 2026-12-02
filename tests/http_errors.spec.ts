@@ -91,7 +91,7 @@ test.group('account HTTP error mapping', () => {
     const response = accountErrorResponse(error)!
     assert.equal(response.status, 500)
     assert.deepEqual(response.body, {
-      errors: [{ code: operationFailed, message: 'Account operation failed.' }],
+      errors: [{ code: operationFailed, message: 'Account operation failed.', committed: true }],
     })
     assert.deepEqual(response.headers, { 'Vary': 'Accept', 'Cache-Control': 'no-store' })
     assert.equal(error.cause, cause)

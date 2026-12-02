@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
+import { transaction } from '../src/db.ts'
 import { E_ACCOUNT_KIT_INVALID_SESSION } from '../src/errors.ts'
 import { readIsoTimestamp } from '../src/timestamps.ts'
 import type { CurrentAccountInput, UserId } from '../src/types.ts'
@@ -12,7 +13,6 @@ import {
   assertUserLockIsHeld,
   createBarrier,
   startWithBackendId,
-  waitForBlockedBy,
   waitForDatabaseLockWait,
 } from './helpers/lock_coordination.ts'
 
@@ -506,16 +506,19 @@ test.group('authentication.withCurrent', (group) => {
     .skip(!locksRows, 'only engines that lock rows')
     .timeout(10_000)
 
-  test('a logout waits for run and then invalidates the sign-in', async ({ assert }) => {
-    await insertUser(kit)
+  test('logout waits for the account lock and terminates after the tracked sign-in is deleted', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit)
     const { account } = service()
     const input = await signIn(account)
-    const inside = createBarrier('withCurrent')
+    const inside = createBarrier('account lock')
     let release!: () => void
     const released = new Promise<void>((resolve) => (release = resolve))
     const order: string[] = []
     const tracked = startWithBackendId(kit, () =>
-      account.authentication.withCurrent(input, async () => {
+      transaction(kit.db, async (trx) => {
+        await trx.from('users').select('id').where('id', user.id).forUpdate().first()
         inside.signal()
         await released
         order.push('run')
@@ -526,11 +529,19 @@ test.group('authentication.withCurrent', (group) => {
     let logout: Promise<void> | undefined
     try {
       await inside.promise
-      // The session was just created, so `current` did not touch (and lock) it.
-      logout = account.authentication
-        .revokeCredential({ terminate: async () => {} }, undefined, input)
-        .then(() => void order.push('logout'))
-      await waitForBlockedBy(kit, assert, await tracked.backendId)
+      const revoker = startWithBackendId(kit, () =>
+        account.authentication.revokeCredential(
+          {
+            async terminate() {
+              assert.isNull(await kit.db.from('account_sessions').where('user_id', user.id).first())
+            },
+          },
+          undefined,
+          input
+        )
+      )
+      logout = revoker.operation.then(() => void order.push('logout'))
+      await waitForDatabaseLockWait(kit, assert, await revoker.backendId, await tracked.backendId)
     } finally {
       release()
       await Promise.all([writer.catch(() => {}), logout?.catch(() => {})])

@@ -179,7 +179,7 @@ test.group('session registry', (group) => {
     assert.isAbove(new Date(touched.expires_at).getTime(), Date.now() + 29 * 24 * 60 * 60 * 1000)
   })
 
-  test('a valid inactive credential refreshes activity before requireActive denies access', async ({
+  test('requireActive denies an inactive credential without refreshing its activity', async ({
     assert,
     cleanup,
   }) => {
@@ -200,15 +200,14 @@ test.group('session registry', (group) => {
       () => account.authentication.requireActive(session.input(user.id)),
       E_ACCOUNT_KIT_UNVERIFIED_EMAIL
     )
-    const after = await kit.db.from('account_sessions').first()
-    assert.equal(new Date(after.last_seen_at).getTime(), now)
-    assert.equal(new Date(after.expires_at).getTime(), now + 30 * 24 * 60 * 60 * 1000)
-    assert.isAbove(new Date(after.expires_at).getTime(), new Date(before.expires_at).getTime())
+    assert.deepEqual(await kit.db.from('account_sessions').first(), before)
 
     const limited = await account.authentication.current(session.input(user.id))
     assert.equal(limited.id, user.id)
     assert.isFalse(limited.active)
-    assert.deepEqual(await kit.db.from('account_sessions').first(), after)
+    const touched = await kit.db.from('account_sessions').first()
+    assert.equal(new Date(touched.last_seen_at).getTime(), now)
+    assert.equal(new Date(touched.expires_at).getTime(), now + 30 * 24 * 60 * 60 * 1000)
   })
 
   test('a failed post-issuance check stores no row and terminates the credential', async ({

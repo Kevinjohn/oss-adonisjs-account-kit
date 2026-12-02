@@ -54,8 +54,7 @@ JSON entry adds `field` when the error names one:
 `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` returns 422 with `field: 'email'`. A masked or 5xx error
 never carries `field`. The headers include `Vary: Accept`; append it with `ctx.response.vary` so an
 existing `Vary` value is kept. The entry
-adds `committed: true` for `E_ACCOUNT_KIT_POST_COMMIT`; `E_ACCOUNT_KIT_DELIVERY` is a committed delivery-only failure
-without that marker. Internal 5xx errors return `E_ACCOUNT_KIT_OPERATION_FAILED`. A required password screening outage has its own 503 code. `E_ACCOUNT_KIT.handle`
+adds `committed: true` for `E_ACCOUNT_KIT_POST_COMMIT` and `E_ACCOUNT_KIT_DELIVERY`. Internal 5xx errors return `E_ACCOUNT_KIT_OPERATION_FAILED`. A required password screening outage has its own 503 code. `E_ACCOUNT_KIT.handle`
 renders the same masked envelope when a package error reaches the AdonisJS exception handler from
 your own routes, and that handler reports 5xx errors to the application log. Managed routes log a
 masked 5xx error with the route name through the request logger; when you call
@@ -120,7 +119,7 @@ credentials, or callback causes in the response.
 - `E_ACCOUNT_KIT_THROTTLED` adds a `Retry-After` header. Every package error response sets
   `Cache-Control: no-store` and `Vary: Accept`.
 - `E_ACCOUNT_KIT_DELIVERY` marks a committed delivery-path failure. It returns
-  `E_ACCOUNT_KIT_OPERATION_FAILED` without a `committed` marker.
+  `E_ACCOUNT_KIT_OPERATION_FAILED` with `committed: true`.
 - `E_ACCOUNT_KIT_POST_COMMIT` marks a failed post-commit observer or commit listener and adds `committed: true` to
   the mapped body. If delivery also fails in the same follow-up batch, its cause is included.
 - `E_ACCOUNT_KIT_INVITATION_MANAGEMENT_DENIED` is reported as `E_ACCOUNT_KIT_INVITATION_NOT_FOUND`, so a caller cannot
@@ -200,7 +199,7 @@ managed routes keeps one `errors.json` for both.
 | `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` | `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` |    422 | Registration with an address that already has an account. Has `field: 'email'`.                                                                              | Show it as a field error, or a generic message if you want to hide which addresses exist.                                                                                  |
 | `E_ACCOUNT_KIT_INVITATION_PENDING`                    | `E_ACCOUNT_KIT_INVITATION_PENDING`                    |    409 | An invitation to this address is already pending.                                                                                                            | Resend the existing invitation instead.                                                                                                                                    |
 | `E_ACCOUNT_KIT_USER_NOT_FOUND`                        | `E_ACCOUNT_KIT_USER_NOT_FOUND`                        |    404 | The administrative sign-in revocation or operator password-reset request found no matching account.                                                          | Check the user ID or email address.                                                                                                                                        |
-| `E_ACCOUNT_KIT_DELIVERY`                              | `E_ACCOUNT_KIT_DELIVERY`                              |    500 | A committed delivery-path failure. Does not carry `committed: true`.                                                                                         | Do not repeat the operation. Report its committed outcome and inspect only persisted notices.                                                                              |
+| `E_ACCOUNT_KIT_DELIVERY`                              | `E_ACCOUNT_KIT_DELIVERY`                              |    500 | A committed delivery-path failure. Carries `committed: true`.                                                                                                | Do not repeat the operation. Report its committed outcome and inspect only persisted notices.                                                                              |
 | `E_ACCOUNT_KIT_POST_COMMIT`                           | `E_ACCOUNT_KIT_POST_COMMIT`                           |    500 | A post-commit observer or commit listener failed; the cause can include delivery failures from the same follow-up batch. Has the marker.                     | Do not repeat a committed mutation; log a redacted failure and report its committed outcome. Read-only inspection may be retried under its documented dependency contract. |
 | `E_ACCOUNT_KIT_CONSUMED_ROWS_CHANGED`                 | `E_ACCOUNT_KIT_CONSUMED_ROWS_CHANGED`                 |    500 | Single-use rows changed while they were consumed, so the delete removed a different number of rows. The transaction rolled back.                             | Retry the operation. Clients get `E_ACCOUNT_KIT_OPERATION_FAILED`.                                                                                                         |
 | `E_ACCOUNT_KIT_CAPABILITY_DISABLED`                   | `E_ACCOUNT_KIT_CAPABILITY_DISABLED`                   |    500 | An operation was called for a capability that is not in `enabled`.                                                                                           | Add the capability to `enabled`, or stop calling it.                                                                                                                       |

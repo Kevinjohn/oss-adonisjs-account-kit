@@ -254,11 +254,12 @@ test.group('social continuation and handoff', (group) => {
   })
 
   test('wrong provider subject cannot complete joint email confirmation', async ({ assert }) => {
-    const adapter = { google: provider('first-subject', 'pending@example.test', false) }
+    let upstream = provider('first-subject', 'pending@example.test', false)
+    const google = { ...upstream, resolve: () => upstream.resolve() }
     const { account, recorder } = makeService(kit, {
       enabled: ['socialAuthentication', 'emailVerification'],
       registration: { availability: 'open' },
-      socialAuthentication: { providers: adapter },
+      socialAuthentication: { providers: { google } },
       authentication: { strategy: 'session', guard: 'web' },
     })
     const start = await account.socialAuthentication.begin({
@@ -275,7 +276,7 @@ test.group('social continuation and handoff', (group) => {
       verificationToken,
       clientChallenge,
     })
-    adapter.google = provider('wrong-subject', 'pending@example.test', false)
+    upstream = provider('wrong-subject', 'pending@example.test', false)
     await assert.rejects(
       () => account.socialAuthentication.callback({ state: confirm.state, callback: {} }),
       'Invalid social transaction'
@@ -333,11 +334,12 @@ test.group('social continuation and handoff', (group) => {
   test('competing registration continuations report identity conflict or linking', async ({
     assert,
   }) => {
-    const subjects = { github: provider('first-continuation', null, false) }
+    let upstream = provider('first-continuation', null, false)
+    const github = { ...upstream, resolve: () => upstream.resolve() }
     const { account } = makeService(kit, {
       enabled: ['socialAuthentication', 'emailVerification'],
       registration: { availability: 'open' },
-      socialAuthentication: { providers: subjects },
+      socialAuthentication: { providers: { github } },
       authentication: { strategy: 'session', guard: 'web' },
     })
     async function continuation() {
@@ -368,7 +370,7 @@ test.group('social continuation and handoff', (group) => {
         }),
       'Social identity is already linked'
     )
-    subjects.github = provider('second-continuation', null, false)
+    upstream = provider('second-continuation', null, false)
     const third = await continuation()
     const existing = await account.socialAuthentication.completeRegistration({
       continuation: third,

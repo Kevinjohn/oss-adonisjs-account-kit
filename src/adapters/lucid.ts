@@ -8,6 +8,7 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { LucidModel } from '@adonisjs/lucid/types/model'
 import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from '../errors.ts'
 import { normalizeEmail } from '../email.ts'
+import { freezeResolved } from '../config_freeze.ts'
 import type { AccountUser, Trx, UserId, UsersAdapterMetadata } from '../types.ts'
 
 export type { UsersAdapterMetadata } from '../types.ts'
@@ -90,7 +91,7 @@ export function createLucidAdapter<Model extends LucidModelRow>(
 class LucidUsersAdapterInstance<Model extends LucidModelRow> implements LucidUsersAdapter {
   #loadModel: LucidModelLoader<Model>
   #options: LucidAdapterOptions<Model>
-  #modelPromise: Promise<AccountModel> | undefined
+  #modelPromise?: Promise<{ User: AccountModel; metadata: UsersAdapterMetadata }>
 
   declare hashPassword?: LucidUsersAdapter['hashPassword']
   declare setPasswordHash?: LucidUsersAdapter['setPasswordHash']
@@ -114,11 +115,23 @@ class LucidUsersAdapterInstance<Model extends LucidModelRow> implements LucidUse
     }
   }
 
-  async #loadUserModel(): Promise<AccountModel> {
+  #resolveUserModel(): Promise<{ User: AccountModel; metadata: UsersAdapterMetadata }> {
     const loadModel = this.#loadModel
-    this.#modelPromise ??= loadModel().then((User) => User as unknown as AccountModel)
-    const User = await this.#modelPromise
-    this.#readUserModelMetadata(User)
+    this.#modelPromise ??= Promise.resolve()
+      .then(loadModel)
+      .then((model) => {
+        const User = model as unknown as AccountModel
+        return { User, metadata: freezeResolved(this.#readUserModelMetadata(User)) }
+      })
+      .catch((error) => {
+        this.#modelPromise = undefined
+        throw error
+      })
+    return this.#modelPromise
+  }
+
+  async #loadUserModel(): Promise<AccountModel> {
+    const { User } = await this.#resolveUserModel()
     return User
   }
 
@@ -191,7 +204,8 @@ class LucidUsersAdapterInstance<Model extends LucidModelRow> implements LucidUse
   }
 
   resolveMetadata: LucidUsersAdapter['resolveMetadata'] = async () => {
-    return this.#readUserModelMetadata(await this.#loadUserModel())
+    const { metadata } = await this.#resolveUserModel()
+    return metadata
   }
 
   findByEmail: LucidUsersAdapter['findByEmail'] = async (email, trx) => {

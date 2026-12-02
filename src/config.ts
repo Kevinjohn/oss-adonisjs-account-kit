@@ -11,7 +11,10 @@ import { resolveAuthentication } from './config_authentication.ts'
 import { resolvePasswordRules } from './config_password_rules.ts'
 import { resolveAccountDeletion } from './config_account_deletion.ts'
 import { resolveSessionManagement } from './config_session_management.ts'
-import { assertSocialAuthenticationConfig } from './config_social_authentication.ts'
+import {
+  assertSocialAuthenticationConfig,
+  resolveSocialAuthentication,
+} from './config_social_authentication.ts'
 import { computeConfiguredExpiry, defaultEmailVerificationTtl } from './config_ttl.ts'
 import type {
   AccountKitConfig,
@@ -89,8 +92,8 @@ function bindCallbacks<T extends object>(container: object | undefined, defaults
  * ```
  */
 export function defineConfig(config: AccountKitConfig) {
-  const preliminary = resolveConfig(config, true)
-  return configProvider.create((app) => resolveRegisteredCallbacks(app, config, preliminary))
+  resolveConfig(config, true)
+  return configProvider.create((app) => resolveRegisteredCallbacks(app, config))
 }
 
 /**
@@ -317,7 +320,7 @@ export function resolveConfig(config: AccountKitConfig, deferCallbacks = true): 
     // Deferred only by `defineConfig`, whose result `resolveAccountKitConfig` checks again.
     users: config.users!,
     emailConstraint: config.emailConstraint,
-    socialAuthentication: config.socialAuthentication,
+    socialAuthentication: resolveSocialAuthentication(config.socialAuthentication),
     onCredentialsChanged: config.onCredentialsChanged?.bind(config),
     onCredentialsChangedTransaction: config.onCredentialsChangedTransaction?.bind(config),
     onSessionsRevokedTransaction: config.onSessionsRevokedTransaction?.bind(config),

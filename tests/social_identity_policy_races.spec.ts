@@ -23,11 +23,12 @@ test.group('social policy and method races', (group) => {
     assert,
   }) => {
     const user = await insertUser(kit)
-    const adapters = { google: provider('known-subject', user.email, true) }
+    let upstream = provider('known-subject', user.email, true)
+    const google = { ...upstream, resolve: () => upstream.resolve() }
     const { account } = makeService(kit, {
       enabled: ['socialAuthentication', 'emailVerification'],
       registration: { availability: 'closed' },
-      socialAuthentication: { providers: adapters },
+      socialAuthentication: { providers: { google } },
       authentication: { strategy: 'session', guard: 'web' },
     })
     await kit.db.table('social_identities').insert({
@@ -47,7 +48,7 @@ test.group('social policy and method races', (group) => {
     })
     const linked = await account.socialAuthentication.callback({ state: known.state, callback: {} })
     assert.equal(linked.status, 'linked')
-    adapters.google = provider('new-subject', 'new@example.test', true)
+    upstream = provider('new-subject', 'new@example.test', true)
     const fresh = await account.socialAuthentication.begin({
       provider: 'google',
       intent: 'login',

@@ -293,9 +293,8 @@ uses row-level locks and does not retry failed transactions. Transient database 
 propagate on either dialect.
 
 Notifications and lifecycle callbacks run after commit. An `E_ACCOUNT_KIT_DELIVERY` means only delivery effects
-failed; an `E_ACCOUNT_KIT_POST_COMMIT` means an observer or commit listener failed
-and exposes `committed: true`. If delivery also fails, its cause is included in the
-`E_ACCOUNT_KIT_POST_COMMIT`. Do not retry a committed account mutation as if it
+failed. An `E_ACCOUNT_KIT_POST_COMMIT` means an observer or commit listener failed and includes
+the cause of any delivery that also failed. Both expose `committed: true`. Do not retry a committed account mutation as if it
 had rolled back. If delivery must survive process failure, write an outbox row in the transaction
 and deliver it from an application-owned worker. See the
 [production boundaries](production-boundaries.md#durable-notifications).

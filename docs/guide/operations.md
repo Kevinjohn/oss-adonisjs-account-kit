@@ -226,9 +226,9 @@ integration and verification are complete.
 
 ### Recover from committed notification or observer failures
 
-`E_ACCOUNT_KIT_DELIVERY` identifies a committed delivery-only failure and does not
-add a `committed` field to the mapped error body. `E_ACCOUNT_KIT_POST_COMMIT` identifies a failed observer or
-commit listener and maps with `committed: true`; if a delivery also fails, its cause is included.
+`E_ACCOUNT_KIT_DELIVERY` identifies a committed delivery-only failure. `E_ACCOUNT_KIT_POST_COMMIT`
+identifies a failed observer or commit listener and includes the cause of any delivery that also
+failed. Both map with `committed: true`.
 For example, reset-link delivery and notice-only failures on reset completion or password change
 can produce `E_ACCOUNT_KIT_DELIVERY`. An observer or commit-listener failure produces `E_ACCOUNT_KIT_POST_COMMIT`,
 including when a notice also fails. Handle either at the operation boundary: record only a redacted operation name

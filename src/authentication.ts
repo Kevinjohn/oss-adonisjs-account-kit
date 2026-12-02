@@ -19,6 +19,7 @@ import {
 } from './session_tracking.ts'
 import { waitForFloor } from './timing.ts'
 import { hashToken } from './tokens.ts'
+import { isSQLiteDialect } from './transaction.ts'
 import { assessRetirementImpact } from './login_method_retirement.ts'
 import { finishCommitted, postCommit, settleCommitted } from './effects.ts'
 import {
@@ -55,7 +56,8 @@ export async function requireCurrentAccountInTransaction(
 async function requireCurrentAccountAndSession(
   deps: Pick<ServiceDependencies, 'config'>,
   input: CurrentAccountInput,
-  trx: Trx
+  trx: Trx,
+  requireActive = false
 ): Promise<{ account: CurrentAccount; session?: LiveSession }> {
   const auth = requireAuthentication(deps.config)
   await lockUser(trx, deps.config, input.userId)
@@ -89,8 +91,10 @@ async function requireCurrentAccountAndSession(
   }
   if (!requireAccountAccessDecision(await auth.canAccess(user, trx)))
     throw new E_ACCOUNT_KIT_INVALID_SESSION()
+  const account = buildAccountProjection(user)
+  if (requireActive && !account.active) throw new E_ACCOUNT_KIT_UNVERIFIED_EMAIL()
   if (session) await touchSession(trx, deps.config, session)
-  return { account: buildAccountProjection(user), session }
+  return { account, session }
 }
 
 /**
@@ -104,7 +108,7 @@ async function lockSignIn(
   input: CurrentAccountInput,
   session: LiveSession | undefined
 ): Promise<void> {
-  if (trx.dialect.name === 'better-sqlite3') return
+  if (isSQLiteDialect(trx.dialect.name)) return
   const auth = requireAuthentication(deps.config)
   const [table, id] =
     auth.strategy === 'access_tokens'
@@ -161,27 +165,14 @@ export function createAuthentication(deps: ServiceDependencies) {
      * await kit.authentication.retirementImpact({ passwordLogin: true, providers: ['github'] })
      * ```
      */
-    async retirementImpact(input: {
+    retirementImpact(input: {
       passwordLogin: boolean
+      /** Whether an enabled magic-link login remains. Omit to follow the proposed password policy. */
+      magicLinkLogin?: boolean
       providers?: readonly SocialProviderName[]
-      /**
-       * When true, skip account enumeration if this request retains every method in the live
-       * configuration. The returned counts are then zero because no accounts were inspected.
-       * Intended for callers that do not need an inventory count, such as setup.
-       */
+      /** When true, skip inventory if the proposed policy retains all live methods. */
       onlyWhenRetiring?: boolean
-    }): Promise<{
-      inspectedAccounts: number
-      affectedAccounts: number
-      checkedAt: string
-      currentProviders: SocialProviderName[]
-      currentPasswordLogin: boolean
-    }> {
-      const hasSocialLogin =
-        deps.config.enabled.includes('socialAuthentication') &&
-        Object.keys(deps.config.socialAuthentication?.providers ?? {}).length > 0
-      if (!deps.config.authentication && !hasSocialLogin) return assessRetirementImpact(deps, input)
-      requireAuthentication(deps.config)
+    }): ReturnType<typeof assessRetirementImpact> {
       return assessRetirementImpact(deps, input)
     },
 
@@ -302,12 +293,11 @@ export function createAuthentication(deps: ServiceDependencies) {
      *
      * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
      */
-    async requireActive(input: CurrentAccountInput): Promise<CurrentAccount> {
-      const account = await transaction(deps.db, (trx) =>
-        requireCurrentAccountInTransaction(deps, input, trx)
-      )
-      if (!account.active) throw new E_ACCOUNT_KIT_UNVERIFIED_EMAIL()
-      return account
+    requireActive(input: CurrentAccountInput): Promise<CurrentAccount> {
+      return transaction(deps.db, async (trx) => {
+        const { account } = await requireCurrentAccountAndSession(deps, input, trx, true)
+        return account
+      })
     },
 
     /**
@@ -373,6 +363,8 @@ export function createAuthentication(deps: ServiceDependencies) {
      * ```ts
      * await kit.authentication.revokeCredential(requestGuard, undefined, current)
      * ```
+     *
+     * @throws {AggregateError} If tracked sign-in deletion and transaction cleanup fail before a commit is confirmed.
      */
     async revokeCredential<Credential>(
       guard: Pick<AuthenticationGuard<Credential>, 'terminate'>,
@@ -380,13 +372,26 @@ export function createAuthentication(deps: ServiceDependencies) {
       current?: CurrentAccountInput
     ): Promise<void> {
       requireAuthentication(deps.config)
-      if (current?.sessionHandle && isSessionTrackingEnabled(deps.config))
-        await deps.db
-          .from(sessionTable)
-          .where('handle_hash', hashToken(current.sessionHandle))
-          .where('user_id', current.userId)
-          .delete()
-      await guard.terminate(credential)
+      const handle = current?.sessionHandle
+      if (!current || !handle || !isSessionTrackingEnabled(deps.config)) {
+        await guard.terminate(credential)
+        return
+      }
+      const { fault } = await settleCommitted(
+        transaction(deps.db, async (trx) => {
+          await lockUser(trx, deps.config, current.userId)
+          await trx
+            .from(sessionTable)
+            .where('handle_hash', hashToken(handle))
+            .where('user_id', current.userId)
+            .delete()
+        })
+      )
+      await finishCommitted(fault, 'Sign-in revoked but follow-ups failed', () =>
+        postCommit('Sign-in revoked but credential termination failed', [
+          { kind: 'observer', run: () => guard.terminate(credential) },
+        ])
+      )
     },
 
     /**

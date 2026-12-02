@@ -5,6 +5,7 @@ import {
   sqlTimestamp as sqlTimestampSource,
 } from '../src/timestamps.ts'
 import { readTimestamp, sqlTimestamp, TransactionManager } from '../src/transaction/main.ts'
+import { lockRow } from '../src/user_lock.ts'
 import { useTestApp } from './helpers/app.ts'
 import { locksRows } from './helpers/dialect.ts'
 import { insertUser } from './helpers/fakes.ts'
@@ -23,6 +24,10 @@ test.group('transaction subpath', (group) => {
     const person = await insertUser(kit)
     const transactions = new TransactionManager(kit.db)
     await kit.db.transaction(async (trx) => {
+      await assert.rejects(
+        () => lockRow(trx, 'users', person.id),
+        /locking on SQLite requires a transaction from TransactionManager.run/
+      )
       await assert.rejects(
         () => transactions.lockRow(trx, 'users', person.id),
         /locking on SQLite requires a transaction from TransactionManager.run/

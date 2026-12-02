@@ -6,7 +6,7 @@ import { matchEmailVerificationProof } from './email_verification_proof.ts'
 import { revision } from './credential_revision.ts'
 import { transaction } from './db.ts'
 import { settleCommitted } from './effects.ts'
-import type { E_ACCOUNT_KIT_POST_COMMIT } from './errors.ts'
+import { E_ACCOUNT_KIT_POST_COMMIT } from './errors.ts'
 import type {
   AccountDataInput,
   AccountExport,
@@ -20,20 +20,6 @@ import { readIsoTimestamp, sqlTimestamp } from './timestamps.ts'
 import { decodeScopeColumn } from './invitation_scope.ts'
 import { packageTables } from './package_tables.ts'
 import { isSessionTrackingEnabled } from './session_tracking.ts'
-
-/** Faults raised after an export committed, kept for the managed handler that sends the document. */
-export class ExportFaults {
-  #faults = new WeakMap<AccountExport, InstanceType<typeof E_ACCOUNT_KIT_POST_COMMIT>>()
-
-  record(document: AccountExport, fault: InstanceType<typeof E_ACCOUNT_KIT_POST_COMMIT>): void {
-    this.#faults.set(document, fault)
-  }
-
-  /** The fault raised after an export committed, if any. The document is still complete. */
-  get(document: AccountExport): InstanceType<typeof E_ACCOUNT_KIT_POST_COMMIT> | undefined {
-    return this.#faults.get(document)
-  }
-}
 
 /** Round-trip through JSON so the document holds exactly what a download would contain. */
 function copyApplicationExportSection(value: unknown): unknown {
@@ -177,6 +163,10 @@ export async function exportAccountData(
       }
     })
   )
-  if (fault) deps.exportFaults.record(document, fault)
+  if (fault)
+    throw new E_ACCOUNT_KIT_POST_COMMIT(fault.message, {
+      cause: fault.cause,
+      outcome: { kind: 'account_export', document },
+    })
   return document
 }

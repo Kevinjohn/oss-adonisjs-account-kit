@@ -8,7 +8,6 @@ import { E_ACCOUNT_KIT_INVALID_INPUT } from './errors.ts'
 import { isPasswordAllowed } from './password.ts'
 import { screenAccountEmail, screenPasswordLocally } from './password_screening.ts'
 import { screenBreachedPassword } from './breached_password.ts'
-import { rememberPasswordChangeRevision } from './password_change_revision.ts'
 import { preparePassword, storePassword } from './password_hashing.ts'
 import { clearRecoveryTokens } from './credential_cleanup.ts'
 import { confirmActor, requireUser } from './actor_confirmation.ts'
@@ -66,8 +65,10 @@ export async function changePassword(
   const user = changed.user
 
   const context = { operation: 'password_change' as const, operationId, userId: user.id }
-  try {
-    await finishCommitted(fault, 'Credentials changed but follow-ups failed', () =>
+  await finishCommitted(
+    fault,
+    'Credentials changed but follow-ups failed',
+    () =>
       postCommit('Credentials changed but a follow-up failed', [
         { kind: 'observer', run: () => deps.config.onCredentialsChanged?.(user, context) },
         { kind: 'delivery', run: () => deps.config.notify.passwordChanged(user, context) },
@@ -76,12 +77,8 @@ export async function changePassword(
           userId: user.id,
           operationId,
         }),
-      ])
-    )
-  } catch (error) {
-    // The change committed: the caller still needs the revision to keep its own session.
-    rememberPasswordChangeRevision(error, changed.revision)
-    throw error
-  }
+      ]),
+    { kind: 'password_change', revision: changed.revision }
+  )
   return { revision: changed.revision }
 }

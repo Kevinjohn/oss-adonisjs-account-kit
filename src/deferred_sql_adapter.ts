@@ -24,8 +24,11 @@ class DeferredSqlUsersAdapter implements SqlUsersAdapter {
   }
 
   #resolveInnerAdapter(): SqlUsersAdapter {
+    if (this.#adapter) return this.#adapter
     const resolveTable = this.#resolveTable
-    return (this.#adapter ??= createSqlUsersAdapter({ ...this.#options, table: resolveTable() }))
+    // Resolve and validate before assigning, so a failed load can be retried on the next call.
+    this.#adapter = createSqlUsersAdapter({ ...this.#options, table: resolveTable() })
+    return this.#adapter
   }
 
   resolveMetadata: SqlUsersAdapter['resolveMetadata'] = async () =>

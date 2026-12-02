@@ -5,7 +5,10 @@ import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from './errors.ts'
 export class CallbackConfiguration<Callbacks extends object> {
   readonly #service: string
   #factory?: () => Callbacks | Promise<Callbacks>
-  #resolved?: Promise<Callbacks | undefined>
+  #resolution:
+    | { state: 'unresolved' }
+    | { state: 'pending'; result: Promise<Callbacks | undefined> }
+    | { state: 'resolved'; callbacks: Callbacks | undefined } = { state: 'unresolved' }
 
   constructor(service: string) {
     this.#service = service
@@ -21,7 +24,7 @@ export class CallbackConfiguration<Callbacks extends object> {
    * ```
    */
   register(factory: () => Callbacks | Promise<Callbacks>): void {
-    if (this.#resolved)
+    if (this.#resolution.state !== 'unresolved')
       throw new E_ACCOUNT_KIT_INVALID_CONFIGURATION(
         'callbacks',
         `account_kit: callbacks must be registered before ${this.#service} is first resolved`
@@ -40,7 +43,21 @@ export class CallbackConfiguration<Callbacks extends object> {
    * @internal
    */
   resolve(): Promise<Callbacks | undefined> {
-    this.#resolved ??= (async () => this.#factory?.())()
-    return this.#resolved
+    if (this.#resolution.state === 'resolved') return Promise.resolve(this.#resolution.callbacks)
+    if (this.#resolution.state === 'pending') return this.#resolution.result
+    const result = Promise.resolve()
+      .then(() => this.#factory?.())
+      .then(
+        (callbacks) => {
+          this.#resolution = { state: 'resolved', callbacks }
+          return callbacks
+        },
+        (error) => {
+          this.#resolution = { state: 'unresolved' }
+          throw error
+        }
+      )
+    this.#resolution = { state: 'pending', result }
+    return result
   }
 }

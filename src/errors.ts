@@ -1,4 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import type { CommittedOperationOutcome } from './types_error_response.ts'
+
+export type { CommittedOperationOutcome } from './types_error_response.ts'
 import { Exception, RuntimeException } from '@adonisjs/core/exceptions'
 
 /**
@@ -385,17 +388,32 @@ class InvitationPendingException extends AccountKitException {
 /** @reexport */
 export const E_ACCOUNT_KIT_INVITATION_PENDING = InvitationPendingException
 
+class CommittedOperationException extends AccountKitException {
+  /** The transaction committed before the failure. */
+  readonly committed = true
+  readonly #outcome?: CommittedOperationOutcome
+
+  constructor(message?: string, options?: ErrorOptions & { outcome?: CommittedOperationOutcome }) {
+    super(message, options)
+    this.#outcome = options?.outcome
+  }
+
+  /** Recovery data for this operation. An export document can contain private account data. */
+  get outcome(): CommittedOperationOutcome | undefined {
+    return this.#outcome
+  }
+
+  /** The revision committed by an inactive address correction with `keepCurrent`. */
+  declare revision?: string | null
+}
+
 /**
  * Delivery effects failed after the account change committed without an observer or commit-listener
  * failure. Do not repeat the operation.
  */
-class DeliveryException extends AccountKitException {
+class DeliveryException extends CommittedOperationException {
   static code = 'E_ACCOUNT_KIT_DELIVERY'
   static status = 500
-  /** Set by `changePassword`; read it with `passwordChangeRevision(error)`. */
-  declare readonly passwordChangeRevision?: string | null
-  /** The revision committed by an inactive address correction with `keepCurrent`. */
-  declare revision?: string | null
 }
 
 /** @reexport */
@@ -407,15 +425,9 @@ export const E_ACCOUNT_KIT_DELIVERY = DeliveryException
  * Read-only account inspection returns no snapshot; retry is safe when its dependencies satisfy
  * the documented read-only, retry-safe contract.
  */
-class PostCommitException extends AccountKitException {
+class PostCommitException extends CommittedOperationException {
   static code = 'E_ACCOUNT_KIT_POST_COMMIT'
   static status = 500
-  /** Set by `changePassword`; read it with `passwordChangeRevision(error)`. */
-  declare readonly passwordChangeRevision?: string | null
-  /** The revision committed by an inactive address correction with `keepCurrent`. */
-  declare revision?: string | null
-  /** Always true: the transaction committed; an inspection snapshot may still be discarded. */
-  readonly committed = true
 }
 
 /** @reexport */

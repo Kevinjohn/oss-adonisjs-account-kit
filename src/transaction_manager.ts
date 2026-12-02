@@ -1,5 +1,5 @@
 import type { Database } from '@adonisjs/lucid/database'
-import { assertSQLiteWriterLock, transaction } from './transaction.ts'
+import { transaction } from './transaction.ts'
 import { lockRow } from './user_lock.ts'
 import type { Trx, UserId } from './types.ts'
 
@@ -49,7 +49,6 @@ export class TransactionManager {
    * ```
    */
   async lockRow(trx: Trx, table: string, id: UserId): Promise<void> {
-    assertSQLiteWriterLock(trx)
     await lockRow(trx, table, id)
   }
 }

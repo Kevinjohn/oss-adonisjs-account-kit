@@ -3,22 +3,20 @@ import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exce
 import { assertRegistrationAvailable } from './registration.ts'
 import { isPasswordAllowed as matchesPasswordRules } from './password.ts'
 import type { ServiceDependencies } from './service_dependencies.ts'
-import type { AccountExport } from './types.ts'
+import { isCommittedFailure } from './errors.ts'
 
-type Dependencies = Pick<
-  ServiceDependencies,
-  'config' | 'throttler' | 'exportFaults' | 'revocationOutcomes'
->
+type Dependencies = Pick<ServiceDependencies, 'config' | 'throttler'>
 
 export function createManagedHttp(deps: Dependencies) {
   const isPasswordAllowed = (value: unknown): value is string =>
     matchesPasswordRules(value, deps.config.passwordPolicy)
 
   return {
-    /** The fault raised after `document` was exported and committed, if any. */
-    exportFault: (document: AccountExport) => deps.exportFaults.get(document),
     /** The outcome of a revocation that committed before `error` was thrown, if any. */
-    revocationOutcome: (error: unknown) => deps.revocationOutcomes.get(error),
+    revocationOutcome(error: unknown): { current: boolean } | undefined {
+      if (isCommittedFailure(error) && error.outcome?.kind === 'session_revocation')
+        return { current: error.outcome.current }
+    },
     /** Whether `value` is a string that meets the configured password policy. */
     passwordAllowed: isPasswordAllowed,
     /** Checks that the configured availability permits this route's admission policy. */

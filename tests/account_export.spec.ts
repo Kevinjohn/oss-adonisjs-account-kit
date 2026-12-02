@@ -342,9 +342,7 @@ test.group('account data export', (group) => {
     }
   })
 
-  test('a fault after commit still returns the document and records the fault', async ({
-    assert,
-  }) => {
+  test('reports a post-commit fault with the complete document', async ({ assert }) => {
     const user = await insertUser(kit)
     const failure = new Error('commit listener failed')
     const { account } = service({
@@ -355,21 +353,20 @@ test.group('account data export', (group) => {
         return { ok: true }
       },
     })
-    const document = await account.accountData.export({
-      actorId: user.id,
-      currentPassword: 'password123',
-    })
-    assert.deepEqual(document.application, { ok: true })
-    assert.equal(document.account.id, user.id)
-    const fault = account.managedHttp.exportFault(document)
+    const fault = await account.accountData
+      .export({ actorId: user.id, currentPassword: 'password123' })
+      .then(
+        () => null,
+        (error: unknown) => error
+      )
     assert.instanceOf(fault, E_ACCOUNT_KIT_POST_COMMIT)
-    assert.equal(fault!.cause, failure)
-    const cleanKit = service().account
-    const clean = await cleanKit.accountData.export({
-      actorId: user.id,
-      currentPassword: 'password123',
-    })
-    assert.isUndefined(cleanKit.managedHttp.exportFault(clean))
+    if (!(fault instanceof E_ACCOUNT_KIT_POST_COMMIT)) return
+    assert.equal(fault.cause, failure)
+    assert.equal(fault.outcome?.kind, 'account_export')
+    if (fault.outcome?.kind !== 'account_export') return
+    assert.deepEqual(fault.outcome.document.application, { ok: true })
+    assert.equal(fault.outcome.document.account.id, user.id)
+    assert.notInclude(JSON.stringify(fault), user.email)
   })
 
   test('a password-less account proves itself with a single-use account_export proof', async ({
