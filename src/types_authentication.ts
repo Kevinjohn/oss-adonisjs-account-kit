@@ -32,18 +32,27 @@ export interface AuthenticationConfig {
   tokenExpiresIn?: string | number
   /** The access-token table. Default `auth_access_tokens`. */
   tokenTable?: string
+  /** The native token provider's storage type. Default `auth_token`. */
+  tokenType?: string
 }
 
 /** `AuthenticationConfig` with every default filled in. */
 export interface ResolvedAuthenticationConfig extends Omit<
   AuthenticationConfig,
-  'clientLimit' | 'identityLimit' | 'tokenAbilities' | 'tokenExpiresIn' | 'tokenTable' | 'canAccess'
+  | 'clientLimit'
+  | 'identityLimit'
+  | 'tokenAbilities'
+  | 'tokenExpiresIn'
+  | 'tokenTable'
+  | 'tokenType'
+  | 'canAccess'
 > {
   clientLimit: ThrottleBudget
   identityLimit: ThrottleBudget & { blockDuration: string }
   tokenAbilities: string[]
   tokenExpiresIn: string | number | null
   tokenTable: string
+  tokenType: string
   /** `AuthenticationConfig.canAccess`, or a callback that always allows. */
   canAccess: (user: AccountUser, trx: Trx) => Promise<boolean>
 }

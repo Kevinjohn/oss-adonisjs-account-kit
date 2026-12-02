@@ -14,6 +14,7 @@ authentication: {
   strategy: 'access_tokens',
   guard: 'api',
   tokenTable: 'auth_access_tokens',
+  tokenType: 'auth_token',
   tokenExpiresIn: '30d',
   tokenAbilities: ['*'],
   canAccess: async () => true, // replace with your application restriction lookup
@@ -21,9 +22,17 @@ authentication: {
 onCredentialsChangedTransaction: async () => {},
 ```
 
-The starter's `User.accessTokens` provider uses `auth_access_tokens`. With `access_tokens`, a
-password reset deletes all of that user's rows in the configured `tokenTable` inside the password
-transaction; the starter's protected `api` routes then reject previously issued bearer values.
+The starter's `User.accessTokens` provider uses `auth_access_tokens` and the storage type
+`auth_token`. Match `tokenTable` and `tokenType` to the provider's `table` and `type` options.
+If two models share the table, configure distinct provider types even if they already use
+different bearer prefixes. The prefix controls the bearer format. The type identifies stored rows.
+
+With `access_tokens`, a password reset deletes the rows for the user and configured type in the
+password transaction. The starter's protected `api` routes then reject those bearer values.
+Account deletion uses the same ownership scope, including for retained tokens after a switch to
+sessions. A shared table needs a schema that supports multiple owner types. A foreign key that
+cascades from `users.id` on `tokenable_id` alone can still delete rows for other owner types when
+the database deletes the user.
 Password change and confirmed email change use the same revision policy. The example `canAccess`
 allows every account through Account Kit authentication calls. The unchanged starter login and
 `api` middleware use their own checks, so enforce suspension there separately if needed.

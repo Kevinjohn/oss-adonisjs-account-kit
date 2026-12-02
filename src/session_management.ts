@@ -1,4 +1,5 @@
 // Lists and revokes the places a user is signed in, for session and access-token guards.
+import { accessTokenOwner } from './access_token_owner.ts'
 import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
 import { RuntimeException } from '@adonisjs/core/exceptions'
@@ -58,7 +59,7 @@ async function requireSignInStorage(
   if (auth.strategy === 'access_tokens')
     return {
       table: auth.tokenTable,
-      owner: 'tokenable_id',
+      owner: accessTokenOwner(auth, current.userId),
       label: 'name as label',
       lastSeen: 'last_used_at as last_seen_at',
       currentId: current.tokenId!,
@@ -72,7 +73,7 @@ async function requireSignInStorage(
   if (!row) throw new E_ACCOUNT_KIT_INVALID_SESSION()
   return {
     table: sessionTable,
-    owner: 'user_id',
+    owner: { user_id: current.userId },
     label: 'label',
     lastSeen: 'last_seen_at',
     currentId: row.id as UserId,
@@ -88,23 +89,24 @@ const isSameId = (left: unknown, right: unknown) => String(left) === String(righ
  */
 async function deleteSignIns(
   trx: Trx,
-  target: { table: string; owner: string },
-  userId: UserId,
+  target: Awaited<ReturnType<typeof requireSignInStorage>>,
   filter?: { operator: '=' | '<>'; id: UserId }
 ): Promise<number[]> {
   if (trx.dialect.name !== 'mysql') {
+    const ownerColumns = Object.entries(target.owner)
+    const ownerCondition = ownerColumns.map(() => '?? = ?').join(' and ')
     const rows = await deleteReturning<{ id: unknown }>(
       trx,
-      `delete from ?? where ?? = ?${filter ? ` and id ${filter.operator} ?` : ''} returning id`,
-      [target.table, target.owner, userId, ...(filter ? [filter.id] : [])]
+      `delete from ?? where ${ownerCondition}${filter ? ` and id ${filter.operator} ?` : ''} returning id`,
+      [target.table, ...ownerColumns.flat(), ...(filter ? [filter.id] : [])]
     )
     return rows.map((row) => Number(row.id))
   }
-  const query = trx.from(target.table).select('id').where(target.owner, userId)
+  const query = trx.from(target.table).select('id').where(target.owner)
   if (filter) query.where('id', filter.operator, filter.id)
   const rows: Array<{ id: unknown }> = await query.forUpdate()
   const ids = rows.map((row) => Number(row.id))
-  if (ids.length > 0) await trx.from(target.table).whereIn('id', ids).delete()
+  if (ids.length > 0) await trx.from(target.table).where(target.owner).whereIn('id', ids).delete()
   return ids
 }
 
@@ -174,11 +176,11 @@ export function createSignInRegistry(deps: Pick<ServiceDependencies, 'config' | 
      * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
      */
     list(input: { current: CurrentAccountInput }): Promise<SignIn[]> {
-      return withCurrentSession(input.current, async (trx, target, userId) => {
+      return withCurrentSession(input.current, async (trx, target) => {
         const rows = await trx
           .from(target.table)
           .select('id', target.label, 'created_at', target.lastSeen, 'expires_at')
-          .where(target.owner, userId)
+          .where(target.owner)
           .orderBy('id', 'desc')
         const now = DateTime.utc().toMillis()
         const sessionStrategy = deps.config.authentication?.strategy === 'session'
@@ -215,7 +217,7 @@ export function createSignInRegistry(deps: Pick<ServiceDependencies, 'config' | 
       const operationId = randomUUID()
       const { value, fault } = await settleCommitted(
         withCurrentSession(input.current, async (trx, target, userId) => {
-          const ids = await deleteSignIns(trx, target, userId, { operator: '=', id })
+          const ids = await deleteSignIns(trx, target, { operator: '=', id })
           if (ids.length !== 1) throw new E_ACCOUNT_KIT_SESSION_NOT_FOUND()
           await notifySessionsRevoked(trx, userId, operationId, ids)
           return { userId, current: isSameId(id, target.currentId) }
@@ -245,7 +247,7 @@ export function createSignInRegistry(deps: Pick<ServiceDependencies, 'config' | 
       const operationId = randomUUID()
       const { value, fault } = await settleCommitted(
         withCurrentSession(input.current, async (trx, target, userId) => {
-          const ids = await deleteSignIns(trx, target, userId, {
+          const ids = await deleteSignIns(trx, target, {
             operator: '<>',
             id: target.currentId,
           })

@@ -1,4 +1,5 @@
 // Credential revision: reading and advancing `credentials_changed_at`, and the credential-change transition.
+import { accessTokenOwner } from './access_token_owner.ts'
 import { DateTime } from 'luxon'
 import { requireUserMetadata } from './db.ts'
 import { countDeletedRowsFromResult } from './consume_rows.ts'
@@ -56,7 +57,7 @@ export async function advanceCredentialRevision(
   if (!auth) return 0
   let deletedAccessTokens = 0
   if (auth.strategy === 'access_tokens') {
-    const tokens = trx.from(auth.tokenTable).where('tokenable_id', userId)
+    const tokens = trx.from(auth.tokenTable).where(accessTokenOwner(auth, userId))
     if (keep?.tokenId !== undefined) tokens.whereNot('id', keep.tokenId)
     deletedAccessTokens = countDeletedRowsFromResult(await tokens.delete())
   }

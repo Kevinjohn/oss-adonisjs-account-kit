@@ -1,3 +1,4 @@
+import { accessTokenOwner } from './access_token_owner.ts'
 import { RuntimeException } from '@adonisjs/core/exceptions'
 // The account export: one versioned JSON document of the data Account Kit holds for a user.
 import { DateTime } from 'luxon'
@@ -11,7 +12,7 @@ import type {
   AccountDataInput,
   AccountExport,
   AccountUser,
-  ResolvedConfig,
+  ResolvedAuthenticationConfig,
   Trx,
   UserId,
 } from './types.ts'
@@ -63,11 +64,15 @@ async function readPendingAccountOperations(
   }
 }
 
-async function listExportedAccessTokens(trx: Trx, config: ResolvedConfig, userId: UserId) {
+async function listExportedAccessTokens(
+  trx: Trx,
+  auth: ResolvedAuthenticationConfig,
+  userId: UserId
+) {
   const rows = await trx
-    .from(config.authentication!.tokenTable)
+    .from(auth.tokenTable)
     .select('id', 'name', 'created_at', 'last_used_at', 'expires_at')
-    .where('tokenable_id', userId)
+    .where(accessTokenOwner(auth, userId))
     .orderBy('id')
   return rows.map((row) => ({
     id: row.id,
@@ -152,7 +157,7 @@ export async function exportAccountData(
           expiresAt: readIsoTimestamp(row.expires_at)!,
         })),
         ...(config.authentication?.strategy === 'access_tokens'
-          ? { accessTokens: await listExportedAccessTokens(trx, config, user.id) }
+          ? { accessTokens: await listExportedAccessTokens(trx, config.authentication, user.id) }
           : {}),
         ...(isSessionTrackingEnabled(config)
           ? {

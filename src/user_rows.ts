@@ -1,4 +1,5 @@
 // The package-owned rows that belong to one user, and deleting them before the user row.
+import { accessTokenOwner } from './access_token_owner.ts'
 import { packageTables } from './package_tables.ts'
 import type { ResolvedConfig, Trx, UserId } from './types.ts'
 
@@ -29,7 +30,7 @@ export async function deleteUserRows(trx: Trx, config: ResolvedConfig, userId: U
     await trx.from(table).where(column, userId).delete()
   const auth = config.authentication
   if (auth && (auth.strategy === 'access_tokens' || (await trx.schema.hasTable(auth.tokenTable))))
-    await trx.from(auth.tokenTable).where('tokenable_id', userId).delete()
+    await trx.from(auth.tokenTable).where(accessTokenOwner(auth, userId)).delete()
   const sent = trx.from(packageTables.accountInvitations).where('inviter_id', userId)
   if (config.accountDeletion.invitations === 'keep') await sent.update({ inviter_id: null })
   else await sent.delete()
