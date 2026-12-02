@@ -27,3 +27,10 @@ export function isSocialBeginIntent(value: unknown): value is Exclude<SocialInte
 export function isSensitivePurpose(value: unknown): value is SensitivePurpose {
   return (sensitivePurposes as readonly unknown[]).includes(value)
 }
+
+/** Password accounts consume recent proofs when linking or unlinking a provider. */
+export function isSocialPasswordProofPurpose(
+  value: unknown
+): value is 'social_link' | 'social_unlink' {
+  return value === 'social_link' || value === 'social_unlink'
+}

@@ -52,4 +52,41 @@ test.group('social expiry cleanup', (group) => {
     assert.lengthOf(await kit.db.from('social_sensitive_proofs'), 0)
     assert.lengthOf(await kit.db.from('social_handoff_codes'), 0)
   })
+  test('prunes abandoned pending identities while keeping confirmed ones and live activation', async ({
+    assert,
+  }) => {
+    const abandoned = await insertUser(kit, { email: 'diana.prince@example.test', verified: false })
+    const awaiting = await insertUser(kit, { email: 'bruce.wayne@example.test', verified: false })
+    const confirmed = await insertUser(kit, { email: 'clark.kent@example.test' })
+    const recent = await insertUser(kit, { email: 'jessica.drew@example.test', verified: false })
+    const { account } = makeService(kit)
+    await account.emailVerification.send({ userId: awaiting.id })
+    const old = dbTime(kit, '2020-01-01T00:00:00.000Z')
+    for (const [user, subject, timestamp] of [
+      [abandoned, 'wonder-woman', old],
+      [awaiting, 'batman', old],
+      [confirmed, 'superman', old],
+      [recent, 'spider-woman', dbTime(kit, new Date().toISOString())],
+    ] as const)
+      await kit.db.table('social_identities').insert({
+        user_id: user.id,
+        provider: 'google',
+        provider_user_id: subject,
+        email: user.email,
+        created_at: timestamp,
+        updated_at: timestamp,
+        confirmed_at: user.id === confirmed.id ? old : null,
+      })
+
+    const dryRun = await account.maintenance.prune({ dryRun: true })
+    assert.equal(dryRun.socialIdentities, 1)
+    assert.lengthOf(await kit.db.from('social_identities'), 4)
+    const pruned = await account.maintenance.prune()
+    assert.equal(pruned.socialIdentities, 1)
+    const remaining = await kit.db.from('social_identities').select('provider_user_id')
+    assert.sameMembers(
+      remaining.map((row) => row.provider_user_id),
+      ['batman', 'spider-woman', 'superman']
+    )
+  })
 })

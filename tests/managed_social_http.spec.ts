@@ -2,9 +2,14 @@ import { createHash } from 'node:crypto'
 import { test } from '@japa/runner'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { AccountKit } from '../src/account_kit.ts'
+import { E_ACCOUNT_KIT_POST_COMMIT } from '../src/errors.ts'
 import type { ManagedGuard } from '../src/http/managed.ts'
 import { executeManagedSocial, rememberManagedMethod } from '../src/http/social.ts'
-import { sessionStore, stubGuard } from './helpers/managed_http_fakes.ts'
+import { ManagedRoutes } from '../src/http/route_registration.ts'
+import { useTestApp } from './helpers/app.ts'
+import { makeService } from './helpers/fakes.ts'
+import { clientChallenge, provider, verifier } from './helpers/social_identity.ts'
+import { fakeManagedHttp, sessionStore, stubGuard } from './helpers/managed_http_fakes.ts'
 
 type SocialAuthentication = AccountKit['socialAuthentication']
 
@@ -179,7 +184,7 @@ test.group('managed social HTTP', () => {
           callback: ctx,
           admit: undefined,
         })
-        return { status: 'linked', userId: 7, handoffCode: 'once' }
+        return { kind: 'handoff', status: 'linked', userId: 7, handoffCode: 'once' }
       },
       redeemHandoff: async (input: { verifier: string; code: string }) => {
         assert.equal(input.verifier, 'server-verifier')
@@ -249,7 +254,12 @@ test.group('managed social HTTP', () => {
     })
     let remembered: string | null = null
     const service = {
-      completeRegistration: async () => ({ status: 'new', userId: 7, handoffCode: 'once' }),
+      completeRegistration: async () => ({
+        kind: 'handoff',
+        status: 'new',
+        userId: 7,
+        handoffCode: 'once',
+      }),
       redeemHandoff: async (input: { verifier: string; code: string }) => {
         assert.equal(input.verifier, 'server-verifier')
         assert.equal(input.code, 'once')
@@ -294,7 +304,7 @@ test.group('managed social HTTP', () => {
     const service = {
       callback: async (input: { admit?: unknown }) => {
         assert.strictEqual(input.admit, admit)
-        return { status: 'new', continuation: 'continuation-state' }
+        return { kind: 'registration_required', status: 'new', continuation: 'continuation-state' }
       },
     } as unknown as SocialAuthentication
     const before = Date.now()
@@ -353,7 +363,7 @@ test.group('managed social HTTP', () => {
         assert.deepEqual(input.current, { userId: 7, revision: 'trusted' })
         assert.equal(input.intent, 'link')
         assert.strictEqual(input.callback, ctx)
-        return { status: 'linked', userId: 7 }
+        return { kind: 'linked', status: 'linked', userId: 7 }
       },
     } as unknown as SocialAuthentication
     const result = await executeManagedSocial({
@@ -462,4 +472,152 @@ test.group('managed social HTTP', () => {
     })
     assert.isNull(remembered)
   })
+})
+
+test.group('managed verified social signup policy', (group) => {
+  const kit = useTestApp(group)
+  test('a policy failure before commit rolls back signup and returns a masked failure', async ({
+    assert,
+  }) => {
+    const email = 'diana.prince@example.test'
+    const policyError = new E_ACCOUNT_KIT_POST_COMMIT('Application policy failed')
+    let evaluated = false
+    const { account } = makeService(kit, {
+      enabled: ['socialAuthentication', 'emailVerification'],
+      authentication: {
+        strategy: 'session',
+        guard: 'web',
+        canAccess: async (user, trx) => {
+          assert.equal(user.email, email)
+          assert.exists(await trx.from('users').where('id', user.id).first())
+          evaluated = true
+          throw policyError
+        },
+      },
+      socialAuthentication: { providers: { google: provider('wonder-woman', email, true) } },
+    })
+    const { router, routes, context: createContext } = fakeManagedHttp()
+    new ManagedRoutes().register(router, {
+      prefix: '/api/v1',
+      kit: async () => account,
+      enabled: ['socialAuthentication'],
+      guard: stubGuard(),
+      extensions: { social },
+    })
+    const { state } = await account.socialAuthentication.begin({
+      intent: 'login',
+      provider: 'google',
+      clientChallenge,
+    })
+    const ctx = createContext({ provider: 'google' })
+    Object.assign(ctx, { session: sessionStore() })
+    seedSessionState(ctx, state, { verifier, provider: 'google', intent: 'login' })
+    const query: Record<string, string> = { code: 'provider-fixture', state }
+    Object.assign(ctx.request, { input: (field: string) => query[field] })
+    const response = (await routes.get('GET /api/v1/auth/oauth/:provider/callback')!(ctx)) as {
+      status: number
+      body: unknown
+    }
+
+    assert.isTrue(evaluated)
+    for (const table of ['users', 'social_identities', 'social_handoff_codes'])
+      assert.isEmpty(await kit.db.from(table))
+    assert.lengthOf(await kit.db.from('social_transactions'), 1)
+    assert.equal(response.status, 500)
+    assert.deepEqual(response.body, {
+      errors: [{ code: 'E_ACCOUNT_KIT_OPERATION_FAILED', message: 'Account operation failed.' }],
+    })
+  })
+})
+
+test.group('managed social account representation', (group) => {
+  const kit = useTestApp(group)
+  for (const strategy of ['session', 'access_tokens'] as const) {
+    test(`applies the app representation after a ${strategy} handoff`, async ({ assert }) => {
+      const email = 'diana.prince@example.test'
+      const name = strategy === 'session' ? 'web' : 'api'
+      const { account } = makeService(kit, {
+        enabled: ['socialAuthentication', 'emailVerification'],
+        authentication: { strategy, guard: name },
+        socialAuthentication: { providers: { google: provider('wonder-woman', email, true) } },
+      })
+      const { router, routes, context: createContext } = fakeManagedHttp()
+      const session = sessionStore()
+      new ManagedRoutes().register(router, {
+        prefix: '/api/v1',
+        kit: async () => account,
+        enabled: ['socialAuthentication'],
+        guard: stubGuard({
+          strategy,
+          name,
+          forRequest: () => ({
+            strategy,
+            name,
+            establish: async () => 'issued-credential',
+            terminate: async () => {},
+          }),
+          publicCredential: (credential) => credential,
+        }),
+        extensions: {
+          social,
+          representAccount: (user) => {
+            assert.equal(user.email, email)
+            return { display: 'Wonder Woman' }
+          },
+        },
+      })
+      async function call(key: string, input: Record<string, unknown>, params = {}) {
+        const ctx = createContext(params)
+        Object.assign(ctx, { session })
+        Object.assign(ctx.request, {
+          csrfToken: 'csrf-fixture',
+          input: (field: string) => input[field],
+          validateUsing: async () => input,
+        })
+        return routes.get(key)!(ctx)
+      }
+
+      if (strategy === 'session') {
+        const begin = (await call(
+          'POST /api/v1/auth/oauth/:provider/redirect',
+          {},
+          { provider: 'google' }
+        )) as {
+          body: { authorizationUrl: string }
+        }
+        const state = new URL(begin.body.authorizationUrl).searchParams.get('state')
+        const response = await call(
+          'GET /api/v1/auth/oauth/:provider/callback',
+          {
+            code: 'provider-fixture',
+            state,
+          },
+          { provider: 'google' }
+        )
+        assert.deepEqual(response, {
+          status: 200,
+          body: { status: 'new', account: { display: 'Wonder Woman' } },
+        })
+      } else {
+        const start = await account.socialAuthentication.begin({
+          provider: 'google',
+          intent: 'login',
+          clientChallenge,
+        })
+        const result = await account.socialAuthentication.callback({
+          state: start.state,
+          callback: {},
+        })
+        if (!('handoffCode' in result)) throw new Error('Expected handoff')
+        const response = await call('POST /api/v1/auth/oauth/token', {
+          code: result.handoffCode,
+          verifier,
+        })
+        assert.deepEqual(response, {
+          status: 200,
+          body: { account: { display: 'Wonder Woman' }, token: 'issued-credential' },
+        })
+      }
+    })
+  }
 })

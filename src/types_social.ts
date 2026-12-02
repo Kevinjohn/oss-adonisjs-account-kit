@@ -139,13 +139,13 @@ export interface SocialCallbackInput {
 }
 
 /**
- * The outcome of a provider callback: signed in (`linked`), needs more data or verification
- * (`new`), needs linking from a signed-in account (`link_required`), or a fresh proof
- * (`reauthenticated`).
+ * The outcome of a provider callback. `kind` distinguishes the service results. The managed
+ * HTTP routes retain their public `status` and response fields.
  */
 export type SocialCallbackResult =
-  | { status: 'linked' | 'new'; userId: UserId; handoffCode?: string }
-  | { status: 'new'; continuation: string }
-  | { status: 'new'; emailVerificationRequired: true }
-  | { status: 'link_required' }
-  | { status: 'reauthenticated'; proof: string }
+  | { kind: 'handoff'; status: 'linked' | 'new'; userId: UserId; handoffCode: string }
+  | { kind: 'linked'; status: 'linked'; userId: UserId }
+  | { kind: 'registration_required'; status: 'new'; continuation: string }
+  | { kind: 'verification_required'; status: 'new'; emailVerificationRequired: true }
+  | { kind: 'link_required'; status: 'link_required' }
+  | { kind: 'reauthenticated'; status: 'reauthenticated'; proof: string }

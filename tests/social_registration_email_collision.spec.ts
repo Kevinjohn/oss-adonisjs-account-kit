@@ -70,9 +70,9 @@ test.group('social registration email collisions', () => {
             const result = await account.socialAuthentication.completeRegistration({
               continuation: callback.continuation,
             })
-            assert.deepEqual(result, { status: 'link_required' })
+            assert.deepEqual(result, { kind: 'link_required', status: 'link_required' })
           } else {
-            assert.deepEqual(callback, { status: 'link_required' })
+            assert.deepEqual(callback, { kind: 'link_required', status: 'link_required' })
           }
         }
         assert.isTrue(await isUserEmailUniqueViolation(insertFailure, config, kit.db))

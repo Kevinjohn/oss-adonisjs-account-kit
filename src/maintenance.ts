@@ -2,6 +2,7 @@ import { DateTime } from 'luxon'
 import type { PruneInput, PruneCounts } from './types_maintenance.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { expiresAt } from './ttl.ts'
+import { defaultEmailVerificationTtl } from './config_ttl.ts'
 import { sqlTimestamp } from './timestamps.ts'
 import type { Database } from '@adonisjs/lucid/database'
 import { countDeletedRowsFromResult } from './consume_rows.ts'
@@ -16,6 +17,7 @@ const TABLES: Array<[keyof PruneCounts, PackageTable]> = [
   ['socialHandoffCodes', packageTables.socialHandoffCodes],
   ['loginLinks', packageTables.loginLinkTokens],
   ['sessions', packageTables.accountSessions],
+  ['socialIdentities', packageTables.socialIdentities],
 ]
 
 /**
@@ -49,12 +51,28 @@ export async function pruneExpiredWithScanStatus(
     throw new InvalidArgumentsException('maxBatches must be an integer from 1 to 1000')
   const now = DateTime.utc()
   const cutoff = sqlTimestamp(db, now)
+  // Social signup provisions its activation proof after the identity transaction commits.
+  const pendingIdentityCutoff = sqlTimestamp(
+    db,
+    now.minus(expiresAt(now, defaultEmailVerificationTtl).diff(now))
+  )
   const createdCutoff =
     absoluteExpiry === undefined
       ? undefined
       : sqlTimestamp(db, now.minus(expiresAt(now, absoluteExpiry).diff(now)))
   function selectExpiredRows(table: PackageTable) {
     const rows = db.from(table)
+    if (table === packageTables.socialIdentities)
+      return rows
+        .whereNull('confirmed_at')
+        .where('updated_at', '<=', pendingIdentityCutoff)
+        .whereNotExists((proof) =>
+          proof
+            .from(packageTables.emailVerificationTokens)
+            .whereColumn('email_verification_tokens.tokenable_id', 'social_identities.user_id')
+            .where('purpose', 'activation')
+            .where('expires_at', '>', cutoff)
+        )
     if (table !== packageTables.accountSessions || createdCutoff === undefined)
       return rows.where('expires_at', '<=', cutoff)
     return rows.where((query) =>

@@ -84,7 +84,7 @@ test.group('social registration SQLite retries', () => {
           reader = await kit.db.transaction()
           await reader.from('users').first()
           const result = await signup()
-          assert.deepEqual(result, { status: 'link_required' })
+          assert.deepEqual(result, { kind: 'link_required', status: 'link_required' })
           assert.equal(attempts, 1)
           assert.equal(busyCommits, 1)
           assert.lengthOf(await kit.db.from('users'), 1)

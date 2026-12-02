@@ -3,7 +3,7 @@ import { lockUser, transaction } from './db.ts'
 import { consumeRows } from './consume_rows.ts'
 import { revision } from './credential_revision.ts'
 import { E_ACCOUNT_KIT_SOCIAL_PROOF_INVALID } from './errors.ts'
-import { isSensitivePurpose } from './social_enums.ts'
+import { isSocialPasswordProofPurpose } from './social_enums.ts'
 import {
   requireAuthenticatedUser,
   calculateSocialExpiry,
@@ -42,6 +42,25 @@ export async function consumeSocialSensitiveProofHash(
     throw new E_ACCOUNT_KIT_SOCIAL_PROOF_INVALID()
 }
 
+/** Validate a proof under the account lock without spending it before the OAuth callback. */
+export async function validateStagedSocialLinkProof(
+  trx: Trx,
+  config: ResolvedConfig,
+  userId: UserId,
+  proofHash: string
+): Promise<void> {
+  const row = await trx
+    .from('social_sensitive_proofs')
+    .select('credential_revision')
+    .where('hash', proofHash)
+    .where('user_id', userId)
+    .where('purpose', 'social_link')
+    .where('expires_at', '>', readSqlTimestamp(trx))
+    .first()
+  if (!row || row.credential_revision !== (await revision(trx, config, userId)))
+    throw new E_ACCOUNT_KIT_SOCIAL_PROOF_INVALID()
+}
+
 export async function issueProof(
   trx: Trx,
   config: ResolvedConfig,
@@ -69,7 +88,11 @@ export async function proveSocialPassword(
     purpose: SensitivePurpose
   }
 ): Promise<string> {
-  if (typeof input.password !== 'string' || !isSensitivePurpose(input.purpose) || !input.current)
+  if (
+    typeof input.password !== 'string' ||
+    !isSocialPasswordProofPurpose(input.purpose) ||
+    !input.current
+  )
     throw new E_ACCOUNT_KIT_SOCIAL_PROOF_INVALID()
   await deps.throttler.consume('identity:user', String(input.current.userId), deps.config.throttle)
   return transaction(deps.db, async (trx) => {

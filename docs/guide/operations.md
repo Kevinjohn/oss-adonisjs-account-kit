@@ -105,12 +105,13 @@ record a private, redacted failure; do not treat queue acceptance as successful 
 
 The explicit `account-kit:prune` Ace command removes expired password reset, invitation,
 email-verification (activation and email change), social transaction, sensitive-action proof,
-social handoff-code, sign-in link and session sign-in rows in bounded batches. It is not scheduled automatically. Defaults are
+social handoff-code, sign-in link and session sign-in rows in bounded batches. It also removes
+unconfirmed social identities that have been idle for at least an hour and have no live activation
+proof. Schedule the command through the application’s maintenance mechanism. Defaults are
 100 rows per batch and at most 100 batches; each setting accepts a value from 1 through 1000. Use
 the command's dry-run option to estimate eligible rows before deletion. A daily run is a
-reasonable starting schedule if expired proofs should be removed; tune frequency and batch limits
-to retention and database load, then schedule the command through the application's maintenance
-mechanism.
+reasonable starting schedule if expired proofs should be removed. Tune frequency and batch limits
+to retention and database load.
 
 ```sh
 pnpm exec node ace account-kit:prune --dry-run
@@ -121,13 +122,13 @@ The command captures one expiry cutoff for the run, selects IDs in bounded batch
 that each row is still expired at deletion time. Output shows rows deleted (or rows eligible in
 dry-run mode). It marks an unfinished scan as `partial` and a table it did not reach as
 `Not scanned`. A plain zero means the scan for that table completed without finding rows to count.
-The command does not delete users, social identities, access tokens, web sessions, team memberships,
+The command does not delete users, confirmed social identities, access tokens, web sessions, team memberships,
 or application-owned records. If a run reaches its batch cap, schedule another run rather than
 raising the cap without considering database load.
 
 Each invocation starts with recovery tokens again; rotation does not carry across runs. If an
 operator lowers the batch budget while earlier tables have a continuous backlog, later tables can
-receive no turn on every scheduled run. Keep `maxBatches` at least eight (one batch per table)
+receive no turn on every scheduled run. Keep `maxBatches` at least nine (one batch per table)
 for sustained-load schedules. The default is 100. This gives every nonempty table a turn, but a
 schedule still needs enough total throughput to keep up with arriving expired rows.
 

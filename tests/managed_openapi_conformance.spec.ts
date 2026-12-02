@@ -389,12 +389,12 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
       active: true,
     }
     const results: unknown[] = [
-      { status: 'linked', handoffCode: 'handoff' },
-      { status: 'new' },
-      { status: 'new', continuation: 'continue' },
-      { status: 'new', emailVerificationRequired: true },
-      { status: 'link_required' },
-      { status: 'reauthenticated', proof: 'proof' },
+      { kind: 'handoff', status: 'linked', userId: 7, handoffCode: 'handoff' },
+      { kind: 'linked', status: 'linked', userId: 7 },
+      { kind: 'registration_required', status: 'new', continuation: 'continue' },
+      { kind: 'verification_required', status: 'new', emailVerificationRequired: true },
+      { kind: 'link_required', status: 'link_required' },
+      { kind: 'reauthenticated', status: 'reauthenticated', proof: 'proof' },
     ]
     const kit = {
       managedHttp: { assertGuard: () => {}, consume: async () => {} },
@@ -403,7 +403,12 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
         begin: async () => ({ url: 'https://accounts.example.test/auth', state: 's' }),
         beginConfirmation: async () => ({ url: 'https://accounts.example.test/auth', state: 's' }),
         callback: async () => results.shift(),
-        completeRegistration: async () => ({ status: 'new', handoffCode: 'handoff' }),
+        completeRegistration: async () => ({
+          kind: 'handoff',
+          status: 'new',
+          userId: 7,
+          handoffCode: 'handoff',
+        }),
         redeemHandoff: async () => ({ account, credential: 'c', provider: 'google' }),
         provePassword: async () => 'proof',
         list: async () => [

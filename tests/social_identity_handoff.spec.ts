@@ -192,7 +192,8 @@ test.group('social continuation and handoff', (group) => {
       state: login.state,
       callback: {},
     })
-    if (handoff.status !== 'linked') throw new Error('Expected linked login')
+    if (handoff.kind !== 'handoff' || handoff.status !== 'linked')
+      throw new Error('Expected linked login')
     const unlinkProof = await account.socialAuthentication.provePassword({
       current: current(user.id),
       password: 'password123',
@@ -251,7 +252,8 @@ test.group('social continuation and handoff', (group) => {
       state: login.state,
       callback: {},
     })
-    if (handoff.status !== 'linked') throw new Error('Expected linked handoff')
+    if (handoff.kind !== 'handoff' || handoff.status !== 'linked')
+      throw new Error('Expected linked handoff')
     const unlinkProof = await account.socialAuthentication.provePassword({
       current: current(user.id),
       password: 'password123',

@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon'
 import { isEmailShaped, normalizeEmail } from './email.ts'
+import { lockUser } from './db.ts'
 import { matchInvitation } from './invitation_match.ts'
 import { mapRegistrationFields } from './registration_fields.ts'
 import { mapSocialIdentityRow } from './social_links.ts'
@@ -36,7 +37,7 @@ export function requireProviderProfile(value: ProviderProfile): ProviderProfile 
   return {
     subject: value.subject,
     email: value.email === null ? null : normalizeEmail(value.email),
-    emailVerified: value.emailVerified === true,
+    emailVerified: value.email !== null && value.emailVerified === true,
     name: value.name?.slice(0, 255) ?? null,
     nickname: value.nickname?.slice(0, 255) ?? null,
     avatarUrl: value.avatarUrl?.slice(0, 2048) ?? null,
@@ -71,6 +72,18 @@ export async function createAssociation(
     .first()
   if (!created) throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
   return mapSocialIdentityRow(created)
+}
+
+/** Resolve an address collision again after waiting for an existing account's lock. */
+export async function socialAddressIsTaken(
+  deps: Dependencies,
+  trx: Trx,
+  email: string
+): Promise<boolean> {
+  const account = await deps.config.users.findByEmail(email, trx)
+  if (!account) return false
+  await lockUser(trx, deps.config, account.id)
+  return (await deps.config.users.findByEmail(email, trx)) !== null
 }
 
 export async function createAccount(

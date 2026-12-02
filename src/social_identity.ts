@@ -1,10 +1,15 @@
 import { completeRegistration } from './social_registration.ts'
 import { lockUser, transaction } from './db.ts'
-import { isActiveAccount } from './account_projection.ts'
+import { activationMatches } from './activation_claim.ts'
+import { hasConfirmedAddress, isActiveAccount } from './account_projection.ts'
 import { revision } from './credential_revision.ts'
 import { redeemSocialHandoff } from './social_handoff.ts'
 import { isClientChallenge } from './client_challenge.ts'
-import { consumeSocialSensitiveProof, proveSocialPassword } from './social_proofs.ts'
+import {
+  consumeSocialSensitiveProof,
+  proveSocialPassword,
+  validateStagedSocialLinkProof,
+} from './social_proofs.ts'
 import {
   E_ACCOUNT_KIT_SOCIAL_PROOF_INVALID,
   E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID,
@@ -36,6 +41,26 @@ import type {
 
 export { consumeSocialSensitiveProof }
 
+/** Obtain the external authorization URL, discarding the state if provider setup fails. */
+async function authorizationWithState(
+  deps: Dependencies,
+  state: string,
+  url: () => string | Promise<string>
+): Promise<{ state: string; url: string }> {
+  try {
+    return { state, url: await url() }
+  } catch (error) {
+    try {
+      await transaction(deps.db, async (trx) => {
+        await trx.from('social_transactions').where('hash', hashToken(state)).delete()
+      })
+    } catch (cleanup) {
+      throw new AggregateError([error, cleanup], 'Social authorization state cleanup failed')
+    }
+    throw error
+  }
+}
+
 export function createSocialIdentity(deps: Dependencies) {
   return {
     /**
@@ -64,8 +89,13 @@ export function createSocialIdentity(deps: Dependencies) {
         const user =
           input.intent === 'login' ? null : await requireAuthenticatedUser(deps, input.current, trx)
         // A confirmed link outlives the email-owner claim, so only a confirmed owner may link.
-        if (input.intent === 'link' && user && !isActiveAccount(user))
+        if (input.intent === 'link' && user && !hasConfirmedAddress(user))
           throw new E_ACCOUNT_KIT_UNVERIFIED_EMAIL()
+        if (input.intent === 'reauth' && user?.hasPassword)
+          throw new E_ACCOUNT_KIT_SOCIAL_PROOF_INVALID()
+        const proofHash = input.proof ? hashToken(input.proof) : null
+        if (proofHash && user)
+          await validateStagedSocialLinkProof(trx, deps.config, user.id, proofHash)
         await trx.table('social_transactions').insert({
           hash: hashToken(state),
           provider: input.provider,
@@ -73,14 +103,16 @@ export function createSocialIdentity(deps: Dependencies) {
           purpose: input.intent === 'reauth' ? input.purpose : null,
           client_challenge: input.clientChallenge,
           user_id: user?.id ?? null,
-          proof_hash: input.proof ? hashToken(input.proof) : null,
+          proof_hash: proofHash,
           credential_revision:
             input.intent === 'reauth' && user ? await revision(trx, deps.config, user.id) : null,
           expires_at: calculateSocialExpiry(trx),
           created_at: readSqlTimestamp(trx),
         })
       })
-      return { state, url: await adapter.authorizationUrl(state, input.context) }
+      return authorizationWithState(deps, state, () =>
+        adapter.authorizationUrl(state, input.context)
+      )
     },
 
     /**
@@ -105,16 +137,23 @@ export function createSocialIdentity(deps: Dependencies) {
         throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
       const state = generateToken()
       await transaction(deps.db, async (trx) => {
+        const tokenHash = hashToken(input.verificationToken)
+        const candidate = await trx
+          .from('email_verification_tokens')
+          .select('tokenable_id')
+          .where('hash', tokenHash)
+          .first()
+        if (!candidate) throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
+        await lockUser(trx, deps.config, candidate.tokenable_id)
         const token = await trx
           .from('email_verification_tokens')
-          .where('hash', hashToken(input.verificationToken))
+          .where('tokenable_id', candidate.tokenable_id)
+          .where('hash', tokenHash)
           .where('expires_at', '>', readSqlTimestamp(trx))
           .where('purpose', 'activation')
           .first()
-        if (!token) throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
-        await lockUser(trx, deps.config, token.tokenable_id)
-        const user = await deps.config.users.findById(token.tokenable_id, trx)
-        if (!user || isActiveAccount(user) || user.email !== token.email)
+        const user = await deps.config.users.findById(candidate.tokenable_id, trx)
+        if (!user || isActiveAccount(user) || !token || !activationMatches(token, user))
           throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
         const pending = await trx
           .from('social_identities')
@@ -129,12 +168,14 @@ export function createSocialIdentity(deps: Dependencies) {
           intent: 'confirm',
           user_id: user.id,
           client_challenge: input.clientChallenge,
-          verification_hash: hashToken(input.verificationToken),
+          verification_hash: tokenHash,
           expires_at: calculateSocialExpiry(trx),
           created_at: readSqlTimestamp(trx),
         })
       })
-      return { state, url: await adapter.authorizationUrl(state, input.context) }
+      return authorizationWithState(deps, state, () =>
+        adapter.authorizationUrl(state, input.context)
+      )
     },
 
     /**
@@ -193,7 +234,7 @@ export function createSocialIdentity(deps: Dependencies) {
     },
 
     /**
-     * Checks the password and issues a 10-minute, single-use proof for one sensitive purpose.
+     * Checks the password and issues a 10-minute, single-use proof for linking or unlinking.
      *
      * @example
      * ```ts

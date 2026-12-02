@@ -80,18 +80,23 @@ and sensitive proof operations.
 2. `callback({ state, callback })` exchanges through the configured Ally adapter and consumes the
    server-stored state once.
 
-Login resolution uses only `linked`, `link_required`, or `new`:
+The callback service returns a `kind` discriminator. Managed HTTP responses keep their existing status fields.
 
-- **`linked`**: a stored confirmed subject, even if its provider email changes.
+- **`handoff`**: sign-in for a confirmed association or a newly created verified account.
 - **`link_required`**: a matching email without a stored relationship. Both callback signup and
   registration completion return this outcome if the database rejects signup because the email is
   already in use. No credential is returned.
-- **`new`**: account creation follows the shared registration mapping. Missing email or required
-  fields return `{ status: 'new', continuation }` for
+- **`registration_required`**: account creation follows the shared registration mapping. Missing email
+  or required fields return `{ kind: 'registration_required', status: 'new', continuation }` for
   `completeRegistration({ continuation, email?, registrationData?, admit? })`. Completion rechecks
   that the provider is still configured before creating an account; disabling it invalidates the
-  continuation. A new unverified-email account returns
-  `{ status: 'new', emailVerificationRequired: true }` and no credential handoff.
+  continuation.
+- **`verification_required`**: a new unverified-email account returns
+  `{ kind: 'verification_required', status: 'new', emailVerificationRequired: true }` and no
+  credential handoff.
+
+A callback completing an explicit link returns `linked`. A successful provider reauthentication
+returns `reauthenticated` with the requested proof.
 
 ### Unverified provider email
 
@@ -103,14 +108,14 @@ To confirm it, combine the verification email and a fresh callback:
 
 1. `beginConfirmation({ provider, verificationToken, clientChallenge, context? })`, then
    `callback({ state, callback })`. The proof hash is bound to the one-use state and must match the
-   same pending user and provider subject.
+   same pending user, current email address, and provider subject.
 2. One transaction consumes the email proof, confirms only that association, removes other pending
    associations, and activates the account.
 
 An integration must route this email link into joint confirmation, not generic
 `emailVerification.complete`. Generic email-owner claim or password reset deletes pending
-associations without promoting one. Confirmed associations survive password reset and credential
-revocation.
+associations even when social authentication is disabled. Confirmed associations survive password
+reset and credential revocation.
 
 This prevents an attacker who controls a provider account but supplied somebody else's unverified
 email from gaining that account after the real email owner claims it.
@@ -136,9 +141,10 @@ For the service contract and other address-confirmation paths, see
   authenticated account, intent, and recent proof.
 - A password account obtains a 10-minute, single-use `social_link` proof via
   `provePassword({ current, password, purpose: 'social_link' })`.
-- The link callback requires `{ state, callback, current }`, consumes the proof bound at begin, and
-  cannot transfer an identity already linked elsewhere. An application can also supply a fresh
-  proof directly to the callback when it has an authenticated completion channel.
+- `begin` validates the staged proof under the account lock. The link callback requires
+  `{ state, callback, current }` and consumes the staged proof when no explicit proof is supplied.
+  An explicit proof supplied through an authenticated completion channel takes precedence and must
+  pass the same checks. A callback cannot transfer an identity already linked elsewhere.
 - Linking needs a confirmed account. `begin` and the link callback both throw
   `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` (403) while the account's address is unconfirmed, so a provider cannot be
   attached to an address someone else may still claim.
@@ -206,9 +212,11 @@ that it does not support account reauthentication requests;
 does not provide an attested authentication time.
 
 With the standard adapters, a social-only user can use the existing password-reset proof to
-establish a first password when `passwordReset` is enabled, then re-enter that password for a
-purpose-bound proof through `provePassword`. Confirmed provider relationships remain linked across
-reset; outstanding proofs and account-bound states are invalidated.
+establish a first password when `passwordReset` is enabled. Password accounts can mint a
+`social_link` or `social_unlink` proof through `provePassword` and supply their password directly for
+other password-confirmed operations. Provider reauthentication is refused before redirect for
+accounts with a password. Confirmed provider relationships remain linked across reset, which
+invalidates outstanding proofs and account-bound states.
 
 A custom adapter that truly verifies fresh, bound provider authentication may enable the
 provider-only path. Then `callback({ state, callback, current })` can return a proof for exactly
@@ -224,8 +232,10 @@ credential in the provider callback URL.
 - `redeemHandoff({ code, verifier, guard })` checks PKCE, consumes the code once, and establishes
   only the configured session or access-token guard. Its successful result includes the validated
   provider name for a visitor-local last-used-method hint.
-- The code is bound to the original confirmed association and credential revision; unlinking the
+- The code is bound to the original confirmed association and credential revision. Unlinking the
   provider or changing credentials invalidates an outstanding handoff.
+- The configured account access policy evaluates the persisted user in the transaction before
+  issuing a handoff. Refusal rolls back account creation or activation from that transaction.
 - Redemption rechecks that relationship, account restriction, and revision after provisional
   credential issuance, and terminates a provisional credential if they changed.
 - The initiating browser or token client holds the verifier outside the redirect URL. Browser

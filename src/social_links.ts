@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { invalidateChangedCredentials } from './credential_revision.ts'
 import { hasConfirmedAddress } from './account_projection.ts'
 import { transaction } from './db.ts'
-import { finishCommitted, postCommit, settleCommitted, type PostCommitEffect } from './effects.ts'
+import { finishCommitted, postCommit, settleCommitted } from './effects.ts'
 import { consumeSocialSensitiveProof } from './social_proofs.ts'
 import {
   E_ACCOUNT_KIT_SOCIAL_LAST_LOGIN_METHOD,
@@ -14,13 +14,7 @@ import {
   listEnabledSocialProviders,
   type Dependencies,
 } from './social_shared.ts'
-import type {
-  AccountUser,
-  CurrentAccountInput,
-  SocialIdentity,
-  SocialProviderName,
-  UserId,
-} from './types.ts'
+import type { CurrentAccountInput, SocialIdentity, SocialProviderName, UserId } from './types.ts'
 
 export function mapSocialIdentityRow(row: Record<string, unknown>): SocialIdentity {
   return {
@@ -63,16 +57,15 @@ export async function unlinkSocialIdentity(
   deps: Dependencies,
   input: { current: CurrentAccountInput; identityId: number; proof: string }
 ): Promise<void> {
-  let notice: { user: AccountUser; relation: SocialIdentity } | undefined
-  let changed: AccountUser | undefined
   const operationId = randomUUID()
-  const { fault } = await settleCommitted(
+  const { value, fault } = await settleCommitted(
     transaction(deps.db, async (trx) => {
       const user = await requireAuthenticatedUser(deps, input.current, trx)
       const row = await trx
         .from('social_identities')
         .where('id', input.identityId)
         .where('user_id', user.id)
+        .whereNotNull('confirmed_at')
         .first()
       if (!row) throw new E_ACCOUNT_KIT_SOCIAL_USER_NOT_FOUND()
       await consumeSocialSensitiveProof(trx, deps.config, user.id, 'social_unlink', input.proof)
@@ -90,42 +83,40 @@ export async function unlinkSocialIdentity(
         .from('social_identities')
         .where('id', input.identityId)
         .where('user_id', user.id)
+        .whereNotNull('confirmed_at')
         .delete()
       // Removing a login method is a credential change: advance the revision so sessions
       // and tokens established through the provider end, clear pending callbacks (including
       // one already resolving provider assurance, so a later relink cannot revive it) and
       // sensitive proofs, and run the application's transactional hook.
-      changed = (await deps.config.users.findById(user.id, trx)) ?? user
+      const changed = (await deps.config.users.findById(user.id, trx)) ?? user
       await invalidateChangedCredentials(trx, deps.config, changed, {
         operation: 'social_unlink',
         operationId,
         userId: user.id,
       })
-      if (row.confirmed_at) notice = { user, relation: mapSocialIdentityRow(row) }
+      return { user, changed, relation: mapSocialIdentityRow(row) }
     })
   )
-  await finishCommitted(fault, 'Social unlink committed but follow-up failed', async () => {
-    const effects: PostCommitEffect[] = []
-    if (changed) {
-      const user = changed
-      effects.push({
+  const { user, changed, relation } = value
+  await finishCommitted(fault, 'Social unlink committed but follow-up failed', () =>
+    postCommit('Social identity unlinked but a follow-up failed', [
+      {
         kind: 'observer',
-        run: async () => {
-          await deps.config.onCredentialsChanged?.(user, {
+        run: () =>
+          deps.config.onCredentialsChanged?.(changed, {
             operation: 'social_unlink',
             operationId,
             userId: user.id,
-          })
-        },
-      })
-    }
-    if (notice && hasConfirmedAddress(notice.user)) {
-      const { user, relation } = notice
-      effects.push({
+          }),
+      },
+      {
         kind: 'delivery',
-        run: () => deps.config.notify.socialIdentityUnlinked(user, relation),
-      })
-    }
-    if (effects.length) await postCommit('Social identity unlinked but a follow-up failed', effects)
-  })
+        run: () =>
+          hasConfirmedAddress(user)
+            ? deps.config.notify.socialIdentityUnlinked(user, relation)
+            : undefined,
+      },
+    ])
+  )
 }

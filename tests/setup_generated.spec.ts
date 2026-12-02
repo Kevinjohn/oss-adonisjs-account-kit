@@ -190,6 +190,7 @@ test.group('setup generated sources', (group) => {
           socialTransactions: 0,
           socialSensitiveProofs: 0,
           socialHandoffCodes: 0,
+          socialIdentities: 0,
           loginLinks: 0,
           sessions: 0,
         })

@@ -12,7 +12,7 @@ import { resolvePasswordRules } from './config_password_rules.ts'
 import { resolveAccountDeletion } from './config_account_deletion.ts'
 import { resolveSessionManagement } from './config_session_management.ts'
 import { assertSocialAuthenticationConfig } from './config_social_authentication.ts'
-import { computeConfiguredExpiry } from './config_ttl.ts'
+import { computeConfiguredExpiry, defaultEmailVerificationTtl } from './config_ttl.ts'
 import type {
   AccountKitConfig,
   AuthorizationCallbacks,
@@ -235,7 +235,7 @@ export function resolveConfig(config: AccountKitConfig, deferCallbacks = true): 
     )
   const expiresIn = freezeResolved({
     passwordReset: config.expiresIn?.passwordReset ?? '1h',
-    emailVerification: config.expiresIn?.emailVerification ?? '1h',
+    emailVerification: config.expiresIn?.emailVerification ?? defaultEmailVerificationTtl,
     invitation: config.expiresIn?.invitation ?? '7d',
     emailChange: config.expiresIn?.emailChange ?? '1h',
     magicLink: config.expiresIn?.magicLink ?? '15m',

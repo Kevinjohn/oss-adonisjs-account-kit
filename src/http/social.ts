@@ -45,13 +45,20 @@ function requireEnabledProviderName(
   return value
 }
 
-function projectSocialCallbackResult(result: SocialCallbackResult): Record<string, unknown> {
-  if (result.status === 'reauthenticated') return { status: result.status, proof: result.proof }
-  if (result.status === 'link_required') return { status: result.status }
-  if ('continuation' in result) return { status: 'new', continuation: result.continuation }
-  if ('emailVerificationRequired' in result)
-    return { status: 'new', emailVerificationRequired: true }
-  return { status: result.status }
+function projectSocialCallbackResult(
+  result: Exclude<SocialCallbackResult, { kind: 'handoff' }>
+): Record<string, unknown> {
+  switch (result.kind) {
+    case 'reauthenticated':
+      return { status: result.status, proof: result.proof }
+    case 'registration_required':
+      return { status: result.status, continuation: result.continuation }
+    case 'verification_required':
+      return { status: result.status, emailVerificationRequired: true }
+    case 'linked':
+    case 'link_required':
+      return { status: result.status }
+  }
 }
 
 /** Session guards get a server-held verifier; token guards must supply their own challenge. */
@@ -78,6 +85,7 @@ async function finishHandoff<Credential>({
   guard,
   extension,
   methodsEnabled,
+  representIssued,
   result,
   saved,
 }: Omit<SocialRequest<Credential>, 'name'> & {
@@ -85,7 +93,7 @@ async function finishHandoff<Credential>({
   saved: SessionSocialState | null
 }): Promise<unknown> {
   const { response } = context
-  if ('handoffCode' in result && result.handoffCode) {
+  if (result.kind === 'handoff') {
     if (saved) {
       const established = await social.redeemHandoff({
         code: result.handoffCode,
@@ -93,7 +101,10 @@ async function finishHandoff<Credential>({
         guard: guard.forRequest(context),
       })
       if (methodsEnabled) await rememberManagedMethod(context, saved.provider, extension)
-      return response.ok({ status: result.status, account: established.account })
+      return response.ok({
+        status: result.status,
+        account: representIssued ? await representIssued(established.account) : established.account,
+      })
     }
     return response.ok({ status: result.status, code: result.handoffCode })
   }
@@ -108,6 +119,7 @@ const completeOAuthCallback: SocialHandler = async ({
   guard,
   extension,
   methodsEnabled,
+  representIssued,
 }) => {
   const { request, params } = context
   const provider = requireEnabledProviderName(params.provider, extension.providers)
@@ -140,14 +152,23 @@ const completeOAuthCallback: SocialHandler = async ({
   if (saved) {
     forgetSessionState(context, input.state)
     // The continuation gets a fresh lifetime, like its database row; it does not inherit begin's.
-    if ('continuation' in result && result.continuation)
+    if (result.kind === 'registration_required')
       rememberSessionState(context, result.continuation, {
         verifier: saved.verifier,
         intent: saved.intent,
         provider: saved.provider,
       })
   }
-  return finishHandoff({ context, social, guard, extension, methodsEnabled, result, saved })
+  return finishHandoff({
+    context,
+    social,
+    guard,
+    extension,
+    methodsEnabled,
+    representIssued,
+    result,
+    saved,
+  })
 }
 
 const socialHandlers = {
@@ -197,7 +218,14 @@ const socialHandlers = {
   'auth.oauth.callback': completeOAuthCallback,
   'auth.oauth.complete': completeOAuthCallback,
   /** @throws {AggregateError} If work and its transaction or credential cleanup both fail, or multiple cleanup steps fail. */
-  'auth.oauth.registration': async ({ context, social, guard, extension, methodsEnabled }) => {
+  'auth.oauth.registration': async ({
+    context,
+    social,
+    guard,
+    extension,
+    methodsEnabled,
+    representIssued,
+  }) => {
     const input = await context.request.validateUsing(socialRegistrationValidator)
     const saved =
       guard.strategy === 'session' ? requireSessionState(context, input.continuation) : null
@@ -208,10 +236,26 @@ const socialHandlers = {
       admit: extension.admit,
     })
     if (saved) forgetSessionState(context, input.continuation)
-    return finishHandoff({ context, social, guard, extension, methodsEnabled, result, saved })
+    return finishHandoff({
+      context,
+      social,
+      guard,
+      extension,
+      methodsEnabled,
+      representIssued,
+      result,
+      saved,
+    })
   },
   /** @throws {AggregateError} If work and its transaction or credential cleanup both fail, or multiple cleanup steps fail. */
-  'auth.oauth.token': async ({ context, social, guard, extension, methodsEnabled }) => {
+  'auth.oauth.token': async ({
+    context,
+    social,
+    guard,
+    extension,
+    methodsEnabled,
+    representIssued,
+  }) => {
     const input = await context.request.validateUsing(socialTokenValidator)
     const result = await social.redeemHandoff({
       code: input.code,
@@ -226,7 +270,7 @@ const socialHandlers = {
     )
       await rememberManagedMethod(context, result.provider, extension)
     return context.response.ok({
-      account: result.account,
+      account: representIssued ? await representIssued(result.account) : result.account,
       token: guard.publicCredential!(result.credential),
     })
   },
@@ -257,6 +301,7 @@ const executeManagedSocialRoute: ManagedHandler = ({
   kit,
   options,
   methodsEnabled,
+  representIssued,
 }) =>
   executeManagedSocial({
     name: route.name as ManagedSocialEndpointName,
@@ -265,6 +310,7 @@ const executeManagedSocialRoute: ManagedHandler = ({
     guard: options.guard,
     extension: options.extensions!.social!,
     methodsEnabled,
+    representIssued,
   })
 
 /** The managed router's entries for every social endpoint, keyed like `socialHandlers`. */
