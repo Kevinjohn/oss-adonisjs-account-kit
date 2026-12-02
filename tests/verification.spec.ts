@@ -777,16 +777,20 @@ test.group('emailVerification.complete (confirm-only mode)', (group) => {
     })
     const verificationToken = tokenFrom(recorder.calls[0].args[1])
 
-    const [insertedTokenId] = await kit.db.table('auth_access_tokens').insert({
+    const tokenHash = hashToken(generateToken(40))
+    await kit.db.table('auth_access_tokens').insert({
       tokenable_id: registered.id,
       type: 'auth_token',
       name: 'initial',
-      hash: hashToken(generateToken(40)),
+      hash: tokenHash,
       abilities: '["*"]',
       created_at: dbTime(kit),
       updated_at: dbTime(kit),
     })
-    const tokenId = typeof insertedTokenId === 'object' ? insertedTokenId.id : insertedTokenId
+    const { id: tokenId } = await kit.db
+      .from('auth_access_tokens')
+      .where('hash', tokenHash)
+      .firstOrFail()
 
     await assert.rejects(() =>
       account.authentication.requireActive({ userId: registered.id, tokenId })
