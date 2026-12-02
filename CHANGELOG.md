@@ -2,12 +2,19 @@
 
 ## Unreleased
 
-- Clarify the active-account check in the authentication guides and examples. The reports-route test covers unclaimed, active-unconfirmed, confirmed and pending address states.
+## 0.16.0 - 2026-12-02
+
+### Added
+
 - Add `authentication.currentInTransaction(input, trx)` so callers can verify a live credential and keep its lock through their own database work.
-- Scope access-token checks, exports and revocation to the configured native provider type and account ID. Set `authentication.tokenType` when the provider uses a type other than `auth_token`.
+
+### Changed
+
+- Clarify the active-account check in the authentication guides and examples. The reports-route test covers unclaimed, active-unconfirmed, confirmed and pending address states.
 
 ### Fixed
 
+- Scope access-token checks, exports and revocation to the configured native provider type and account ID. Set `authentication.tokenType` when the provider uses a type other than `auth_token`.
 - Keep pending social identities through pruning so the original provider sign-in can request fresh activation after an unclaimed account’s proof expires.
 
 ## 0.15.0 - 2026-12-02
