@@ -59,14 +59,16 @@ export async function requireLiveSession(
   trx: Trx,
   userId: UserId,
   handle: string | undefined,
-  absoluteExpiry?: string | number
+  absoluteExpiry?: string | number,
+  lockId?: number
 ): Promise<LiveSession> {
   if (typeof handle !== 'string' || handle === '') throw new E_ACCOUNT_KIT_INVALID_SESSION()
-  const row = await trx
+  const query = trx
     .from(sessionTable)
     .select('id', 'user_id', 'created_at', 'last_seen_at', 'expires_at')
     .where('handle_hash', hashToken(handle))
-    .first()
+  if (lockId !== undefined) query.where('id', lockId).forUpdate()
+  const row = await query.first()
   if (!row || String(row.user_id) !== String(userId)) throw new E_ACCOUNT_KIT_INVALID_SESSION()
   const createdAt = readTimestamp(row.created_at)!
   const deadline = clampSessionExpiry(readTimestamp(row.expires_at)!, createdAt, absoluteExpiry)

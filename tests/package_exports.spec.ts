@@ -4,6 +4,11 @@ import { fileURLToPath } from 'node:url'
 import { Kernel } from '@adonisjs/core/ace'
 import { test } from '@japa/runner'
 import type { VerificationInspectInput } from '../src/types.ts'
+import type {
+  CurrentAccount,
+  CurrentAccountInput,
+  Trx,
+} from '@kevinjohn/adonisjs-account-kit/types'
 import type { AccountKitCommandsLoader } from '../src/types_commands.ts'
 import { bootTestApp } from './helpers/app.ts'
 import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
@@ -151,6 +156,15 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
       )
       const service = await import('@kevinjohn/adonisjs-account-kit/services/main')
       assert.equal(service.default, first)
+      const currentInTransaction = service.default.authentication.currentInTransaction
+      expectTypeOf(currentInTransaction).toEqualTypeOf<
+        (input: CurrentAccountInput, trx: Trx) => Promise<CurrentAccount>
+      >()
+      const user = await built.db.from('users').where('email', 'built@example.test').firstOrFail()
+      const currentAccount = await built.db.transaction((trx) =>
+        currentInTransaction({ userId: user.id, revision: null }, trx)
+      )
+      assert.equal(currentAccount.email, 'built@example.test')
       {
         using fake = await testing.fakeAccountKit(built.app, {
           emailVerification: {
