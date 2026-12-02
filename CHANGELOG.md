@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Keep pending social identities through pruning so the original provider sign-in can request fresh activation after an unclaimed account’s proof expires.
+
 ## 0.15.0 - 2026-12-02
 
 ### Changed

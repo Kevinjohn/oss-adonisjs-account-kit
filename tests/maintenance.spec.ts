@@ -64,7 +64,7 @@ test.group('expired-token pruning', (group) => {
       'socialHandoffCodes|1',
       'loginLinks|0',
       'sessions|0',
-      'socialIdentities|1',
+      'socialIdentities|0',
     ]
     await kernel.exec('account-kit:prune', ['--dry-run'])
     assert.deepEqual(output(), ['[ blue(info) ] Expired rows (dry run, nothing deleted)', ...rows])
@@ -85,7 +85,7 @@ test.group('expired-token pruning', (group) => {
     ]) {
       assert.lengthOf(await kit.db.from(table), 0)
     }
-    assert.lengthOf(await kit.db.from('social_identities'), 0)
+    assert.lengthOf(await kit.db.from('social_identities'), 1)
   })
 
   test('Ace dry run distinguishes partial scans, unvisited tables and complete zero counts', async ({
@@ -128,7 +128,7 @@ test.group('expired-token pruning', (group) => {
         'socialHandoffCodes|Not scanned',
         'loginLinks|Not scanned',
         'sessions|Not scanned',
-        'socialIdentities|Not scanned',
+        'socialIdentities|0',
       ]
     )
     kernel.ui.logger.flushLogs()
