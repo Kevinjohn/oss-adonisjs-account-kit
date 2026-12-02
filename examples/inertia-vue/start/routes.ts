@@ -44,7 +44,7 @@ router
     router.get('account', [controllers.Account, 'show'])
   })
   .use(middleware.auth())
-  .use(middleware.verifiedAccount())
+  .use(middleware.activeAccount())
 
 router
   .group(() => {

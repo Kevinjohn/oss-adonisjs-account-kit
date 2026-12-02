@@ -124,17 +124,17 @@ Failed logins throw `E_INVALID_CREDENTIALS` with one generic message for every c
 ## 4. Protect routes
 
 Use the normal `auth` middleware for authentication. Then confirm the token is still bound to the
-account, and for routes that need a confirmed email, that the account is active:
+account. Routes that require an active account also check its lifecycle state:
 
 ```ts
 const user = auth.use('api').getUserOrFail()
 const input = { userId: user.id, tokenId: user.currentAccessToken?.identifier?.toString() }
 await accountKit.authentication.current(input) // signed in, any account
-await accountKit.authentication.requireActive(input) // signed in and email confirmed
+await accountKit.authentication.requireActive(input) // signed in and active
 ```
 
 The example's
-[verified account middleware](../../examples/api/app/middleware/verified_account_middleware.ts)
+[active account middleware](../../examples/api/app/middleware/active_account_middleware.ts)
 wraps this.
 Check abilities and application policy on privileged routes. For example:
 

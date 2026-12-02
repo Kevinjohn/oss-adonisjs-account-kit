@@ -69,7 +69,7 @@ export interface PasswordLoginInput {
   sessionLabel?: string
 }
 
-/** Safe account data for the signed-in user. `active` is false until the address is confirmed. */
+/** Safe account data for the signed-in user. The active state describes account lifecycle. */
 export interface CurrentAccount {
   id: UserId
   email: string
@@ -77,7 +77,7 @@ export interface CurrentAccount {
   unverifiedEmail: string | null
   /** False for an account that signs in only through a social provider. */
   hasPassword: boolean
-  /** False until the address is confirmed. */
+  /** False for an unclaimed account. True can include an unconfirmed address. */
   active: boolean
 }
 
@@ -109,7 +109,7 @@ export interface CurrentAccountContext {
 export interface AccountAccessInput {
   /** The account to inspect. No credential for it is needed or accepted. */
   userId: UserId
-  /** When true, an account whose address is still unconfirmed is denied. */
+  /** When true, an unclaimed account is denied. */
   requireActive: boolean
 }
 

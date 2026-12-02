@@ -3,7 +3,7 @@ import type { NextFn } from '@adonisjs/core/types/http'
 import { errors } from '@kevinjohn/adonisjs-account-kit'
 import kit from '@kevinjohn/adonisjs-account-kit/services/main'
 
-export default class VerifiedAccountMiddleware {
+export default class ActiveAccountMiddleware {
   async handle(ctx: HttpContext, next: NextFn) {
     const revision = ctx.session.get('accountKitRevision')
 

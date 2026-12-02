@@ -1,6 +1,6 @@
-# Require verified email on an application route
+# Require an active account on an application route {#require-verified-email-on-an-application-route}
 
-Add the Account Kit verification gate to an existing protected API route while keeping AdonisJS
+Add the Account Kit active-account gate to an existing protected API route while keeping AdonisJS
 Auth responsible for establishing the caller's identity. This recipe uses the API starter's opaque
 `api` access-token guard; a session app must also pass its stored credential revision as shown in
 [Browser login with sessions](sessions.md).
@@ -12,7 +12,7 @@ verification enabled, and an `api` guard backed by `auth_access_tokens`. The use
 the package's verification and credential-revision columns. Add or reuse these files:
 
 - `app/services/account_input.ts` to derive the signed-in user and token identifier from Auth.
-- `app/middleware/verified_account_middleware.ts` to call `requireActive`.
+- `app/middleware/active_account_middleware.ts` to call `requireActive`.
 - `start/kernel.ts` to register the named middleware.
 - `start/routes.ts` to place the check after the native `auth` middleware.
 
@@ -22,7 +22,7 @@ remove the Session command and provider from `adonisrc.ts`, remove its middlewar
 `start/kernel.ts`, and delete `config/session.ts` and `SESSION_DRIVER` from `.env` and
 `start/env.ts`. Remove `sessionApiClient` from `tests/bootstrap.ts` if the app has that test plugin.
 Keep body parsing before Auth initialisation in the router stack, and apply `auth()` before
-`verifiedAccount()` on the route. These changes leave the helper and route independent of Session.
+`activeAccount()` on the route. These changes leave the helper and route independent of Session.
 
 This recipe's helper and middleware have no session dependency. In an API app, `accountInput` reads
 only the selected `api` access-token guard:
@@ -37,8 +37,8 @@ export function accountInput(ctx: HttpContext) {
 }
 ```
 
-The verified middleware uses that input. Register both named middlewares in `start/kernel.ts`;
-keep AdonisJS Auth initialisation in the router stack as in the API app:
+The active-account middleware uses that input. Keep AdonisJS Auth initialisation in the
+router stack as in the API app.
 
 ## Add the gate after authentication
 
@@ -46,13 +46,13 @@ The middleware reads identity only from the selected AdonisJS guard and passes t
 identifier to Account Kit. Never accept either value from a request body, query or route parameter.
 
 ```ts
-// app/middleware/verified_account_middleware.ts
+// app/middleware/active_account_middleware.ts
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import accountKit from '@kevinjohn/adonisjs-account-kit/services/main'
 import { accountInput } from '#services/account_input'
 
-export default class VerifiedAccountMiddleware {
+export default class ActiveAccountMiddleware {
   async handle(ctx: HttpContext, next: NextFn) {
     await accountKit.authentication.requireActive(accountInput(ctx))
     return next()
@@ -66,7 +66,7 @@ import router from '@adonisjs/core/services/router'
 
 export const middleware = router.named({
   auth: () => import('#middleware/auth_middleware'),
-  verifiedAccount: () => import('#middleware/verified_account_middleware'),
+  activeAccount: () => import('#middleware/active_account_middleware'),
 })
 ```
 
@@ -80,33 +80,37 @@ import { middleware } from '#start/kernel'
 router
   .get('/api/v1/reports', [ReportsController, 'index'])
   .use(middleware.auth())
-  .use(middleware.verifiedAccount())
+  .use(middleware.activeAccount())
 ```
 
 `auth()` first rejects or redirects a signed-out caller according to the application's guard
-configuration. `requireActive` then checks the current credential revision and application
-`canAccess` policy, and returns the package's `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` 403 for a signed-in
-account whose email is not confirmed. A confirmed, permitted account reaches the handler. If the
-product deliberately allows a limited dashboard before verification, leave that route with
-`auth()` plus `accountKit.authentication.current(...)` and reserve `verifiedAccount()` for the
-restricted data or action.
+configuration. `requireActive` checks the current credential and the application's `canAccess`
+policy. It returns 403 `E_ACCOUNT_KIT_UNVERIFIED_EMAIL` for an unclaimed account, whose pending
+address matches its sign-in address. A permitted active account reaches the handler, including
+an account with an unconfirmed sign-in address or a pending change to a different address.
 
-## Verify all three states
+Use `auth()` and `accountKit.authentication.current(...)` on a limited dashboard that an unclaimed
+account can access. If the route requires a confirmed address, check the application's stored
+verification state as part of its policy.
 
-Create one unverified account and one confirmed account in a disposable database. Exercise the
-same real route as a guest, with the unverified account's token, and with the confirmed account's
-token. Expect the native guard's guest response, the package's 403 for the unverified caller, and
-the normal route result for the confirmed caller. Also change credentials or reset the unverified
-account and confirm that its stale token is rejected by the route. The reference API's
-[token-route tests](../../examples/api/tests/functional/token_reference.spec.ts) exercise the
-unverified denial and current-credential checks; its
-[session race tests](../../examples/api/tests/functional/session_guard_races.spec.ts) cover the
-session variant.
+## Verify the route’s account states {#verify-all-three-states}
 
-This API example does not claim browser behaviour, translated frontend form errors, or a Vue/Edge
-integration. Keep messages and any guest redirect in the application; Account Kit supplies stable
-error codes and the verification decision. See [AdonisJS Auth middleware](https://docs.adonisjs.com/guides/auth/introduction)
-and the [authentication reference](../guide/authentication.md) for the selected guard setup.
+Exercise the same route as a guest and with a native guard credential for each account state.
+
+| Caller                         | Account state                                    | Expected result                                           |
+| ------------------------------ | ------------------------------------------------ | --------------------------------------------------------- |
+| Guest                          | No authenticated credential                      | The native guard's guest response, 401 in the API example |
+| Unclaimed                      | Pending address matches the sign-in address      | 403 `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`                      |
+| Active, unconfirmed            | No pending address or verification timestamp     | 200                                                       |
+| Active, confirmed              | Verification timestamp and no pending address    | 200                                                       |
+| Active, pending address change | Pending address differs from the sign-in address | 200                                                       |
+
+Also confirm that a revoked token receives 401. The reference API's
+[reports-route test](../../examples/api/tests/functional/active_account_route.spec.ts) covers these
+outcomes. Its [session race tests](../../examples/api/tests/functional/session_guard_races.spec.ts)
+cover session revocation.
+
+### Historical Session-free check
 
 The disposable acceptance app was scaffolded with
 `pnpm create adonisjs@3.4.0 /private/tmp/recipe-api-sessionfree --kit=api --pkg=pnpm` from the
@@ -124,7 +128,7 @@ verification capability. The app manifest, `adonisrc.ts`, `config/auth.ts`, `sta
 guard, provider, middleware, configuration, environment variable, or test plugin. The archive used for this check
 had SHA-256 `008f3a3ad34797969d71465bfe0618be6c2cf2b222aa0d0ebe632a2b56782573`.
 
-The disposable app copied the helper and middleware above, registered `verifiedAccount()` in
+The disposable app copied the recipe’s then-current helper and middleware, registered `verifiedAccount()` in
 `start/kernel.ts`, and mounted a protected `GET /api/v1/reports` route with `auth()` first. Under
 `pnpm typecheck` and `pnpm exec node ace test --files=recipe_verified_email_route.spec.ts`, the test
 passed 1/1: a guest received 401, an authenticated unverified user received 403, and an authenticated
@@ -133,5 +137,4 @@ route reached its handler only for the verified account. Removing `verifiedAccou
 unverified result from 403 to 200; restoring it returned the test green. An earlier `examples/api`
 fixture check is not used as Session-free evidence because that reference app retains optional
 browser-strategy code.
-This verifies the API guard and route middleware, not browser redirects or localised frontend
-messages. See the [example acceptance record](../guide/example-acceptance.md).
+The check covered the API guard and route middleware. See the [example acceptance record](../guide/example-acceptance.md).

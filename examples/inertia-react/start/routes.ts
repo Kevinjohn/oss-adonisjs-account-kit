@@ -39,13 +39,13 @@ router.post('verify-email/:token', [controllers.EmailVerifications, 'update'])
 router.get('confirm-email/:token', [controllers.EmailChanges, 'confirm'])
 router.post('confirm-email/:token', [controllers.EmailChanges, 'complete'])
 
-// Application pages that need a confirmed address use the verified-account middleware.
+// Application pages that require an active account use ActiveAccountMiddleware.
 router
   .group(() => {
     router.on('/account').renderInertia('account', {}).as('account')
   })
   .use(middleware.auth())
-  .use(middleware.verifiedAccount())
+  .use(middleware.activeAccount())
 
 router
   .group(() => {

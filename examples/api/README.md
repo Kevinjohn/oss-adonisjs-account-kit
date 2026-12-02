@@ -190,9 +190,9 @@ the same path; adapt it for the API-only guard by removing the session read and 
 Retain `app/services/auth_strategy.ts` with its fixed `access_tokens` selection for the shared auth
 middleware, silent-auth middleware, and `account_input`; remove the session-only branch in
 `account_password_controller.ts`. Copy `app/middleware/account_access_middleware.ts`,
-`verified_account_middleware.ts`, and `app/services/committed_failure_diagnostic.ts`; the account
+`active_account_middleware.ts`, and `app/services/committed_failure_diagnostic.ts`; the account
 route group's `auth()` runs first, then profile uses `accountAccess()` while password change uses
-`verifiedAccount()`. Both middleware files depend on `account_input.ts`. Both controllers import
+`activeAccount()`. Both middleware files depend on `account_input.ts`. Both controllers import
 `app/validators/account_kit.ts`; its closure includes `app/validators/fields.ts` and
 `app/validators/password.ts`. Adapt the profile allowlist and password rules. Verify with
 [`account_profile_email.spec.ts`](tests/functional/account_profile_email.spec.ts) and
@@ -202,7 +202,7 @@ route group's `auth()` runs first, then profile uses `accountAccess()` while pas
 
 Copy the [invitation controller](app/controllers/invitations_controller.ts), its validators, and
 the invitation routes in [`start/routes.ts`](start/routes.ts). The account routes authenticate the
-caller and require a verified account. The [authorisation callbacks](app/services/account_kit_authorization.ts)
+caller and require an active account. The [authorisation callbacks](app/services/account_kit_authorization.ts)
 check the owner role, and the send controller also requires the `invitations:create` ability for
 bearer tokens. Adapt the example's [role-assignment migration](database/migrations/1791906000000_create_role_assignments.ts)
 to your application's role storage.
@@ -214,12 +214,12 @@ social signup may also consume a matching invitation. See the [social invitation
 The [invitation suite](tests/functional/account_invitations.spec.ts) exercises the owner check,
 role assignment, resend, and revocation.
 
-### Verified reports route
+### Reports route for active accounts
 
-`GET /api/v1/reports` uses `auth()` followed by `verifiedAccount()` from the
-[route configuration](start/routes.ts). A signed-in account awaiting email confirmation can still
-reach its profile. Once the account verifies its email and signs back in, it can read the reports
-route. See the [verified-email recipe](../../docs/recipes/verified-email-route.md).
+`GET /api/v1/reports` uses `auth()` followed by `activeAccount()` from the
+[route configuration](start/routes.ts). An unclaimed account can reach its profile while it
+awaits activation. The reports route requires an active account, including an active account
+whose address is still unconfirmed. See the [active-account recipe](../../docs/recipes/verified-email-route.md).
 
 ## How the example works
 
@@ -234,7 +234,7 @@ guard. The cookie session store is rejected because it cannot invalidate a repla
 logout. See [authentication integration](../../docs/guide/authentication.md) for setup, route protection,
 revocation, and client handling, and [token API reference](../../docs/reference/token-reference.md) for bearer requests, proof
 confirmation, error formats, and log redaction. The example permits a limited inactive credential to correct an
-unconfirmed email, while `VerifiedAccountMiddleware` rejects it on verified routes. Bearer tokens
+unconfirmed email, while `ActiveAccountMiddleware` rejects the unclaimed account on protected routes. Bearer tokens
 must have the `invitations:create` ability before the invitation-send controller acts.
 The [session reference](../../docs/reference/session-reference.md) gives the browser bootstrap, cookie, logout, and application-route
 revocation walkthrough.

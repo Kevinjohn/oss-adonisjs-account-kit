@@ -49,6 +49,6 @@ router.use([
 export const middleware = router.named({
   auth: () => import('#middleware/auth_middleware'),
   accountAccess: () => import('#middleware/account_access_middleware'),
-  verifiedAccount: () => import('#middleware/verified_account_middleware'),
+  activeAccount: () => import('#middleware/active_account_middleware'),
   socialThrottle: () => import('#middleware/social_throttle_middleware'),
 })

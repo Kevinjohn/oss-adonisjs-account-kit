@@ -59,15 +59,15 @@ See [account notifications](notifications.md) for the full Mail contract.
 The package provider does not generate or automatically register these example routes. The API
 fixture owns them under `/api/v1`:
 
-| Route                                                                                                                                                            | Application responsibility                                                                               |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`                                                                                                            | Validate credentials and profile fields; register through the service and establish the selected guard.  |
-| `GET /api/v1/auth/csrf`                                                                                                                                          | Session mode only: return a non-cacheable CSRF token and session cookie.                                 |
-| `POST /api/v1/auth/password-reset`, `GET`/`POST /api/v1/auth/password-reset/:token`                                                                              | Return a generic request acknowledgement; inspect without consuming, then complete explicitly.           |
-| `GET`/`POST /api/v1/auth/email-verification/:token`                                                                                                              | Inspect without consuming, then activate with a fresh password.                                          |
-| `GET`/`POST /api/v1/auth/email-change/:token`, `GET`/`POST /api/v1/auth/invitations/:token`                                                                      | Inspect links without consuming; complete only after explicit client action.                             |
-| `GET`/`PATCH /api/v1/account/profile`, `POST /api/v1/account/password`, `POST /api/v1/account/email-verification/send`                                           | Authenticate the actor, apply account-access or verified-account middleware, and allowlist the response. |
-| `POST /api/v1/account/logout`, `POST`/`GET /api/v1/account/invitations`, `POST /api/v1/account/invitations/:id/resend`, `DELETE /api/v1/account/invitations/:id` | Apply the selected guard and application invitation authorisation.                                       |
+| Route                                                                                                                                                            | Application responsibility                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/auth/signup`, `POST /api/v1/auth/login`                                                                                                            | Validate credentials and profile fields; register through the service and establish the selected guard. |
+| `GET /api/v1/auth/csrf`                                                                                                                                          | Session mode only: return a non-cacheable CSRF token and session cookie.                                |
+| `POST /api/v1/auth/password-reset`, `GET`/`POST /api/v1/auth/password-reset/:token`                                                                              | Return a generic request acknowledgement; inspect without consuming, then complete explicitly.          |
+| `GET`/`POST /api/v1/auth/email-verification/:token`                                                                                                              | Inspect without consuming, then activate with a fresh password.                                         |
+| `GET`/`POST /api/v1/auth/email-change/:token`, `GET`/`POST /api/v1/auth/invitations/:token`                                                                      | Inspect links without consuming; complete only after explicit client action.                            |
+| `GET`/`PATCH /api/v1/account/profile`, `POST /api/v1/account/password`, `POST /api/v1/account/email-verification/send`                                           | Authenticate the actor, apply account-access or active-account middleware, and allowlist the response.  |
+| `POST /api/v1/account/logout`, `POST`/`GET /api/v1/account/invitations`, `POST /api/v1/account/invitations/:id/resend`, `DELETE /api/v1/account/invitations/:id` | Apply the selected guard and application invitation authorisation.                                      |
 
 The fixture selects either the existing `web` session guard or `api` access-token guard through
 `ACCOUNT_KIT_AUTH_STRATEGY`.
@@ -96,7 +96,7 @@ This shows provider and container resolution explicitly. For ordinary controller
 short default service import is `import accountKit from '@kevinjohn/adonisjs-account-kit/services/main'`.
 
 Keep each route's middleware and capability selection explicit. Apply the selected authentication
-integration before loading an actor, and apply verified-account or application authorisation checks
+integration before loading an actor, and apply active-account or application authorisation checks
 where the operation requires them. The [authentication guide](authentication.md) and the two
 reference guides document CSRF, session revision checks, token revocation, and route protection.
 
@@ -267,8 +267,8 @@ external services from transaction callbacks. The [registration guide](registrat
 
 Activation completion uses `emailVerification.complete({ token, password })`: the address owner
 sets a fresh password, replacing the pre-verification password. The selected guard adapter then
-rejects credentials issued before that proof. Apply `VerifiedAccountMiddleware` to protected routes
-until the account is active. The new-password ceiling applies across registration, reset, invitation
+rejects credentials issued before that proof. Apply `ActiveAccountMiddleware` to routes that
+require an active account. The new-password ceiling applies across registration, reset, invitation
 acceptance, activation, and password changes; login remains compatible with existing passwords.
 
 The application owns notification transport. Maintained AdonisJS Mail callbacks use `sendLater`

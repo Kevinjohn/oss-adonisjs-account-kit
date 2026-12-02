@@ -2,8 +2,8 @@ import { usePage } from '@inertiajs/react'
 import { Form } from '@adonisjs/inertia/react'
 
 /**
- * New accounts are limited until the email address is confirmed. Routes that need a confirmed
- * address can call `kit.authentication.requireActive` instead of `current`.
+ * New accounts are limited until they are claimed. `kit.authentication.requireActive` gates that
+ * state. The notice shows whether the sign-in address still needs confirmation.
  */
 export default function VerifyEmailNotice() {
   const { emailVerified } = usePage().props

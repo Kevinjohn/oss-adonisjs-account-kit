@@ -131,7 +131,7 @@ With `managedRoutes.register`, add `sessionManagement` to `enabled`:
 | `POST`   | `/account/sessions/revoke-others` | `200 { count }`        |
 | `POST`   | `/account/sessions/revoke-all`    | `204`                  |
 
-- All four are `limited`: unverified accounts can use them.
+- All four are `limited`: unclaimed accounts can use them.
 - An unknown or foreign id returns `404` with code `E_ACCOUNT_KIT_SESSION_NOT_FOUND`.
 - Revoking the caller's own sign-in, and signing out everywhere, also destroy the caller's
   AdonisJS session. This happens even when a lifecycle observer fails and the route answers
@@ -156,9 +156,9 @@ expired handle is rejected as an invalid session. Once `current` accepts the cre
 its credential revision and `authentication.canAccess` checks, it extends `last_seen_at` and
 `expires_at` at most once every five minutes. A rejected credential does not refresh activity.
 
-`authentication.requireActive` can reject an unverified account after the credential's activity
-refresh has committed. This lets a valid sign-in remain usable on limited routes while the
-account awaits email verification.
+`authentication.requireActive` refuses an unclaimed account before refreshing its activity.
+A valid sign-in can still use limited routes while the account awaits activation. An active
+account with an unconfirmed sign-in address or a pending address change passes the activity check.
 
 Revoking deletes the row. The browser that held it is rejected on its next request.
 

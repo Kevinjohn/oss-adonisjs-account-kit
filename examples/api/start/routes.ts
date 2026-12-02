@@ -93,19 +93,17 @@ router
           .use(middleware.accountAccess())
         router
           .post('password', [controllers.AccountPassword, 'update'])
-          .use(middleware.verifiedAccount())
+          .use(middleware.activeAccount())
         router
           .post('invitations', [controllers.Invitations, 'send'])
-          .use(middleware.verifiedAccount())
-        router
-          .get('invitations', [controllers.Invitations, 'list'])
-          .use(middleware.verifiedAccount())
+          .use(middleware.activeAccount())
+        router.get('invitations', [controllers.Invitations, 'list']).use(middleware.activeAccount())
         router
           .post('invitations/:id/resend', [controllers.Invitations, 'resend'])
-          .use(middleware.verifiedAccount())
+          .use(middleware.activeAccount())
         router
           .delete('invitations/:id', [controllers.Invitations, 'revoke'])
-          .use(middleware.verifiedAccount())
+          .use(middleware.activeAccount())
       })
       .prefix('account')
       .as('account')
@@ -114,6 +112,6 @@ router
     router
       .get('reports', [controllers.Reports, 'index'])
       .use(middleware.auth())
-      .use(middleware.verifiedAccount())
+      .use(middleware.activeAccount())
   })
   .prefix('/api/v1')

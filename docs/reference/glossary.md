@@ -5,8 +5,9 @@ Words with a specific meaning in Account Kit, in alphabetical order.
 **Action URL.** The link in an account email, for example a reset link. Built by the `urls`
 callbacks, or by `createActionUrls` from configured origins only. It carries a proof token.
 
-**Active account.** An account whose email address is confirmed. Routes that need it call
-`requireActive`, or use the `active` access level in managed routes. See _limited account_.
+**Active account.** An account that is past the unclaimed state. It may have an unconfirmed
+sign-in address or a pending address change. Routes that need an active account call
+`requireActive` or use the `active` access level in managed routes. See _limited account_.
 
 **Admission.** Whether a verified account may use the application: an allowed email domain,
 invitation evidence and approval, each optional. See [Account Admission](https://github.com/Kevinjohn/oss-adonisjs-account-admission). Compare

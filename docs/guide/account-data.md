@@ -208,7 +208,7 @@ With `managedRoutes.register`, add `dataExport` and `accountDeletion` to `enable
 | `POST`   | `/account/export` | `{ currentPassword?, recentProof? }` | `200`, the export document |
 | `DELETE` | `/account`        | `{ currentPassword?, recentProof? }` | `204`                      |
 
-- Both routes are `limited`: unverified accounts can use them.
+- Both routes are `limited`: unclaimed accounts can use them.
 - The export response sets `Cache-Control: no-store` and
   `Content-Disposition: attachment; filename="account-export.json"`.
 - A wrong password returns `403` with code `E_ACCOUNT_KIT_IDENTITY_NOT_CONFIRMED`.
