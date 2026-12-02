@@ -12,7 +12,7 @@ As an account holder, I want to close the account after proving identity so that
 ## Acceptance criteria
 
 - **Inputs and result:** `accountData.delete({ actorId, currentPassword?, recentProof? })` returns `void`. Password accounts prove the current password; password-less accounts use purpose-bound `account_delete` proof and need `socialAuthentication` enabled; without it they are refused with `E_ACCOUNT_KIT_NO_PASSWORD`, even when a proof is supplied. The configured transaction callback handles application-owned rows before package/user deletion.
-- Sent invitations follow `accountDeletion.invitations`: the default `revoke` deletes them; `keep` clears their `inviter_id` and retains them with their existing expiry. Other account-owned package rows and the user are deleted in the same transaction.
+- Sent invitations follow `accountDeletion.invitations`: the default `revoke` deletes them; `keep` clears their `inviter_id` and retains them with their existing expiry. Other account-owned package rows and the user are deleted in the same transaction. The token table is cleaned for the account and configured provider type under access-token authentication. Under session authentication, the same cleanup runs if the configured token table still exists, including after a strategy switch.
 - Managed deletion validates proof fields and returns 204 on success. The session handler attempts browser session termination after commit, including when a committed follow-up failure is surfaced.
 - If the managed write recognises a committed follow-up failure, it returns 202 with `{ committed: true }`.
 
@@ -42,7 +42,7 @@ flowchart TD
   B -->|Yes| T["Consume identity:user budget"]
   T --> C["Transaction locks actor and confirms password or account_delete proof"]
   C -->|Refused| D["Abort transaction; user remains"]
-  C -->|Accepted| E["Run onAccountDeletingTransaction; delete account-owned rows and strategy token rows"]
+  C -->|Accepted| E["Run onAccountDeletingTransaction; delete account-owned rows and matching provider-type tokens from configured token table when applicable"]
   E -->|Error| D
   E -->|Success| INV{"accountDeletion.invitations?"}
   INV -->|keep| KEEP["Clear inviter_id; retain sent invitations and expiry"]

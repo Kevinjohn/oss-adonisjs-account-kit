@@ -1,6 +1,6 @@
 # User story catalogue
 
-The catalogue contains 56 Account Kit stories, including three stories for testing helpers shipped by the package. The latest refresh traces the registration, verification, OpenAPI, access-token scope and caller-owned credential transaction changes through source at `766f8327`. Application-owned screens, routes and policies depend on the host integration.
+The catalogue contains 56 Account Kit stories, including three stories for testing helpers shipped by the package. The catalogue reconciles the package’s public operations and the 56 story flows through source at `766f8327`. Application-owned screens, routes and policies depend on the host integration.
 
 [Find a story by managed HTTP path, public import or Ace command](PATHS.md).
 

@@ -11,10 +11,10 @@ As an application developer, I want a host-owned write to share Account Kit's cu
 
 ## Acceptance criteria
 
-- `withCurrent` returns the callback result. It checks the current account and credential, then runs the callback under the same transaction. Both paths lock the account before the credential check and any sign-in row lock, and refresh tracked session activity after that lock step. Token checks and locks use the configured provider type and account. For non-SQLite databases it rechecks and locks the token or tracked-session row before the callback, refusing if it has disappeared; `signInId` is present only for a tracked session sign-in. SQLite serialises writers instead of locking a sign-in row. With session management disabled there is no registry row to lock. The callback can call `readCredentialRevision()` to read the live revision in the same transaction.
+- `withCurrent` returns the callback result. It checks the current account and credential, then runs the callback under the same transaction. Both paths lock the account before the credential check and any sign-in row lock, and refresh tracked session activity after that lock step. Token checks and locks use the configured provider type and account. For non-SQLite databases it rechecks and locks the token or tracked-session row before the callback, refusing if it has disappeared or no longer matches the current credential. For a tracked session, the locked recheck includes the handle, account and effective expiry, including any absolute deadline; `signInId` is present only for a tracked session sign-in. SQLite serialises writers instead of locking a sign-in row. With session management disabled there is no registry row to lock. The callback can call `readCredentialRevision()` to read the live revision in the same transaction.
 - A callback error rolls back Kit and callback writes. Keep callback work database-only and retry-safe, and acquire host row locks inside the callback. Where a tracked sign-in row is locked, concurrent logout/token deletion waits for this transaction; do not assume a universal logout-wait guarantee for untracked sessions or every database.
 
-- `currentInTransaction` takes the same guard-derived input and a live, uncompleted Lucid transaction. It rejects a completed transaction or a non-transaction client before checking credentials. On SQLite it acquires the Kit writer lock on that transaction when needed. It returns the same projection as `current`, including for inactive accounts, and propagates a refusal so the caller can abort its protected write. The caller owns commit, rollback and transaction retries.
+- `currentInTransaction` takes the same guard-derived input and a live, uncompleted Lucid transaction. It rejects a completed transaction or a non-transaction client before checking credentials. On SQLite it acquires the Kit writer lock on that transaction when needed. If acquisition fails, the error reaches the caller before account verification or the protected write. It returns the same projection as `current`, including for inactive accounts, and propagates a refusal so the caller can abort its protected write. The caller owns commit, rollback and transaction retries.
 - After a transaction has committed, a follow-up failure can be reported as a committed fault. Reconcile the persisted state before deciding how to recover. See the [transaction engine](../src/transaction.ts) and [transaction tests](../tests/transaction.spec.ts).
 
 ## User flow
@@ -39,23 +39,29 @@ The Kit-owned callback uses the supplied `trx`. The caller-owned path reuses its
 ```mermaid
 flowchart TD
  A["authentication.withCurrent(current, run)"] --> KA["Open Kit transaction"]
- KA --> B["requireCurrentAccountAndSession locks account and checks guard evidence and canAccess"]
+ KA -->|Open| B["requireCurrentAccountAndSession locks account and checks guard evidence and canAccess"]
  OA["authentication.currentInTransaction(current, trx)"] --> OT{"Is trx a live transaction?"}
  OT -->|No| OR["Throw RuntimeException"]
  OT -->|Yes| OW["ensureSQLiteWriterLock reuses or acquires writer lock where needed"]
- OW --> B
- B -->|Validation failure| V0["Propagate current-account error before host write"]
+ OW -->|Ready| B
+ OW -->|Writer lock fails| HR["Propagate error; host owns rollback and retry"]
+ KA -->|Transaction opening fails| KR["Kit transaction handles cleanup and eligible SQLite retries"]
+ B -->|Validation failure| V0["Throw current-account error before host write"]
  B --> C{"Non-SQLite and token or tracked-session ID available?"}
  C -->|Yes| D["Lock token or tracked session row"]
- D --> V{"Row still present?"}
+ D --> V{"Locked row still matches and any tracked session is live?"}
  V -->|No| X["Throw E_ACCOUNT_KIT_INVALID_SESSION before host write"]
+ V0 --> RD{"Who owns the transaction?"}
+ X --> RD
+ RD -->|Host transaction| HR
+ RD -->|Kit transaction| H
  C -->|No| E["Continue under transaction/account lock; SQLite serialises writers"]
  V -->|Yes| T["Refresh tracked session activity in trx when present"]
  E --> T
  T -->|Host transaction| AR["Return current account projection; caller owns write, commit and rollback"]
  T -->|Kit transaction| F["Invoke run({ account, signInId?, trx, readCredentialRevision })"]
  F --> G{"Callback resolves?"}
- G -->|No| H["Roll back; preserve the callback error and report any rollback failure"]
+ G -->|No| H["Roll back; preserve the primary error and report any rollback failure"]
  G -->|Yes| I["Attempt commit"]
  I -->|Success| U["Return callback result"]
  I -->|Pre-commit fault| H
