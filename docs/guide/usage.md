@@ -96,9 +96,11 @@ does not need `setEmail`. Inactive activation replaces the earlier password with
 active-account email changes retain their separate proof behaviour.
 
 The service methods accept structured inputs. `emailVerification.send` returns `'sent'` when a
-current activation link is available. During the one-minute resend cooldown it preserves the
-link without sending another message, including after an earlier delivery failure. Wait until
-that cooldown ends before retrying delivery. The usual calls are:
+current activation link is available. After successful delivery, requests during the one-minute
+cooldown reuse the link. If delivery fails and Account Kit clears the cooldown, the next request
+can replace the link and attempt delivery immediately. If the reset fails, Account Kit reports
+the original delivery error and emits a diagnostic when `NODE_DEBUG=account-kit:verification-resend`
+is enabled. A retry may then need to wait until the cooldown ends.
 
 ```ts
 await kit.passwordReset.request({ email, clientKey })
@@ -222,8 +224,10 @@ transaction lock. See the [`UsersAdapter` type](https://github.com/Kevinjohn/oss
 Authorisation callbacks must return exactly `true` to allow. Use `actorId` inputs so the package
 loads the actor via the adapter. Invitation resend performs a preflight authorisation transaction,
 charges limiter budgets after that transaction commits, then locks and reauthorises before changing
-the invitation. Revoke locks and reloads the actor in its deletion transaction. Resend and revoke
-lock the users row before the invitation row, so their callbacks receive current actor state and
+the invitation. Both phases check that the recipient has no account. Send and operator issue
+also check recipient eligibility inside the write transaction. Resend and revoke reject invitations
+that have expired by the time of the write. Revoke locks and reloads the actor in its deletion
+transaction. Resend and revoke lock the users row before the invitation row, so their callbacks receive current actor state and
 keep the same lock order as invitation send. Resend callbacks can run in both phases; SQLite
 transaction retries can call them again. Keep callbacks read-only and repeatable, and use the
 optional authorisation context's `trx` to read current permission state in each phase. The package

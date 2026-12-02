@@ -1,6 +1,7 @@
 import { DateTime } from 'luxon'
 import { readIsoTimestamp, sqlTimestamp } from './timestamps.ts'
 import { randomUUID } from 'node:crypto'
+import { countDeletedRowsFromResult } from './consume_rows.ts'
 import { lockRow, lockUser, transaction } from './db.ts'
 import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } from './effects.ts'
 import {
@@ -43,8 +44,14 @@ async function lockManagedInvitation(
 ): Promise<{ actor: AccountUser; invitation: Invitation }> {
   await lockUser(trx, config, actorId)
   const actor = await requireUser(config, actorId, trx)
+  // Sample the clock after acquiring the row lock.
   await lockRow(trx, 'account_invitations', invitationId)
-  const row = await trx.from('account_invitations').where('id', invitationId).forUpdate().first()
+  const row = await trx
+    .from('account_invitations')
+    .where('id', invitationId)
+    .where('expires_at', '>', sqlTimestamp(trx, DateTime.utc()))
+    .forUpdate()
+    .first()
   if (!row) throw new E_ACCOUNT_KIT_INVITATION_NOT_FOUND()
   const invitation = toInvitation(row)
   if ((await config.authorize.manageInvitation(actor, invitation, { trx })) !== true)
@@ -67,6 +74,9 @@ async function lockResendable(
   )
   if ((await config.authorize.invite(actor, current.role, { trx, scope: current.scope })) !== true)
     throw new E_ACCOUNT_KIT_INVITATION_MANAGEMENT_DENIED()
+  // The address may have signed up since; acceptance would refuse the new link.
+  if (await config.users.findByEmail(current.email, trx))
+    throw new E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED()
   return current
 }
 
@@ -97,19 +107,17 @@ export async function resendInvitation(
   const { value: invitation, fault } = await settleCommitted(
     transaction(deps.db, async (trx) => {
       const current = await lockResendable(deps.config, trx, input.actorId, input.invitationId)
-      // The address may have signed up since; acceptance would refuse the new link.
-      if (await deps.config.users.findByEmail(current.email, trx))
-        throw new E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED()
-
       const now = DateTime.utc()
-      await trx
+      const changed = await trx
         .from('account_invitations')
-        .where('id', input.invitationId)
+        .where('id', current.id)
+        .where('expires_at', '>', sqlTimestamp(trx, now))
         .update({
           token_hash: hashToken(token),
           expires_at: sqlTimestamp(trx, expiresAt(now, deps.config.expiresIn.invitation)),
           updated_at: sqlTimestamp(trx, now),
         })
+      if (countDeletedRowsFromResult(changed) !== 1) throw new E_ACCOUNT_KIT_INVITATION_NOT_FOUND()
       // Re-read rather than use RETURNING, which MySQL lacks.
       const updated = await trx.from('account_invitations').where('id', input.invitationId).first()
       if (!updated) throw new E_ACCOUNT_KIT_INVITATION_NOT_FOUND()
@@ -145,7 +153,12 @@ export async function revokeInvitation(
   const { fault } = await settleCommitted(
     transaction(deps.db, async (trx) => {
       await lockManagedInvitation(deps.config, trx, input.actorId, input.invitationId)
-      await trx.from('account_invitations').where('id', input.invitationId).delete()
+      const deleted = await trx
+        .from('account_invitations')
+        .where('id', input.invitationId)
+        .where('expires_at', '>', sqlTimestamp(trx, DateTime.utc()))
+        .delete()
+      if (countDeletedRowsFromResult(deleted) !== 1) throw new E_ACCOUNT_KIT_INVITATION_NOT_FOUND()
     })
   )
   await finishCommitted(fault, 'Invitation revoked but follow-ups failed', () =>

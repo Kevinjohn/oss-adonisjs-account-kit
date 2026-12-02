@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+
+- Clear outstanding sign-in links, pending social proofs and callbacks, and browser session rows when signing out a target account everywhere.
+- Allow a stale browser session to complete managed logout, and apply proof URL privacy headers to HEAD requests.
+- Refuse expired invitation resends and revocations, recheck recipient eligibility when issuing invitations, and check eligibility before charging resend limits.
+- Let users immediately request a new activation link after signup delivery fails.
+
 ## 0.14.0 - 2026-12-01
 
 ### Changed

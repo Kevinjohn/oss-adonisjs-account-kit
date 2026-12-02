@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import { isRecentIssue, RESEND_WINDOW } from '../src/token_reuse.ts'
@@ -79,5 +80,55 @@ test.group('recent token issue', () => {
         now
       )
     )
+  })
+})
+
+test.group('reopening the verification resend window', () => {
+  test('reports reset failure without replacing delivery failure or disclosing proof details', ({
+    assert,
+  }) => {
+    const helper = new URL('../src/token_reuse.ts', import.meta.url)
+    const proof = 'p'.repeat(64)
+    const program = `
+      import assert from 'node:assert/strict'
+      import { reopenResendOnFailure } from ${JSON.stringify(helper.href)}
+
+      const delivery = new Error('Diana Prince carrier delivery failed')
+      const dbFailure = new Error('Diana Prince resend update failed')
+      let updates = 0
+      const db = {
+        dialect: { name: 'better-sqlite3' },
+        from: (table) => {
+          assert.equal(table, 'email_verification_tokens')
+          return {
+            where: () => ({
+              update: async () => {
+                updates++
+                throw dbFailure
+              },
+            }),
+          }
+        },
+      }
+
+      await assert.rejects(
+        () => reopenResendOnFailure(db, '${proof}', async () => { throw delivery }),
+        (error) => error === delivery
+      )
+      assert.equal(updates, 1)
+    `
+    const child = spawnSync(
+      process.execPath,
+      ['--import=@poppinss/ts-exec', '--input-type=module', '--eval', program],
+      {
+        cwd: new URL('../', import.meta.url),
+        env: { ...process.env, NODE_DEBUG: 'account-kit:verification-resend' },
+        encoding: 'utf8',
+      }
+    )
+    assert.equal(child.status, 0, child.stderr)
+    assert.include(child.stderr, 'Could not reopen the email verification resend window')
+    assert.notInclude(child.stderr, proof)
+    assert.notInclude(child.stderr, 'Diana Prince')
   })
 })

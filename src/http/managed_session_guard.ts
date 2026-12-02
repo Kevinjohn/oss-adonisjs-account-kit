@@ -1,3 +1,4 @@
+import type { HttpContext } from '@adonisjs/core/http'
 import { E_ACCOUNT_KIT_INVALID_SESSION } from '../errors.ts'
 import type { ManagedGuard } from './managed_types.ts'
 import type { ManagedSessionGuardOptions, ManagedUser } from './guard.ts'
@@ -30,6 +31,20 @@ async function authenticate<User>(guard: { authenticate(): Promise<User> }): Pro
     throw error
   }
 }
+/** Whether the session still carries sign-in state that logout needs to clear. */
+export function hasManagedSession(context: HttpContext, name: string): boolean {
+  const { session, auth } = context as SessionContext<unknown>
+  if (!session) return false
+  if (session.get(handleKey) !== undefined || session.get(revisionKey) !== undefined) return true
+  const guard = auth?.use(name)
+  return (
+    !!guard &&
+    'sessionKeyName' in guard &&
+    typeof guard.sessionKeyName === 'string' &&
+    Boolean(session.get(guard.sessionKeyName))
+  )
+}
+
 export function createSessionGuard<User>(
   options: ManagedSessionGuardOptions<User>
 ): ManagedGuard<undefined> {

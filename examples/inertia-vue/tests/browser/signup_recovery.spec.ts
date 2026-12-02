@@ -3,7 +3,6 @@ import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import { E_ACCOUNT_KIT_INVALID_TOKEN } from '@kevinjohn/adonisjs-account-kit'
 import kit from '@kevinjohn/adonisjs-account-kit/services/main'
-import { DateTime } from 'luxon'
 import User from '#models/user'
 import { setupAccountDatabase } from '../helpers/account_database.js'
 import { lifecycleOverrides, notifyOverrides } from '../../config/account_kit.js'
@@ -11,10 +10,7 @@ import { lifecycleOverrides, notifyOverrides } from '../../config/account_kit.js
 test.group('Signup recovery in the browser', (group) => {
   group.each.setup(setupAccountDatabase)
 
-  test('recovers a failed first delivery without claiming an immediate resend sent mail', async ({
-    visit,
-    assert,
-  }) => {
+  test('recovers a failed first delivery on the first resend', async ({ visit, assert }) => {
     const email = `delivery-${Date.now()}@example.test`
     const originalProvision = notifyOverrides.accountActivationProvision
     let deliveries = 0
@@ -53,18 +49,6 @@ test.group('Signup recovery in the browser', (group) => {
       const originalToken = (await tokensForUser().first())!.hash
       assert.equal(deliveries, 1)
 
-      await page.getByRole('button', { name: 'Resend link' }).click()
-      await page
-        .getByText('A current verification link may already be in your email.', { exact: false })
-        .waitFor()
-      assert.equal(deliveries, 1)
-      assert.equal((await tokensForUser().first())!.hash, originalToken)
-      assert.notInclude(
-        await page.locator('body').innerText(),
-        'We have sent a new verification link.'
-      )
-
-      await tokensForUser().update({ created_at: DateTime.utc().minus({ minutes: 2 }).toJSDate() })
       const resendResponse = page.waitForResponse(
         (response) =>
           response.request().method() === 'POST' &&

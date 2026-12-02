@@ -1,6 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
-import type { CurrentAccount } from '../types.ts'
+import type { CurrentAccount, CurrentAccountInput } from '../types.ts'
 import { E_ACCOUNT_KIT_INVALID_SESSION } from '../errors.ts'
+import { hasManagedSession } from './managed_session_guard.ts'
 import { applyProofHeaders } from './proof_headers.ts'
 import { logRecoveryDiagnostic, buildPublicAccountBody } from './response_helpers.ts'
 import type { ManagedHandler, ManagedRoutesOptions } from './managed_types.ts'
@@ -44,9 +45,10 @@ export async function executeManagedRequest<Credential>({
   const kit = await options.kit()
   kit.managedHttp.assertGuard(options.guard)
   if (route.proof) await kit.managedHttp.consume({ endpoint: route.name, clientKey: request.ip() })
-  const accountInput = route.access === 'public' ? undefined : await options.guard.current(context)
+  let accountInput: CurrentAccountInput | undefined
   let account: CurrentAccount | undefined
   try {
+    accountInput = route.access === 'public' ? undefined : await options.guard.current(context)
     account = accountInput
       ? route.access === 'active' && options.verificationRequired !== false
         ? await kit.authentication.requireActive(accountInput)
@@ -57,7 +59,8 @@ export async function executeManagedRequest<Credential>({
     if (
       route.name !== 'account.credential.revoke' ||
       options.guard.strategy !== 'session' ||
-      !(error instanceof E_ACCOUNT_KIT_INVALID_SESSION)
+      !(error instanceof E_ACCOUNT_KIT_INVALID_SESSION) ||
+      (!accountInput && !hasManagedSession(context, options.guard.name))
     )
       throw error
     await options.guard.forRequest(context).terminate()

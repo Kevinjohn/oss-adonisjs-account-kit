@@ -89,6 +89,82 @@ for (const strategy of ['session', 'access_tokens'] as const) {
       })
     }
 
+    test('clears only the target’s pending sign-in state and reports the active table count', async ({
+      assert,
+    }) => {
+      const user = await insertUser(kit, { email: 'bruce.wayne@example.test' })
+      const other = await insertUser(kit, { email: 'clark.kent@example.test' })
+      const account = service()
+      await signIn(account, user.id, user.email, 'Batcave')
+      const unaffected = await signIn(account, other.id, other.email, 'Fortress')
+      const now = DateTime.utc()
+      const timestamps = {
+        created_at: dbTime(kit, now),
+        expires_at: dbTime(kit, now.plus({ hours: 1 })),
+      }
+      const pending = [
+        ['login_link_tokens', 'tokenable_id'],
+        ['social_sensitive_proofs', 'user_id'],
+        ['social_transactions', 'user_id'],
+        ['account_sessions', 'user_id'],
+      ] as const
+      for (const [index, fixture] of [user, other].entries()) {
+        const challenge = 'c'.repeat(43)
+        const hash = String(index + 1).repeat(64)
+        await kit.db.table('login_link_tokens').insert({
+          tokenable_id: fixture.id,
+          email: fixture.email,
+          hash,
+          client_challenge: challenge,
+          ...timestamps,
+        })
+        await kit.db.table('social_sensitive_proofs').insert({
+          user_id: fixture.id,
+          purpose: 'password_change',
+          hash,
+          ...timestamps,
+        })
+        await kit.db.table('social_transactions').insert({
+          user_id: fixture.id,
+          provider: 'google',
+          intent: 'reauth',
+          purpose: 'password_change',
+          hash,
+          client_challenge: challenge,
+          ...timestamps,
+        })
+        if (strategy === 'access_tokens')
+          await kit.db.table('account_sessions').insert({
+            user_id: fixture.id,
+            handle_hash: hash,
+            last_seen_at: timestamps.created_at,
+            ...timestamps,
+          })
+      }
+
+      const revoke = account.authentication.sessions.revokeAllForUser
+      const callerRollback = new Error('caller rolled back')
+      const transactions = new TransactionManager(kit.db)
+      const error = await transactions
+        .run(async (trx) => {
+          assert.deepEqual(await revoke({ userId: user.id, trx }), { revokedCount: 1 })
+          for (const [pendingTable, column] of pending)
+            assert.lengthOf(await trx.from(pendingTable).where(column, user.id), 0, pendingTable)
+          throw callerRollback
+        })
+        .catch((cause: unknown) => cause)
+      assert.strictEqual(error, callerRollback)
+      for (const [pendingTable, column] of pending)
+        assert.lengthOf(await kit.db.from(pendingTable).where(column, user.id), 1, pendingTable)
+
+      assert.deepEqual(await revoke({ userId: user.id }), { revokedCount: 1 })
+      for (const [pendingTable, column] of pending) {
+        assert.lengthOf(await kit.db.from(pendingTable).where(column, user.id), 0, pendingTable)
+        assert.lengthOf(await kit.db.from(pendingTable).where(column, other.id), 1, pendingTable)
+      }
+      await account.authentication.current(unaffected)
+    })
+
     test('refuses a missing target without publishing an event', async ({ assert }) => {
       const lifecycle: string[] = []
       const account = service({

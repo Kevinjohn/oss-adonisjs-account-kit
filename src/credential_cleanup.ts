@@ -17,10 +17,17 @@ export async function clearSocialTransactions(trx: Trx, userId: UserId): Promise
   await trx.from('social_transactions').where('user_id', userId).delete()
 }
 
-/** Delete the user's sensitive-action proofs, then their in-flight social callbacks. */
-export async function clearSocialPending(trx: Trx, userId: UserId): Promise<void> {
-  await trx.from('social_sensitive_proofs').where('user_id', userId).delete()
-  await clearSocialTransactions(trx, userId)
+/** Delete retained social state, including in applications that have disabled social sign-in. */
+export async function clearSocialPending(
+  trx: Trx,
+  userId: UserId,
+  socialEnabled: boolean
+): Promise<void> {
+  // Applications without social sign-in may use a schema that omits either of these tables.
+  if (socialEnabled || (await trx.schema.hasTable('social_sensitive_proofs')))
+    await trx.from('social_sensitive_proofs').where('user_id', userId).delete()
+  if (socialEnabled || (await trx.schema.hasTable('social_transactions')))
+    await clearSocialTransactions(trx, userId)
 }
 
 /** Delete the user's unconfirmed social identities, keeping `exceptId` when given. */

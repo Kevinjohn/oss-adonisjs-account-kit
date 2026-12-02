@@ -3,7 +3,7 @@ import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import { requireCurrentAccountInTransaction } from './authentication.ts'
-import { invalidateChangedCredentials, writeCredentialRevision } from './credential_revision.ts'
+import { invalidateChangedCredentials } from './credential_revision.ts'
 import { requireAuthentication } from './authentication_config.ts'
 import { deleteReturning } from './consume_rows.ts'
 import { lockUser, transaction } from './db.ts'
@@ -293,7 +293,8 @@ export function createSignInRegistry(
     },
 
     /**
-     * Revoke every sign-in for the target user after the application authorises the operation.
+     * Revoke the target user’s sign-ins, outstanding sign-in links and pending social proofs and
+     * callbacks after the application authorises the operation.
      * Returns the number of deleted rows in the active strategy's sign-in table. With a
      * supplied top-level transaction, the count is provisional and observers wait for commit.
      *
@@ -309,11 +310,7 @@ export function createSignInRegistry(
       userId: UserId
       trx?: Trx
     }): Promise<{ revokedCount: number }> {
-      const auth = requireSessionManagement(deps)
-      const target =
-        auth.strategy === 'access_tokens'
-          ? { table: auth.tokenTable, owner: 'tokenable_id' }
-          : { table: sessionTable, owner: 'user_id' }
+      requireSessionManagement(deps)
       const operationId = randomUUID()
 
       async function revoke(trx: Trx) {
@@ -321,10 +318,8 @@ export function createSignInRegistry(
         const user = await deps.config.users.findById(input.userId, trx)
         if (!user) throw new E_ACCOUNT_KIT_USER_NOT_FOUND('No account uses that user ID')
         const context = { operation: 'sign_out_everywhere' as const, operationId, userId: user.id }
-        await writeCredentialRevision(trx, deps.config, user.id)
-        const ids = await deleteSignIns(trx, target, user.id)
-        await deps.config.onCredentialsChangedTransaction?.(user, context, trx)
-        return { user, context, revokedCount: ids.length }
+        const revokedCount = await invalidateChangedCredentials(trx, deps.config, user, context)
+        return { user, context, revokedCount }
       }
 
       if (input.trx) {
