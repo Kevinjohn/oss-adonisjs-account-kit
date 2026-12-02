@@ -175,7 +175,7 @@ links point to the current example source so you can compare each file while ada
   verification-page headers from the shared foundation. Verification asks the address owner to
   choose a password; sign in with it after completion.
 - Focused check: request a verification link from a limited signed-in account, complete it, and
-  confirm that the verified state is shared with the dashboard and verified routes.
+  confirm that the verification state is shared with the dashboard and that the active-account route opens.
 
 **Password reset**
 
