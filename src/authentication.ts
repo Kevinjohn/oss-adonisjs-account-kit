@@ -1,3 +1,4 @@
+import { accessTokenOwner } from './access_token_owner.ts'
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
@@ -84,7 +85,7 @@ async function requireCurrentAccountAndSession(
       !(await trx
         .from(auth.tokenTable)
         .where('id', input.tokenId)
-        .where('tokenable_id', input.userId)
+        .where(accessTokenOwner(auth, input.userId))
         .first())
     )
       throw new E_ACCOUNT_KIT_INVALID_SESSION()
@@ -110,12 +111,21 @@ async function lockSignIn(
 ): Promise<void> {
   if (isSQLiteDialect(trx.dialect.name)) return
   const auth = requireAuthentication(deps.config)
-  const [table, id] =
-    auth.strategy === 'access_tokens'
-      ? [auth.tokenTable, input.tokenId]
-      : [sessionTable, session?.id]
-  if (id === undefined) return
-  if (!(await trx.from(table).select('id').where('id', id).forUpdate().first()))
+  if (auth.strategy === 'access_tokens') {
+    const token = await trx
+      .from(auth.tokenTable)
+      .select('id')
+      .where('id', input.tokenId!)
+      .where(accessTokenOwner(auth, input.userId))
+      .forUpdate()
+      .first()
+    if (!token) throw new E_ACCOUNT_KIT_INVALID_SESSION()
+    return
+  }
+  if (
+    session &&
+    !(await trx.from(sessionTable).select('id').where('id', session.id).forUpdate().first())
+  )
     throw new E_ACCOUNT_KIT_INVALID_SESSION()
 }
 

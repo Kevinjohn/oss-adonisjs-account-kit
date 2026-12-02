@@ -19,7 +19,8 @@ authentication: {
   identityLimit: { requests: 5, duration: '1m', blockDuration: '20m' },
   tokenAbilities: ['*'],          // token guard only
   tokenExpiresIn: '1d',          // token guard only
-  tokenTable: 'auth_access_tokens', // token guard only
+  tokenTable: 'auth_access_tokens', // token guard and retained rows after switching to sessions
+  tokenType: 'auth_token', // match the native access-token provider
 }
 ```
 
@@ -271,7 +272,8 @@ Responses never put credentials in URLs.
 
 Sessions created before Account Kit carry no credential revision, so the session guard rejects them
 and those users sign in again. Existing access tokens keep working only while native AdonisJS Auth
-accepts them and their rows stay in `authentication.tokenTable`. Changing the session store, session
+accepts them and their rows stay in `authentication.tokenTable`. Account Kit identifies those rows
+using both the user ID and `authentication.tokenType`. Changing the session store, session
 keys, token table or Auth configuration can sign users out. Before production traffic, test an
 existing session, a fresh login, a kept token and a revoked token.
 

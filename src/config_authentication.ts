@@ -47,6 +47,12 @@ export function resolveAuthentication(
       'authentication.tokenTable',
       'account_kit: authentication.tokenTable must be a plain SQL identifier'
     )
+  const tokenType = auth.tokenType === undefined ? 'auth_token' : auth.tokenType
+  if (typeof tokenType !== 'string' || tokenType.trim() === '')
+    throw new E_ACCOUNT_KIT_INVALID_CONFIGURATION(
+      'authentication.tokenType',
+      'account_kit: authentication.tokenType must be a non-empty string'
+    )
   const clientLimit = resolveThrottleBudget(
     auth.clientLimit,
     { requests: 10, duration: '1m' },
@@ -73,6 +79,7 @@ export function resolveAuthentication(
     tokenAbilities: freezeResolved([...(auth.tokenAbilities ?? [])]),
     tokenExpiresIn: tokenExpiresIn === 'provider' ? null : tokenExpiresIn,
     tokenTable,
+    tokenType,
   }
   return freezeResolved(authentication)
 }

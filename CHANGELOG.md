@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Scope access-token checks, exports and revocation to the configured native provider type and account ID. Set `authentication.tokenType` when the provider uses a type other than `auth_token`.
+
 ## 0.15.0 - 2026-12-02
 
 ### Changed

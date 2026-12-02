@@ -26,6 +26,7 @@ test.group('authentication configuration', () => {
       tokenAbilities: [],
       tokenExpiresIn: '1h',
       tokenTable: 'auth_access_tokens',
+      tokenType: 'auth_token',
     })
   })
 
@@ -77,6 +78,9 @@ test.group('authentication configuration', () => {
       [{ strategy: 'access_tokens', guard: 'api', tokenAbilities: [' '] }, 'tokenAbilities'],
       [{ strategy: 'access_tokens', guard: 'api', tokenExpiresIn: 'bad' }, 'TTL must'],
       [{ strategy: 'access_tokens', guard: 'api', tokenTable: 'bad-name' }, 'tokenTable'],
+      [{ strategy: 'access_tokens', guard: 'api', tokenType: ' ' }, 'tokenType'],
+      [{ strategy: 'access_tokens', guard: 'api', tokenType: null }, 'tokenType'],
+      [{ strategy: 'access_tokens', guard: 'api', tokenType: 1 }, 'tokenType'],
     ]
     for (const [authentication, message] of cases) {
       assert.throws(
