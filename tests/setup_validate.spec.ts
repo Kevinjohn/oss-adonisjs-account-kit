@@ -538,4 +538,32 @@ test.group('setup choice validation', (group) => {
       ['authentication.retirement']
     )
   })
+
+  test('confirm-only verification completion mode requires emailVerification feature', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      choices.features = ['authentication']
+      choices.managed = []
+      choices.policy.registration = 'closed'
+      choices.policy.verificationRequired = false
+      choices.policy.unverifiedActions = []
+      choices.policy.emailVerificationCompletionMode = 'confirm-only'
+      const plan = await planSetup(choices, state)
+      assert.isTrue(
+        plan.diagnostics.some(
+          ({ field, severity }) =>
+            field === 'policy.emailVerificationCompletionMode' && severity === 'error'
+        )
+      )
+
+      choices.policy.emailVerificationCompletionMode = 'set-password'
+      const defaultModePlan = await planSetup(choices, state)
+      assert.isFalse(
+        defaultModePlan.diagnostics.some(
+          ({ field }) => field === 'policy.emailVerificationCompletionMode'
+        )
+      )
+    })
+  })
 })

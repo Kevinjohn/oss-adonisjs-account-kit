@@ -98,6 +98,7 @@ test.group('setup prompt values', () => {
     ['mail.delivery', 'Delivery guarantee'],
     ['policy.registration', 'Registration policy'],
     ['policy.unverifiedActions', 'Allowed actions before verification'],
+    ['policy.emailVerificationCompletionMode', 'Email verification completion mode'],
   ] as const) {
     test(`rejects an invalid nonempty ${field} answer`, async ({ assert }) => {
       await assert.rejects(() => interactive({ [question]: 'invalid-value' }), new RegExp(field))
@@ -558,5 +559,67 @@ test.group('setup prompt values', () => {
     delete answers['Managed route prefix']
     const kept = await collectFromSavedChoices(ask, () => {}, saved)
     assert.deepInclude(kept.social, { callbackPath: '/members/auth/oauth/{provider}/callback' })
+  })
+
+  test('email verification completion mode prompt defaults, preserves saved values, and clears when disabled', async ({
+    assert,
+  }) => {
+    const { choices: confirmOnly, questions } = await collectWithTrace({
+      'Email verification completion mode': ' confirm-only ',
+    })
+    assert.equal(confirmOnly.policy.emailVerificationCompletionMode, 'confirm-only')
+    assert.isTrue(
+      questions.some((question) => question.startsWith('Email verification completion mode'))
+    )
+
+    const preserved = await collectFromSavedChoices(
+      async () => '',
+      () => {},
+      confirmOnly
+    )
+    assert.equal(preserved.policy.emailVerificationCompletionMode, 'confirm-only')
+
+    const disabledQuestions: string[] = []
+    const disabled = await collectFromSavedChoices(
+      async (question) => {
+        disabledQuestions.push(question)
+        return question.startsWith('Enabled services') ? 'authentication' : ''
+      },
+      () => {},
+      confirmOnly
+    )
+    assert.isUndefined(disabled.policy.emailVerificationCompletionMode)
+    assert.isFalse(
+      disabledQuestions.some((question) =>
+        question.startsWith('Email verification completion mode')
+      )
+    )
+
+    // Pre-PR saved choices that omit emailVerificationCompletionMode keep it undefined on blank Enter.
+    const legacy = buildDefaultSetupChoices()
+    delete legacy.policy.emailVerificationCompletionMode
+    const replayedLegacy = await collectFromSavedChoices(
+      async () => '',
+      () => {},
+      legacy
+    )
+    assert.isUndefined(replayedLegacy.policy.emailVerificationCompletionMode)
+    assert.deepEqual(replayedLegacy, legacy)
+
+    // Disabled emailVerification with set-password from --input stays unchanged on blank Enter.
+    const disabledWithDefault = buildDefaultSetupChoices()
+    disabledWithDefault.features = ['authentication']
+    disabledWithDefault.managed = ['authentication']
+    disabledWithDefault.policy.registration = 'closed'
+    disabledWithDefault.policy.verificationRequired = false
+    disabledWithDefault.policy.unverifiedActions = []
+    disabledWithDefault.policy.emailVerificationCompletionMode = 'set-password'
+    const replayedDisabled = await collectFromSavedChoices(
+      async () => '',
+      () => {},
+      disabledWithDefault
+    )
+    assert.equal(replayedDisabled.policy.emailVerificationCompletionMode, 'set-password')
+    assert.deepEqual(replayedDisabled, disabledWithDefault)
   })
 })

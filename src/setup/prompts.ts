@@ -2,6 +2,7 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 // Interactive setup questionnaire: turns prompt answers into SetupChoices.
 import { buildDefaultSetupChoices } from './defaults.ts'
 import {
+  emailVerificationCompletionModes,
   featureNames,
   guardStrategies,
   mailDeliveries,
@@ -126,6 +127,8 @@ export async function collectSetupChoices(
   if (!verificationEnabled) {
     choices.policy.verificationRequired = false
     choices.policy.unverifiedActions = []
+    if (choices.policy.emailVerificationCompletionMode === 'confirm-only')
+      delete choices.policy.emailVerificationCompletionMode
   }
   let routes: RouteSelection
   if (choices.mode === 'services') {
@@ -381,6 +384,18 @@ export async function collectSetupChoices(
       'policy.unverifiedActions',
       unverifiedActionNames
     )
+    const currentCompletionMode = choices.policy.emailVerificationCompletionMode ?? 'set-password'
+    const completionModeAnswer = await ask(
+      `Email verification completion mode (set-password: activation sets/replaces password and revokes prior sessions; confirm-only: activation confirms email without changing password or revoking sessions; current: ${currentCompletionMode})`
+    )
+    if (completionModeAnswer || choices.policy.emailVerificationCompletionMode !== undefined) {
+      choices.policy.emailVerificationCompletionMode = answerChoice(
+        completionModeAnswer,
+        'policy.emailVerificationCompletionMode',
+        emailVerificationCompletionModes,
+        currentCompletionMode
+      )
+    }
   }
   if (registrationFieldsApplicable) {
     const registrationFields = await ask(

@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { configProvider } from '@adonisjs/core'
 import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
+import { emailVerificationCompletionModes } from '../src/config_email_verification.ts'
 import { generateManagedOpenApi } from '../src/http/openapi.ts'
 import type { EmailVerificationCompletionMode } from '../src/types_configuration.ts'
 
@@ -124,6 +125,9 @@ export default class ManagedOpenApi extends BaseCommand {
     const resolved = (await configProvider.resolve(this.app, accountKit)) ?? accountKit
     const mode = (resolved as { emailVerification?: { completionMode?: unknown } } | undefined)
       ?.emailVerification?.completionMode
-    return mode === 'confirm-only' || mode === 'set-password' ? mode : undefined
+    return typeof mode === 'string' &&
+      (emailVerificationCompletionModes as readonly string[]).includes(mode)
+      ? (mode as EmailVerificationCompletionMode)
+      : undefined
   }
 }

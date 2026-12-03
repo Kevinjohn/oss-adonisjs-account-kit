@@ -129,6 +129,15 @@ export function addAccountSettingsDiagnostics(
       'Verification-gated access requires email verification'
     )
   if (
+    choices.policy.emailVerificationCompletionMode === 'confirm-only' &&
+    !choices.features.includes('emailVerification')
+  )
+    addSetupDiagnostic(
+      diagnostics,
+      'policy.emailVerificationCompletionMode',
+      'Confirm-only verification completion requires email verification'
+    )
+  if (
     choices.features.includes('emailPasswordManagement') &&
     !choices.features.includes('emailVerification')
   )

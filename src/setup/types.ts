@@ -1,5 +1,8 @@
 import type { ExistingRoute, ManagedEndpointName } from '../http/routes.ts'
 import type { SocialProviderName } from '../types.ts'
+import { emailVerificationCompletionModes } from '../config_email_verification.ts'
+
+export { emailVerificationCompletionModes }
 
 export const featureNames = [
   'registration',
@@ -100,6 +103,7 @@ export interface SetupChoices {
     }
     verificationRequired: boolean
     unverifiedActions: Array<(typeof unverifiedActionNames)[number]>
+    emailVerificationCompletionMode?: (typeof emailVerificationCompletionModes)[number]
     invitationPermissionHook: boolean
     accessRestrictionHook: boolean
   }

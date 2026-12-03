@@ -122,4 +122,31 @@ test.group('setup choice parsing', () => {
       assert.throws(() => requireSetupChoices(policy), `policy.password.${key}: expected a boolean`)
     }
   })
+
+  test('defaults set emailVerificationCompletionMode to set-password and omitted saved values remain valid', ({
+    assert,
+  }) => {
+    const choices = buildDefaultSetupChoices()
+    assert.equal(choices.policy.emailVerificationCompletionMode, 'set-password')
+
+    choices.policy.emailVerificationCompletionMode = 'confirm-only'
+    assert.deepEqual(requireSetupChoices(choices), choices)
+
+    delete choices.policy.emailVerificationCompletionMode
+    assert.deepEqual(requireSetupChoices(choices), choices)
+
+    const invalidMode = buildDefaultSetupChoices()
+    invalidMode.policy.emailVerificationCompletionMode = 'instant' as never
+    assert.throws(
+      () => requireSetupChoices(invalidMode),
+      'policy.emailVerificationCompletionMode: choose set-password or confirm-only'
+    )
+
+    const nullMode = buildDefaultSetupChoices()
+    nullMode.policy.emailVerificationCompletionMode = null as never
+    assert.throws(
+      () => requireSetupChoices(nullMode),
+      'policy.emailVerificationCompletionMode: expected a string'
+    )
+  })
 })
