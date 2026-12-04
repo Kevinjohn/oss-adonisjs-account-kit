@@ -8,6 +8,7 @@
 - `node ace configure` keeps an `adonisrc.ts` that registers the commands through `defineCommands`, including an import alias, instead of adding the plain commands loader beside it and undoing its exclusions.
 - `account-kit:setup` reports that its read-only account inventory could not complete and points at Account Kit configuration and database access, instead of always blaming the database.
 - When `account-kit:setup` cannot start its read-only account inventory, it says the application may have failed to boot and suggests running any booting ace command to see the cause.
+- `account-kit:openapi` reads `emailVerification.completionMode` through the same checked config resolution as `account-kit:doctor` and `account-kit:prune`.
 
 ## 0.16.0 - 2026-12-02
 
