@@ -570,7 +570,8 @@ export class AccountKit {
     /**
      * Returns a JSON export of the account, merged with `exportAccountData`. A confirmed commit
      * followed by a failure throws `E_ACCOUNT_KIT_POST_COMMIT` with the complete document in
-     * its `account_export` outcome.
+     * its `account_export` outcome. Rows kept from a previous authentication strategy or a
+     * disabled capability are deleted with the account but not exported; see `AccountExport`.
      *
      * @example
      * ```ts
