@@ -109,6 +109,20 @@ class InvalidInputException extends AccountKitException {
 export const E_ACCOUNT_KIT_INVALID_INPUT = InvalidInputException
 
 /**
+ * Confirm-only email verification reached an account with no local password, which only joint
+ * provider confirmation may activate. Keeps the parent's `E_ACCOUNT_KIT_INVALID_INPUT` code and 422
+ * status, so responses do not change; catch this class to send the person to
+ * `socialAuthentication.beginConfirmation` (managed route `auth.oauth.confirmation`). The token
+ * stays usable.
+ */
+class ProviderConfirmationRequiredException extends InvalidInputException {
+  static message = 'Account requires a password or provider confirmation to complete verification'
+}
+
+/** @reexport */
+export const E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED = ProviderConfirmationRequiredException
+
+/**
  * The new password matches the bundled list of common passwords.
  *
  * @example
