@@ -1,6 +1,5 @@
 // Password change: confirms the actor, sets the new password and ends older credentials.
 import { randomUUID } from 'node:crypto'
-import { accountAddressState } from './account_projection.ts'
 import { invalidateChangedCredentials, revision } from './credential_revision.ts'
 import { transaction } from './db.ts'
 import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } from './effects.ts'
@@ -9,7 +8,7 @@ import { isPasswordAllowed } from './password.ts'
 import { screenAccountEmail, screenPasswordLocally } from './password_screening.ts'
 import { screenBreachedPassword } from './breached_password.ts'
 import { preparePassword, storePassword } from './password_hashing.ts'
-import { clearRecoveryTokens } from './credential_cleanup.ts'
+import { cancelPendingAddressChange, clearRecoveryTokens } from './credential_cleanup.ts'
 import { confirmActor, requireUser } from './actor_confirmation.ts'
 import type { ChangePasswordInput } from './types.ts'
 import type { ServiceDependencies } from './service_dependencies.ts'
@@ -40,16 +39,8 @@ export async function changePassword(
       })
       screenAccountEmail(newPassword, actor.email, policy, 'newPassword')
       await storePassword(deps.config.users, actor.id, password, trx)
-      const address = accountAddressState(actor)
-      if (address.kind === 'active_pending_email_change')
-        await deps.config.users.setUnverifiedEmail(actor.id, null, trx)
       await clearRecoveryTokens(trx, actor.id, ['password_reset_tokens'])
-      const verificationProofs = trx
-        .from('email_verification_tokens')
-        .where('tokenable_id', actor.id)
-      if (address.kind === 'inactive_unclaimed' || address.kind === 'active_unconfirmed')
-        verificationProofs.whereNot('purpose', 'activation')
-      await verificationProofs.delete()
+      await cancelPendingAddressChange(trx, deps.config.users, actor)
       const reloaded = await requireUser(deps.config, actor.id, trx)
       await invalidateChangedCredentials(
         trx,

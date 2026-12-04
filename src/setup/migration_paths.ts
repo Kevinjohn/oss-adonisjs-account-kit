@@ -249,7 +249,8 @@ async function refuseMigrationsInOtherPaths(
   }
 }
 
-function readMigrationNames(root: string, directory: string): Promise<string[]> {
+/** Lists migration files under a directory as Lucid would, relative to it. */
+export function readMigrationNames(root: string, directory: string): Promise<string[]> {
   return withinDirectory(directory, () => readDirectoryMigrationNames(root, directory))
 }
 

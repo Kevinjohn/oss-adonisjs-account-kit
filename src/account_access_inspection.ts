@@ -2,6 +2,7 @@ import { RuntimeException } from '@adonisjs/core/exceptions'
 // Account access inspection: eligibility and credential revision of one account, read under its lock, with no credential for it.
 import { requireAccountAccessDecision } from './account_access_decision.ts'
 import { transaction, requireUserMetadata } from './db.ts'
+import { isSQLiteDialect } from './transaction.ts'
 import { readIsoTimestamp } from './timestamps.ts'
 import { requireAuthentication } from './authentication_config.ts'
 import { buildAccountProjection } from './account_projection.ts'
@@ -50,7 +51,7 @@ export async function inspectAccountAccess(
   return transaction(deps.db, async (trx) => {
     const { table } = await guardDependency(() => requireUserMetadata(deps.config))
     let query = trx.from(table).select('id', 'credentials_changed_at').where('id', userId)
-    if (trx.dialect.name !== 'better-sqlite3') query = query.forUpdate()
+    if (!isSQLiteDialect(trx.dialect.name)) query = query.forUpdate()
     const witness = await query.first()
     if (!witness) throw new E_ACCOUNT_KIT_ACCOUNT_ACCESS_DENIED()
     const revision = readInspectionRevision(witness)

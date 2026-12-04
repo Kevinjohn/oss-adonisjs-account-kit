@@ -2,6 +2,7 @@ import type { Database } from '@adonisjs/lucid/database'
 import { ActionUrls, requireTrustedOrigin } from './action_urls.ts'
 import { requireUserMetadata } from './db.ts'
 import { packageTables } from './package_tables.ts'
+import { isSQLiteDialect } from './transaction.ts'
 import { userOwnedRows } from './user_rows.ts'
 import type { Capability, ResolvedConfig } from './types.ts'
 
@@ -101,7 +102,7 @@ async function checkPackageTables(db: Database, config: ResolvedConfig): Promise
     for (const { table } of userOwnedRows) required.add(table)
     required.add(packageTables.accountInvitations)
   }
-  if (db.connection().dialect.name === 'better-sqlite3')
+  if (isSQLiteDialect(db.connection().dialect.name))
     required.add(packageTables.accountTransactionLock)
   // Every credential change clears sign-in links, whether or not magic links are enabled.
   required.add(packageTables.loginLinkTokens)

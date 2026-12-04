@@ -7,6 +7,7 @@ import {
   terminateNativeSession,
   type NativeSessionGuard,
 } from './native_session_contract.ts'
+import { carryManagedMethodAcross } from './last_used_method.ts'
 
 export type SessionContext<User> = HttpContext & {
   auth: MarkableAuthenticator & {
@@ -65,8 +66,11 @@ export class ManagedSessionRequestGuard<User> implements ManagedSessionRequestGu
     const guard = this.#context.auth.use(this.#options.name)
     if (guard[terminateNativeSession]) await guard[terminateNativeSession]()
     else await guard.logout()
-    this.#context.session.clear()
-    this.#context.session.regenerate()
+    const session = this.#context.session
+    carryManagedMethodAcross(session, () => {
+      session.clear()
+      session.regenerate()
+    })
   }
   previousHandle: NonNullable<ManagedSessionRequestGuardContract['previousHandle']> = () => {
     const handle = this.#context.session.get(handleKey)

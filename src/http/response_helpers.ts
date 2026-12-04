@@ -114,6 +114,22 @@ export function signInLabel(context: HttpContext): string | undefined {
   return context.request.header('user-agent') || undefined
 }
 
+/**
+ * A loggable category for a caught error: its string `code` when it has one, else its class name.
+ * Never the message, stack or cause, which can carry submitted values.
+ */
+export function describeFailure(error: unknown): string {
+  if (!error || typeof error !== 'object') return typeof error
+  const code = (error as { code?: unknown }).code
+  if (typeof code === 'string' && /^[\w.:-]{1,100}$/.test(code)) return code
+  const name = (error as { constructor?: { name?: unknown } }).constructor?.name
+  return typeof name === 'string' && /^[\w$]{1,100}$/.test(name) ? name : 'object'
+}
+
+/**
+ * Logs a managed recovery diagnostic: the endpoint name, the outcome and, when given, a
+ * `failure` category from `describeFailure`. Nothing the client submitted is logged.
+ */
 export function logRecoveryDiagnostic(
   context: HttpContext,
   operation: ManagedEndpointName,
@@ -124,13 +140,19 @@ export function logRecoveryDiagnostic(
     | 'representation_failed'
     | 'session_end_failed'
     | 'session_refresh_failed'
+    | 'hint_write_failed',
+  failure?: unknown
 ): void {
-  context.logger?.warn({ operation, outcome }, 'Managed account operation needs reconciliation')
+  context.logger?.warn(
+    { operation, outcome, ...(failure === undefined ? {} : { failure: describeFailure(failure) }) },
+    'Managed account operation needs reconciliation'
+  )
 }
 
 /**
- * Logs a failure that happened after the operation committed and returns `true`; returns `false`
- * for any other error, which the caller rethrows or maps.
+ * Logs a failure that happened after the operation committed, with the `failure` category of the
+ * follow-up that failed, and returns `true`; returns `false` for any other error, which the caller
+ * rethrows or maps.
  */
 export function reportCommittedFailure(
   context: HttpContext,
@@ -138,10 +160,12 @@ export function reportCommittedFailure(
   error: unknown
 ): boolean {
   if (!isCommittedFailure(error)) return false
+  const cause = error.cause
   logRecoveryDiagnostic(
     context,
     operation,
-    error instanceof E_ACCOUNT_KIT_DELIVERY ? 'delivery_failed' : 'followup_failed'
+    error instanceof E_ACCOUNT_KIT_DELIVERY ? 'delivery_failed' : 'followup_failed',
+    cause === undefined ? error : Array.isArray(cause) ? new AggregateError(cause) : cause
   )
   return true
 }

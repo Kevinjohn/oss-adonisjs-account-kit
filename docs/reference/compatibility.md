@@ -39,9 +39,9 @@ duplicate classification discovers a single-column email unique index from the c
 configure `emailConstraint` when relying on a custom constraint name. The Lucid adapter derives the
 model's table and requires the physical primary-key column to be `id` on the default connection.
 
-SQLite is tested through the `better-sqlite3` client; with another SQLite driver, package writes
-take no write lock and do not retry a busy database. SQLite applications must enable foreign keys
-on every connection. Package writes acquire a
+SQLite is tested through the `better-sqlite3` client. The `sqlite3` client takes the same write
+lock, retries a busy database and stores credential revisions with milliseconds, but is not tested.
+SQLite applications must enable foreign keys on every connection. Package writes acquire a
 package-owned transaction lock using `account_transaction_lock`; the fifth configure migration
 creates this table. Package transactions use one SQLite pool connection per attempt, including on
 Lucid 22.5. SQLite write-contention retries can rerun transaction callbacks, so callbacks
