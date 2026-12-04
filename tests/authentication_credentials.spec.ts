@@ -385,6 +385,27 @@ test.group('authentication contract', (group) => {
     }
   }).skip(testEngine !== 'sqlite', 'Stubs the other SQLite client name')
 
+  test('revision advances on a column without fractional seconds', async ({ assert }) => {
+    const user = await insertUser(kit)
+    const { config } = makeService(kit, { authentication: { strategy: 'session', guard: 'web' } })
+    const oldNow = Date.now
+    Date.now = () => 1_800_000_000_000
+    const advance = () =>
+      transaction(kit.db, async (trx) => {
+        // Stands in for a MySQL TIMESTAMP(0) column: the stored value has whole seconds only.
+        Object.assign(trx.dialect, { name: 'postgres', dateTimeFormat: 'yyyy-MM-dd HH:mm:ss' })
+        await advanceCredentialRevision(trx, config, user.id)
+        return revision(trx, config, user.id)
+      })
+    try {
+      const first = await advance()
+      const second = await advance()
+      assert.isAbove(Date.parse(second!), Date.parse(first!))
+    } finally {
+      Date.now = oldNow
+    }
+  }).skip(testEngine !== 'sqlite', 'Stubs a second-precision dialect format')
+
   test('token guard revokes all user tokens in the same transaction as a password change', async ({
     assert,
   }) => {

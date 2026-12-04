@@ -108,7 +108,9 @@ The users table must have these physical columns:
 | `email_verified_at` | Nullable timestamp; text on SQLite, `TIMESTAMP(3)` on MySQL |
 
 When authentication is configured, the users table also needs a nullable `credentials_changed_at`
-timestamp for credential revocation. Without authentication, this column is optional, including
+timestamp for credential revocation, preferably with millisecond precision (`TIMESTAMP(3)` on
+MySQL). A column without fractional seconds still works: a second change within the same second
+moves the stored value one second forward. Without authentication, this column is optional, including
 when correcting the initial address of an inactive account through `updateProfile` or
 `requestEmailChange`.
 
