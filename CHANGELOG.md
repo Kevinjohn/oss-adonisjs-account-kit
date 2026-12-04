@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- Refuse to boot when `createActionUrls` lacks a destination that an enabled capability needs, naming the field (for example `urls.magicLink`). Such configurations previously loaded and failed each email after its change was committed.
+- Refuse to boot when `authentication.canAccess` is present but `undefined`, for example when a generated config reads `accountKitPolicy.canAccess` from a policy without that member. Omit the key to allow every account.
+
 ### Fixed
 
 - Check the configured guard name and strategy in `AccountKitSessionGuard.authenticateAsClient` (`loginAs`) and in `authentication.revokeCredential` when it is passed `current`, before any sign-in row is written or removed. A bare `{ terminate }` guard is still accepted.
