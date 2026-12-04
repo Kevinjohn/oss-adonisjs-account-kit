@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- **Breaking:** `authentication.changeRestriction` throws `E_ACCOUNT_KIT_USER_NOT_FOUND` (404) for an unknown `userId` instead of `E_INVALID_CREDENTIALS` (401), as `sessions.revokeAllForUser` does.
+
 ### Fixed
 
 - Return `verification_required` when a social sign-in retry for an unactivated account hits the activation resend limit, instead of a committed follow-up failure.
