@@ -1,3 +1,10 @@
+/**
+ * Managed social state kept in the AdonisJS session. Each write rewrites the session's whole
+ * pending-state list, so two social flows in flight on one session can drop each other's state.
+ * This is an intended limit: support one in-flight social flow per browser session; the flow whose
+ * state was lost fails its callback and restarts. No fix exists for stores that persist the whole
+ * session at once, such as the cookie store.
+ */
 import { createHash } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import { E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID } from '../errors.ts'

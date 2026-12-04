@@ -308,7 +308,14 @@ export interface AccountDataInput {
   recentProof?: string
 }
 
-/** Version 1 of the account export document. Timestamps are ISO 8601 UTC strings. */
+/**
+ * Version 1 of the account export document. Timestamps are ISO 8601 UTC strings.
+ *
+ * It covers what the current configuration exposes. Account deletion removes more: rows kept from a previous authentication strategy or a disabled capability (access tokens after
+ * a switch to sessions, signed-in devices without `sessionManagement`) are deleted with the account
+ * but not exported. Deleting old access tokens needs an `authentication` config that still names
+ * their table and type.
+ */
 export interface AccountExport {
   /** Stable document identifier, independent of the installed package name. */
   format: 'adonisjs-account-kit/export'
