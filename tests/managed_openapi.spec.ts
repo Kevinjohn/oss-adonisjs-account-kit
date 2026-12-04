@@ -348,6 +348,11 @@ test.group('managed OpenAPI document', () => {
     assert.isUndefined(complete.requestBody)
     assert.notProperty(complete.responses, '503')
 
+    // `configProvider.resolve` returns null for a missing config.
+    const unresolved = generateManagedOpenApi({ registration, info, config: null })
+    const setPassword = unresolved.paths['/api/v1/auth/email-verification/{token}'].post as any
+    assert.property(setPassword.responses, '503')
+
     assert.doesNotThrow(() =>
       generateManagedOpenApi({
         registration,

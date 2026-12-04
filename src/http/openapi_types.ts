@@ -54,9 +54,10 @@ export interface ManagedOpenApiInput extends ManagedOpenApiOptions {
   sessionCookieName?: string
   /**
    * The resolved Account Kit config, as `configProvider.resolve(app, app.config.get('account_kit'))`
-   * returns it. The email verification completion mode is read from it.
+   * returns it. The email verification completion mode is read from it; `null` (no config) keeps
+   * the default.
    */
-  config?: Pick<ResolvedConfig, 'emailVerification'>
+  config?: Pick<ResolvedConfig, 'emailVerification'> | null
   /**
    * Email verification completion mode. Defaults to `'set-password'`. Generation throws
    * `InvalidArgumentsException` when it differs from `config.emailVerification.completionMode`.
