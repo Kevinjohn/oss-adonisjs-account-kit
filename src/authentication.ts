@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks'
 import { errors } from '@adonisjs/limiter'
 import { requireAccountAccessDecision } from './account_access_decision.ts'
 import { inspectAccountAccess } from './account_access_inspection.ts'
-import { requireAuthentication } from './authentication_config.ts'
+import { requireAuthentication, requireConfiguredGuard } from './authentication_config.ts'
 import { buildAccountProjection } from './account_projection.ts'
 import { lockUser, transaction } from './db.ts'
 import { normalizeEmail } from './email.ts'
@@ -152,13 +152,6 @@ async function reserveAttempt(
 }
 
 export function createAuthentication(deps: ServiceDependencies) {
-  function requireGuard(guard: { name: string; strategy: 'session' | 'access_tokens' }) {
-    const auth = requireAuthentication(deps.config)
-    if (guard.strategy !== auth.strategy || guard.name !== auth.guard)
-      throw new RuntimeException(`account_kit: expected ${auth.guard} ${auth.strategy} guard`)
-    return auth
-  }
-
   return {
     /**
      * Check that a trusted integration uses the configured authentication guard.
@@ -169,7 +162,7 @@ export function createAuthentication(deps: ServiceDependencies) {
      * ```
      */
     assertGuard(guard: { name: string; strategy: 'session' | 'access_tokens' }): void {
-      requireGuard(guard)
+      requireConfiguredGuard(deps.config, guard)
     },
     /**
      * Read-only impact of the login methods that remain after a proposed change.
@@ -209,7 +202,7 @@ export function createAuthentication(deps: ServiceDependencies) {
       input: PasswordLoginInput,
       guard: AuthenticationGuard<Credential>
     ): Promise<{ account: CurrentAccount; credential: Credential }> {
-      const auth = requireGuard(guard)
+      const auth = requireConfiguredGuard(deps.config, guard)
       if (
         typeof input.email !== 'string' ||
         typeof input.password !== 'string' ||
@@ -401,21 +394,25 @@ export function createAuthentication(deps: ServiceDependencies) {
     },
 
     /**
-     * Pass `current` to also remove this session from the sign-in list.
+     * Pass `current` to also remove this session from the sign-in list; the guard must then carry
+     * the configured `name` and `strategy`.
      *
      * @example
      * ```ts
      * await kit.authentication.revokeCredential(requestGuard, undefined, current)
      * ```
      *
+     * @throws {RuntimeException} If `current` is passed with a guard other than the configured one.
      * @throws {AggregateError} If tracked sign-in deletion and transaction cleanup fail before a commit is confirmed.
      */
     async revokeCredential<Credential>(
-      guard: Pick<AuthenticationGuard<Credential>, 'terminate'>,
+      guard: Pick<AuthenticationGuard<Credential>, 'terminate'> &
+        Partial<Pick<AuthenticationGuard<Credential>, 'name' | 'strategy'>>,
       credential?: Credential,
       current?: CurrentAccountInput
     ): Promise<void> {
-      requireAuthentication(deps.config)
+      if (current) requireConfiguredGuard(deps.config, guard)
+      else requireAuthentication(deps.config)
       const handle = current?.sessionHandle
       if (!current || !handle || !isSessionTrackingEnabled(deps.config)) {
         await guard.terminate(credential)

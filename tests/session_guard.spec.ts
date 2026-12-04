@@ -57,8 +57,12 @@ test.group('accountKitSessionGuard', (group) => {
   }
 
   /** A request whose session holds `data`, with `ctx.auth` over the guard. */
-  async function request(data: Record<string, unknown>, http = fakeManagedHttp().context()) {
-    const factory = await accountKitSessionGuard({ provider }).resolver('web', kit.app)
+  async function request(
+    data: Record<string, unknown>,
+    http = fakeManagedHttp().context(),
+    name = 'web'
+  ) {
+    const factory = await accountKitSessionGuard({ provider }).resolver(name, kit.app)
     const { context, config } = await protectedContext()
     const values = new Map(Object.entries(data))
     const session = {
@@ -314,6 +318,64 @@ test.group('accountKitSessionGuard', (group) => {
     denied.add(user.id)
     const { guard } = await request({})
     await assert.rejects(() => guard.authenticateAsClient(user), E_INVALID_CREDENTIALS)
+    assert.lengthOf(await kit.db.from('account_sessions').where('user_id', user.id), 0)
+  })
+
+  test('authenticateAsClient and revokeCredential refuse a guard other than the configured one', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit)
+    const expected = 'account_kit: expected web session guard'
+    const misnamed = await request({}, fakeManagedHttp().context(), 'session')
+    await assert.rejects(() => misnamed.guard.authenticateAsClient(user), expected)
+    assert.lengthOf(await kit.db.from('account_sessions').where('user_id', user.id), 0)
+
+    const { user: signedUser, session } = await signedIn()
+    const signed = await request(session)
+    const current = await signed.guard.current()
+    const account = await kit.app.container.make('account_kit.manager')
+    let terminated = 0
+    await assert.rejects(
+      () =>
+        account.authentication.revokeCredential(
+          { strategy: 'session', name: 'session', terminate: async () => void terminated++ },
+          undefined,
+          current
+        ),
+      expected
+    )
+    await assert.rejects(
+      () =>
+        account.authentication.revokeCredential(
+          { terminate: async () => void terminated++ },
+          undefined,
+          current
+        ),
+      expected
+    )
+    assert.equal(terminated, 0)
+    assert.lengthOf(await kit.db.from('account_sessions').where('user_id', signedUser.id), 1)
+
+    const config = kit.app.config.get('account_kit')
+    kit.app.config.set(
+      'account_kit',
+      defineConfig(
+        makeConfig({
+          users: makeUsersAdapter(kit.db, kit.hash),
+          enabled: ['sessionManagement'],
+          authentication: { strategy: 'access_tokens', guard: 'web' },
+        })
+      )
+    )
+    try {
+      const tokens = await request({})
+      await assert.rejects(
+        () => tokens.guard.authenticateAsClient(user),
+        'account_kit: expected web access_tokens guard'
+      )
+    } finally {
+      kit.app.config.set('account_kit', config)
+    }
     assert.lengthOf(await kit.db.from('account_sessions').where('user_id', user.id), 0)
   })
 
