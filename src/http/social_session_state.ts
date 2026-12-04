@@ -13,7 +13,7 @@ import { isSocialIntent } from '../social_enums.ts'
 import { socialStateLifetimeMs } from '../social_shared.ts'
 import { isClientVerifier } from '../client_challenge.ts'
 import type { SocialIntent, SocialProviderName } from '../types.ts'
-import { requireSession, type SessionStore } from './session_access.ts'
+import { requireSession, type RequestSession } from './session_access.ts'
 
 export type SessionSocialState = {
   verifier: string
@@ -39,7 +39,7 @@ interface PendingSessionState {
 const pendingKey = 'accountKit.social.pendingStates'
 const maxPendingStates = 8
 
-function requireSocialSession(context: HttpContext): SessionStore {
+function requireSocialSession(context: HttpContext): RequestSession {
   return requireSession(
     context,
     'Managed social session flow requires persistent AdonisJS session middleware'
@@ -50,7 +50,7 @@ function deriveSocialStateKey(state: string): string {
   return `accountKit.social.${createHash('sha256').update(state).digest('hex')}`
 }
 
-function pruneAndListPendingStates(store: SessionStore): PendingSessionState[] {
+function pruneAndListPendingStates(store: RequestSession): PendingSessionState[] {
   const raw = store.get(pendingKey)
   const now = Date.now()
   const states = Array.isArray(raw)

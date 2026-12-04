@@ -3,14 +3,14 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { EncryptionService } from '@adonisjs/core/types'
 import { isClientVerifier } from '../client_challenge.ts'
-import type { SessionStore } from './session_access.ts'
+import type { RequestSession } from './session_access.ts'
 
 const key = 'accountKit.magicLink.verifier'
 type DerivedBinding = { version: 2; verifier: string }
 type DatedBinding = { version: 1; verifier: string; expiresAt: number }
-type BrowserSession = SessionStore & { sessionId?: unknown }
+type BrowserSession = RequestSession & { sessionId?: unknown }
 
-function read(session: SessionStore): DerivedBinding | DatedBinding | undefined {
+function read(session: RequestSession): DerivedBinding | DatedBinding | undefined {
   const value = session.get(key)
   if (value && typeof value === 'object') {
     const { version, verifier, expiresAt } = value as {
@@ -34,7 +34,7 @@ function read(session: SessionStore): DerivedBinding | DatedBinding | undefined 
   if (value !== undefined) session.forget(key)
 }
 
-export function readMagicLinkVerifier(session: SessionStore): string | undefined {
+export function readMagicLinkVerifier(session: RequestSession): string | undefined {
   return read(session)?.verifier
 }
 
@@ -52,6 +52,6 @@ export async function resolveMagicLinkVerifier(
   return encryption.blindIndex(session.sessionId, 'account-kit.magic-link.verifier')
 }
 
-export function acknowledgeMagicLink(session: SessionStore, verifier: string) {
+export function acknowledgeMagicLink(session: RequestSession, verifier: string) {
   session.put(key, { version: 2, verifier } satisfies DerivedBinding)
 }
