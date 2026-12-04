@@ -1,8 +1,16 @@
+/**
+ * Managed social state kept in the AdonisJS session. Each write rewrites the session's whole
+ * pending-state list, so two social flows in flight on one session can drop each other's state.
+ * This is an intended limit: support one in-flight social flow per browser session; the flow whose
+ * state was lost fails its callback and restarts. No fix exists for stores that persist the whole
+ * session at once, such as the cookie store.
+ */
 import { createHash } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import { E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID } from '../errors.ts'
 import { isSocialProviderName } from '../social_providers.ts'
 import { isSocialIntent } from '../social_enums.ts'
+import { socialStateLifetimeMs } from '../social_shared.ts'
 import { isClientVerifier } from '../client_challenge.ts'
 import type { SocialIntent, SocialProviderName } from '../types.ts'
 import { requireSession, type SessionStore } from './session_access.ts'
@@ -30,7 +38,6 @@ interface PendingSessionState {
 
 const pendingKey = 'accountKit.social.pendingStates'
 const maxPendingStates = 8
-const stateLifetimeMs = 10 * 60 * 1000
 
 function requireSocialSession(context: HttpContext): SessionStore {
   return requireSession(
@@ -68,7 +75,7 @@ export function rememberSessionState(
 ): void {
   const store = requireSocialSession(context)
   const key = deriveSocialStateKey(state)
-  const expiresAt = value.expiresAt ?? Date.now() + stateLifetimeMs
+  const expiresAt = value.expiresAt ?? Date.now() + socialStateLifetimeMs
   const pending = pruneAndListPendingStates(store).filter((item) => item.key !== key)
   while (pending.length >= maxPendingStates) {
     const oldest = pending.shift()!

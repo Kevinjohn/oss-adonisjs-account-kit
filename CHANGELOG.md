@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- Refuse to boot when `createActionUrls` lacks a destination that an enabled capability needs, naming the field (for example `urls.magicLink`). Such configurations previously loaded and failed each email after its change was committed.
+- Refuse to boot when `authentication.canAccess` is present but `undefined`, for example when a generated config reads `accountKitPolicy.canAccess` from a policy without that member. Omit the key to allow every account.
+
 ### Fixed
 
 - `account-kit:setup` reports when `defineCommands` excludes `account-kit:retirement-impact`, the command it needs to check login retirement, instead of a generic start failure.
@@ -9,6 +14,12 @@
 - `account-kit:setup` reports that its read-only account inventory could not complete and points at Account Kit configuration and database access, instead of always blaming the database.
 - When `account-kit:setup` cannot start its read-only account inventory, it says the application may have failed to boot and suggests running any booting ace command to see the cause.
 - `account-kit:openapi` reads `emailVerification.completionMode` through the same checked config resolution as `account-kit:doctor` and `account-kit:prune`.
+- Check the configured guard name and strategy in `AccountKitSessionGuard.authenticateAsClient` (`loginAs`) and in `authentication.revokeCredential` when it is passed `current`, before any sign-in row is written or removed. A bare `{ terminate }` guard is still accepted.
+- Keep revoked and expired browser sign-ins out after `sessionManagement` is turned off. A session that carries a sign-in handle is still checked against its sign-in record, and signing out still deletes that record; sessions without one are unaffected.
+- Check every package table before pruning. `account-kit:prune` reports a missing table as `Table missing` and `maintenance.prune` counts it as zero; both prune the other tables instead of failing partway through the run.
+- Return `verification_required` when a social sign-in retry for an unactivated account hits the activation resend limit, instead of a committed follow-up failure.
+- Pass an `AggregateError` from activation after social signup on unchanged instead of wrapping it as `E_ACCOUNT_KIT_POST_COMMIT`. When activation's transaction work and its rollback both fail after the signup committed, the managed route answers 500 instead of 202 `{ committed: true }`; signing in again resends the activation.
+- Accept a social link callback whose current account ID is a numeric string for an integer user ID.
 
 ## 0.16.0 - 2026-12-02
 

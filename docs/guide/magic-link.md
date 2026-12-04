@@ -29,9 +29,10 @@ export default defineConfig({
 })
 ```
 
-With `createActionUrls`, add a `magicLink` destination. `createMailNotifications` already has the
-English "Your sign-in link" template. Run `node ace configure @kevinjohn/adonisjs-account-kit` and
-`node ace migration:run` to create the `login_link_tokens` table.
+With `createActionUrls`, add a `magicLink` destination; the configuration refuses to load without
+it. `createMailNotifications` already has the English "Your sign-in link" template. Run
+`node ace configure @kevinjohn/adonisjs-account-kit` and `node ace migration:run` to create the
+`login_link_tokens` table.
 
 ## Service API
 

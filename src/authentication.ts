@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks'
 import { errors } from '@adonisjs/limiter'
 import { requireAccountAccessDecision } from './account_access_decision.ts'
 import { inspectAccountAccess } from './account_access_inspection.ts'
-import { requireAuthentication } from './authentication_config.ts'
+import { requireAuthentication, requireConfiguredGuard } from './authentication_config.ts'
 import { buildAccountProjection } from './account_projection.ts'
 import { lockUser, transaction } from './db.ts'
 import { normalizeEmail } from './email.ts'
@@ -72,7 +72,12 @@ async function requireCurrentAccountAndSession(
       input.revision !== (await revision(trx, deps.config, input.userId))
     )
       throw new E_ACCOUNT_KIT_INVALID_SESSION()
-    if (isSessionTrackingEnabled(deps.config))
+    const tracked = isSessionTrackingEnabled(deps.config)
+    // A handle issued while tracking was on is still checked after it is turned off, so revoked
+    // and expired sign-ins stay out. Without the registry table it fails closed.
+    if (!tracked && input.sessionHandle !== undefined && !(await trx.schema.hasTable(sessionTable)))
+      throw new E_ACCOUNT_KIT_INVALID_SESSION()
+    if (tracked || input.sessionHandle !== undefined)
       session = await requireLiveSession(
         trx,
         input.userId,
@@ -152,13 +157,6 @@ async function reserveAttempt(
 }
 
 export function createAuthentication(deps: ServiceDependencies) {
-  function requireGuard(guard: { name: string; strategy: 'session' | 'access_tokens' }) {
-    const auth = requireAuthentication(deps.config)
-    if (guard.strategy !== auth.strategy || guard.name !== auth.guard)
-      throw new RuntimeException(`account_kit: expected ${auth.guard} ${auth.strategy} guard`)
-    return auth
-  }
-
   return {
     /**
      * Check that a trusted integration uses the configured authentication guard.
@@ -169,7 +167,7 @@ export function createAuthentication(deps: ServiceDependencies) {
      * ```
      */
     assertGuard(guard: { name: string; strategy: 'session' | 'access_tokens' }): void {
-      requireGuard(guard)
+      requireConfiguredGuard(deps.config, guard)
     },
     /**
      * Read-only impact of the login methods that remain after a proposed change.
@@ -198,6 +196,12 @@ export function createAuthentication(deps: ServiceDependencies) {
      * Guard/configuration errors, throttling, infrastructure failures and credential-establishment
      * failures have their own outcomes.
      *
+     * The password is verified while the account lock is held, on purpose: the hash, the credential
+     * revision and `canAccess` are read in one locked transaction, so a concurrent credential change
+     * cannot race them. On SQLite that lock is the application-wide writer lock, so each login
+     * serialises with every Account Kit write for the length of the hash check. Size the login
+     * throttles for that, and do not run several processes on one SQLite file.
+     *
      * @example
      * ```ts
      * await kit.authentication.login({ email: 'sam@example.test', password, clientKey: request.ip() }, requestGuard)
@@ -209,7 +213,7 @@ export function createAuthentication(deps: ServiceDependencies) {
       input: PasswordLoginInput,
       guard: AuthenticationGuard<Credential>
     ): Promise<{ account: CurrentAccount; credential: Credential }> {
-      const auth = requireGuard(guard)
+      const auth = requireConfiguredGuard(deps.config, guard)
       if (
         typeof input.email !== 'string' ||
         typeof input.password !== 'string' ||
@@ -285,6 +289,11 @@ export function createAuthentication(deps: ServiceDependencies) {
     /**
      * Safe account data for the signed-in credential. Throws `E_ACCOUNT_KIT_INVALID_SESSION` if it was
      * revoked or is older than the latest credential change.
+     *
+     * Runs one transaction that holds the account lock, on purpose: the credential revision, the
+     * session registry and `canAccess` are read together, so a concurrent credential change cannot
+     * race them. On SQLite that lock is the application-wide writer lock, so every authenticated
+     * request serialises with every Account Kit write.
      *
      * @example
      * ```ts
@@ -401,29 +410,39 @@ export function createAuthentication(deps: ServiceDependencies) {
     },
 
     /**
-     * Pass `current` to also remove this session from the sign-in list.
+     * Pass `current` to also remove this session from the sign-in list. A guard that carries `name`
+     * or `strategy` must then match the configured guard.
      *
      * @example
      * ```ts
      * await kit.authentication.revokeCredential(requestGuard, undefined, current)
      * ```
      *
-     * @throws {AggregateError} If tracked sign-in deletion and transaction cleanup fail before a commit is confirmed.
+     * @throws {RuntimeException} If `current` is passed with a guard that names another guard or strategy.
+     * @throws {AggregateError} If sign-in deletion and transaction cleanup fail before a commit is confirmed.
      */
     async revokeCredential<Credential>(
-      guard: Pick<AuthenticationGuard<Credential>, 'terminate'>,
+      guard: Pick<AuthenticationGuard<Credential>, 'terminate'> &
+        Partial<Pick<AuthenticationGuard<Credential>, 'name' | 'strategy'>>,
       credential?: Credential,
       current?: CurrentAccountInput
     ): Promise<void> {
-      requireAuthentication(deps.config)
+      // A bare `{ terminate }` guard cannot be checked and stays accepted for compatibility.
+      if (current && (guard.name !== undefined || guard.strategy !== undefined))
+        requireConfiguredGuard(deps.config, guard)
+      else requireAuthentication(deps.config)
       const handle = current?.sessionHandle
-      if (!current || !handle || !isSessionTrackingEnabled(deps.config)) {
+      if (!current || !handle) {
         await guard.terminate(credential)
         return
       }
+      const tracked = isSessionTrackingEnabled(deps.config)
       const { fault } = await settleCommitted(
         transaction(deps.db, async (trx) => {
           await lockUser(trx, deps.config, current.userId)
+          // A handle issued while tracking was on is still checked after it is turned off, so its
+          // row is deleted too; without the registry table there is nothing to delete.
+          if (!tracked && !(await trx.schema.hasTable(sessionTable))) return
           await trx
             .from(sessionTable)
             .where('handle_hash', hashToken(handle))

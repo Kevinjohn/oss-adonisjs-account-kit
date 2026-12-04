@@ -9,7 +9,7 @@ const users = {
 } as never
 
 test.group('authentication configuration', () => {
-  test('uses one named guard and the documented defaults', ({ assert }) => {
+  test('uses one named guard and the documented defaults', async ({ assert }) => {
     const config = defineConfig(
       makeConfig({
         users,
@@ -28,6 +28,7 @@ test.group('authentication configuration', () => {
       tokenTable: 'auth_access_tokens',
       tokenType: 'auth_token',
     })
+    assert.isTrue(await config.authentication?.canAccess({ id: 1 } as never, {} as never))
   })
 
   test('preserves explicit abilities and allows deliberate provider expiry', ({ assert }) => {
@@ -59,6 +60,7 @@ test.group('authentication configuration', () => {
       [{ strategy: 'session', guard: '' }, 'guard must name an existing guard'],
       [{ strategy: 'session', guard: ['web', 'api'] }, 'guard must name an existing guard'],
       [{ strategy: 'session', guard: 'web', canAccess: true }, 'canAccess must be a function'],
+      [{ strategy: 'session', guard: 'web', canAccess: undefined }, 'canAccess must be a function'],
       [
         { strategy: 'session', guard: 'web', clientLimit: [] },
         'authentication.clientLimit must be an object',
