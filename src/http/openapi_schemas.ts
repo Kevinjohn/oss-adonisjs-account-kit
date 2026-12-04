@@ -82,8 +82,8 @@ type Strategy = 'session' | 'access_tokens'
 export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas> = {
   'auth.signup': {
     setsPassword: true,
-    summary: 'Register with email and password, then sign in',
-    description: `${policyNote} Application-mode signup requires an admission callback. Closed registration returns 403. An email that is already registered is reported as a 422 \`unique\` error on \`email\`.`,
+    summary: 'Register with email, then sign in when a password is supplied',
+    description: `A supplied password must satisfy the configured password policy. Screening can return a 422 common, context or breached password error. A replacement validator may accept signup without a password: the account is created without signing in. Application-mode signup requires an admission callback. Closed registration returns 403. An email that is already registered is reported as a 422 \`unique\` error on \`email\`.`,
     requestBody: () =>
       buildRequestBodySchema(
         {
@@ -97,7 +97,7 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
     success: (strategy) => ({
       201: {
         description:
-          'Registered. When sign-in after registration fails, the body reports `authenticated: false`.',
+          'Registered. When no password was supplied, or sign-in after registration fails, the body reports `authenticated: false`.',
         schema: {
           oneOf: [
             buildAccountResponseSchema(strategy, 'optional'),

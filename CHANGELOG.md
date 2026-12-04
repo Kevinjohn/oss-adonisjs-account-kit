@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Describe passwordless managed signup in the generated OpenAPI document: the password policy applies only to a supplied password, and `authenticated: false` covers a signup without one.
+
 ## 0.16.0 - 2026-12-02
 
 ### Added
