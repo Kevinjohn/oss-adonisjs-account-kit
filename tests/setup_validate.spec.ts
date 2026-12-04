@@ -362,7 +362,9 @@ test.group('setup choice validation', (group) => {
     )
     assert.equal(secret?.severity, 'error')
     assert.match(secret!.message, /^GOOGLE_CLIENT_SECRET: .*ambiguous/i)
-    const id = plan.diagnostics.find(({ field }) => field === 'social.credentials.google.clientIdEnv')
+    const id = plan.diagnostics.find(
+      ({ field }) => field === 'social.credentials.google.clientIdEnv'
+    )
     assert.equal(id?.severity, 'action')
     assert.match(id!.message, /GOOGLE_CLIENT_ID refers to other values/)
     assert.notMatch(JSON.stringify(plan.diagnostics), /private-secret|SHARED_ID/)
@@ -603,10 +605,12 @@ test.group('setup choice validation', (group) => {
       choices.managed = []
       choices.policy.registration = 'open'
       choices.policy.emailVerificationCompletionMode = 'confirm-only'
-      const advice = async () =>
-        (await planSetup(choices, state)).diagnostics.filter(({ message }) =>
+      const advice = async () => {
+        const { diagnostics } = await planSetup(choices, state)
+        return diagnostics.filter(({ message }) =>
           message.startsWith('Confirm-only verification keeps the password set at signup')
         )
+      }
       const [diagnostic, ...rest] = await advice()
       assert.deepEqual(rest, [])
       assert.equal(diagnostic?.field, 'features')

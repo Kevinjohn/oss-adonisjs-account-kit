@@ -30,7 +30,10 @@ test.group('setup origin validation', () => {
   test('rejects HTTP on a non-loopback host outside production', ({ assert }) => {
     const diagnostics = check('APP_URL', 'http://app.example.test')
     assert.lengthOf(diagnostics, 1)
-    assert.match(diagnostics[0].message, /APP_URL: HTTP is restricted to loopback development origins/)
+    assert.match(
+      diagnostics[0].message,
+      /APP_URL: HTTP is restricted to loopback development origins/
+    )
   })
 
   test('rejects HTTP in production even on loopback', ({ assert }) => {

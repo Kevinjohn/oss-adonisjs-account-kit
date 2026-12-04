@@ -37,7 +37,9 @@ test.group('setup mail prerequisites', () => {
     })
   })
 
-  test('a blank Mail selector is unresolved, a duplicate one stays blocking', async ({ assert }) => {
+  test('a blank Mail selector is unresolved, a duplicate one stays blocking', async ({
+    assert,
+  }) => {
     await withFixture(async (choices, state, root) => {
       choices.mail.integration = 'adonisjs-mail'
       choices.mail.transportEnv = 'MAIL_MAILER'
@@ -64,7 +66,11 @@ test.group('setup mail prerequisites', () => {
       ])
       assert.deepEqual(await selectorDiagnostics('MAIL_MAILER=smtp\nMAIL_MAILER=ses\n'), [
         ['mail.transportEnv', 'error', 'MAIL_MAILER: Selected environment assignment is ambiguous'],
-        ['config/mail.ts', 'error', 'Resolve runtime Mail and environment module origins before setup'],
+        [
+          'config/mail.ts',
+          'error',
+          'Resolve runtime Mail and environment module origins before setup',
+        ],
       ])
       assert.deepEqual(await selectorDiagnostics('MAIL_MAILER=$APPLICATION_MAILER\n'), [
         [
