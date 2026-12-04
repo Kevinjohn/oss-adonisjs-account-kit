@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Declare the represented account in social OpenAPI bodies: `SocialFlowResult` and `auth.oauth.token` use `IssuedAccount`. OpenAPI generation for a social-only mount with `representAccount` now requires `openapi.accountSchema`.
+
 ### Fixed
 
 - Return `verification_required` when a social sign-in retry for an unactivated account hits the activation resend limit, instead of a committed follow-up failure.

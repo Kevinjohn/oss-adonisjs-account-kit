@@ -253,7 +253,10 @@ export function generateManagedOpenApi(input: ManagedOpenApiInput): OpenApiDocum
     paths[path] = { ...paths[path], [route.method.toLowerCase()]: operation }
   }
 
-  const usesAccount = JSON.stringify(paths).match(/#\/components\/schemas\/(Issued)?Account"/)
+  // `SocialFlowResult` is a component whose bodies carry `IssuedAccount`.
+  const usesAccount = JSON.stringify(paths).match(
+    /#\/components\/schemas\/((Issued)?Account|SocialFlowResult)"/
+  )
   if (usesAccount && registration.replaced.representAccount && !accountSchema)
     throw new InvalidArgumentsException(
       'OpenAPI generation needs openapi.accountSchema because the application sets representAccount'

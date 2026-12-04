@@ -129,7 +129,8 @@ Without an application representation, every account body is `SafeAccount`
 - Endpoints that issue a credential or change the account return `IssuedAccount`, which is
   `anyOf [Account, SafeAccount]`. If the representation fails after the change committed, the
   handler falls back to the safe fields rather than lose the result.
-- Social flow bodies always use `SafeAccount`.
+- Social flow bodies (`SocialFlowResult` and `auth.oauth.token`) use `IssuedAccount` too. A
+  document that mounts only social routes also needs `accountSchema` when `representAccount` is set.
 
 ### Security
 

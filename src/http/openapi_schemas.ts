@@ -389,7 +389,7 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
     success: ok(
       'Signed in.',
       closed({
-        account: ref('SafeAccount'),
+        account: ref('IssuedAccount'),
         token: string({ description: 'Opaque bearer access token.' }),
       })
     ),

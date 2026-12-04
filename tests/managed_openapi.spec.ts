@@ -1,7 +1,13 @@
 import { test } from '@japa/runner'
 import { generateManagedOpenApi } from '../src/http/openapi.ts'
 import { managedEndpointSchemas } from '../src/http/openapi_schemas.ts'
-import { compileEmbedded, documentErrors, documentFor, registered } from './helpers/openapi.ts'
+import {
+  compileEmbedded,
+  documentErrors,
+  documentFor,
+  registered,
+  responseSchema,
+} from './helpers/openapi.ts'
 
 function embeddedSchemas(document: ReturnType<typeof documentFor>): unknown[] {
   const schemas: unknown[] = Object.values(document.components.schemas)
@@ -224,7 +230,31 @@ test.group('managed OpenAPI document', () => {
     ].schema
     assert.deepEqual(show.properties.account, { $ref: '#/components/schemas/Account' })
     const social = compileEmbedded(document, document.components.schemas.SocialFlowResult)
-    assert.isFalse(social({ status: 'linked', account: { id: 1, displayName: 'x' } }))
+    assert.isTrue(social({ status: 'linked', account: { id: 1, displayName: 'x' } }))
+  })
+
+  test('social flow bodies declare the represented account', ({ assert }) => {
+    const representAccount = () => ({ display: 'Wonder Woman' })
+    const accountSchema = {
+      type: 'object',
+      properties: { display: { type: 'string' } },
+      required: ['display'],
+      additionalProperties: false,
+    }
+    const callbackOnly = {
+      enabled: ['socialAuthentication'],
+      extensions: { social: { providers: ['google'] }, representAccount },
+    } satisfies Parameters<typeof documentFor>[1]
+    assert.throws(() => documentFor('session', callbackOnly), /openapi.accountSchema/)
+
+    const session = documentFor('session', { ...callbackOnly, openapi: { accountSchema } })
+    assert.deepEqual(documentErrors(session), [])
+    const callback = compileEmbedded(session, responseSchema(session, 'auth.oauth.callback', 200))
+    assert.isTrue(callback({ status: 'new', account: { display: 'Wonder Woman' } }))
+
+    const tokens = documentFor('access_tokens', { ...callbackOnly, openapi: { accountSchema } })
+    const exchange = compileEmbedded(tokens, responseSchema(tokens, 'auth.oauth.token', 200))
+    assert.isTrue(exchange({ account: { display: 'Wonder Woman' }, token: 'issued-credential' }))
   })
 
   test('replaced validators and account representation must provide schemas', ({ assert }) => {
