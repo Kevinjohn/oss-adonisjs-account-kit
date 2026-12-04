@@ -151,6 +151,7 @@ test.group('application transaction commit hooks', () => {
         cwd: new URL('../', import.meta.url),
         env: { ...process.env, NODE_DEBUG: 'account-kit:transaction' },
         encoding: 'utf8',
+        timeout: 30_000,
       }
     )
     assert.equal(child.status, 0, child.stderr)
