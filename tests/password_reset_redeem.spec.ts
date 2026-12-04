@@ -519,6 +519,43 @@ test.group('password reset on a partial social schema', () => {
     })
 })
 
+test.group('password reset with social sign-in disabled', (group) => {
+  const kit = useTestApp(group)
+
+  test('deletes pending social identities kept while social sign-in was off', async ({
+    assert,
+  }) => {
+    const email = 'diana.prince@example.test'
+    const user = await insertUser(kit, { email, verified: false })
+    const now = dbTime(kit)
+    const identity = { email, email_verified: true, created_at: now, updated_at: now }
+    await kit.db.table('social_identities').insert([
+      { ...identity, user_id: user.id, provider: 'github', provider_user_id: 'gh-pending' },
+      {
+        ...identity,
+        user_id: user.id,
+        provider: 'google',
+        provider_user_id: 'g-confirmed',
+        confirmed_at: now,
+      },
+    ])
+    const { account, recorder } = makeService(kit, {
+      enabled: ['passwordReset'],
+      minRequestMs: 0,
+    })
+    await account.passwordReset.request({ email, clientKey: 'reset-fixture' })
+    const token = tokenFrom(recorder.calls[0].args[1])
+
+    await account.passwordReset.reset({ token, password: 'new-password123' })
+
+    const remaining = await kit.db.from('social_identities').where('user_id', user.id)
+    assert.deepEqual(
+      remaining.map((row) => row.provider_user_id),
+      ['g-confirmed']
+    )
+  })
+})
+
 test.group('password reset issuance and redemption boundaries', (group) => {
   const kit = useTestApp(group)
 

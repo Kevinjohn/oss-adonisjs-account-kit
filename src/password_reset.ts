@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
 import { invalidateChangedCredentials } from './credential_revision.ts'
 import { accountAddressState, hasConfirmedAddress } from './account_projection.ts'
-import { clearPendingSocialIdentities, clearRecoveryTokens } from './credential_cleanup.ts'
+import { clearRecoveryTokens, clearRetainedPendingSocialIdentities } from './credential_cleanup.ts'
 import { consumeUserToken, transaction } from './db.ts'
 import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } from './effects.ts'
 import { E_ACCOUNT_KIT_INVALID_INPUT, E_ACCOUNT_KIT_INVALID_TOKEN } from './errors.ts'
@@ -69,8 +69,11 @@ export async function completePasswordReset(
 
       screenAccountEmail(newPassword, current.email, policy, 'password')
       await storePassword(deps.config.users, row.tokenable_id, password, trx)
-      if (deps.config.enabled.includes('socialAuthentication'))
-        await clearPendingSocialIdentities(trx, row.tokenable_id)
+      await clearRetainedPendingSocialIdentities(
+        trx,
+        row.tokenable_id,
+        deps.config.enabled.includes('socialAuthentication')
+      )
       // A reset proves control of the address, so it confirms a never-confirmed account and
       // consumes an invitation waiting for it, like activation.
       let invitationIds: number[] = []

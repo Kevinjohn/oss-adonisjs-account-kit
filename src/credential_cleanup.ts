@@ -32,8 +32,24 @@ export async function clearSocialPending(
     await trx.from('social_handoff_codes').where('user_id', userId).delete()
 }
 
+/**
+ * Delete the user's unconfirmed social identities when social sign-in is enabled or its table
+ * exists, so rows kept while it was disabled cannot block that provider later. Returns whether
+ * the table was in use.
+ */
+export async function clearRetainedPendingSocialIdentities(
+  trx: Trx,
+  userId: UserId,
+  socialEnabled: boolean,
+  exceptId?: number
+): Promise<boolean> {
+  if (!socialEnabled && !(await trx.schema.hasTable('social_identities'))) return false
+  await clearPendingSocialIdentities(trx, userId, exceptId)
+  return true
+}
+
 /** Delete the user's unconfirmed social identities, keeping `exceptId` when given. */
-export async function clearPendingSocialIdentities(
+async function clearPendingSocialIdentities(
   trx: Trx,
   userId: UserId,
   exceptId?: number

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Delete pending social identities on password reset whenever the `social_identities` table exists, so a provider sign-in kept while social sign-in was disabled no longer blocks that provider later.
+
 ## 0.16.0 - 2026-12-02
 
 ### Added
