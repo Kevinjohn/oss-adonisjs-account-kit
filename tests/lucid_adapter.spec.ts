@@ -134,6 +134,18 @@ test.group('maintained Lucid adapter', (group) => {
       }),
       'non-normalizing-email-setter'
     )
+    await rejectsBrokenAdapter(
+      brokenAdapter({
+        listVisibleIds: (_after, limit) => adapter.listVisibleIds!(undefined, limit),
+      }),
+      'listing-ignores-after'
+    )
+    await rejectsBrokenAdapter(
+      brokenAdapter({
+        resolveMetadata: async () => ({ table: 'password_reset_tokens', primaryKey: 'id' }),
+      }),
+      'metadata-wrong-table'
+    )
     // An adapter that checks for the address itself and throws the package's error conforms.
     await usersAdapterContract({
       ...contractFixture,
