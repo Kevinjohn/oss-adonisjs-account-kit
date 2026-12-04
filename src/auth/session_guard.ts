@@ -128,6 +128,11 @@ export class AccountKitSessionGuard<
    * Authenticates the session after verifying its credential revision and registry handle.
    * Concurrent callers share the same authentication attempt. Fails with `E_UNAUTHORIZED_ACCESS`.
    *
+   * Each attempt runs `authentication.current`, one transaction that holds the account lock so a
+   * concurrent credential change cannot race the revision check. On SQLite that lock is the
+   * application-wide writer lock, so every authenticated request serialises with every Account Kit
+   * write; do not run several processes on one SQLite file.
+   *
    * @example
    * ```ts
    * const user = await guard.authenticate()

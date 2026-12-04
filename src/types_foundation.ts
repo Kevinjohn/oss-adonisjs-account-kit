@@ -185,6 +185,10 @@ export interface UsersAdapter {
   /**
    * Returns whether the password matches the stored hash.
    *
+   * Account Kit calls this inside `trx` while it holds the account lock, so the hash, the
+   * credential revision and `canAccess` cannot change under the check. On SQLite that lock is the
+   * application-wide writer lock: keep the hash cost to what the login throttles allow.
+   *
    * @example
    * ```ts
    * await users.verifyPassword(userId, password, trx)
