@@ -9,6 +9,7 @@
 - Add a `failure` category to the `authentication_failed` diagnostic when signup's automatic sign-in fails: the error's `code`, or its class name when it has none. The message is never logged, and the 201 response is unchanged.
 - Add the failed follow-up's `failure` category to the `delivery_failed` and `followup_failed` diagnostics of managed writes that answer 202 `{ committed: true }`, such as a tracked logout whose session end fails after its sign-in row is deleted.
 - Log a provider failure behind the managed social callback's generic 400 `E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID` as a `provider_failed` warning with its `failure` category. The response stays generic.
+- End the caller's browser session after a managed social unlink commits, as account deletion and revoke-all do. A denial before the commit keeps the session.
 
 ## 0.16.0 - 2026-12-02
 

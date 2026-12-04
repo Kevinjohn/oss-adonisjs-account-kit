@@ -1,6 +1,10 @@
 import { test } from '@japa/runner'
 import { type AccountKit } from '../src/account_kit.ts'
-import { E_ACCOUNT_KIT_DELIVERY, E_ACCOUNT_KIT_INVALID_SESSION } from '../src/errors.ts'
+import {
+  E_ACCOUNT_KIT_DELIVERY,
+  E_ACCOUNT_KIT_INVALID_SESSION,
+  E_ACCOUNT_KIT_SOCIAL_PROOF_INVALID,
+} from '../src/errors.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
 import type { ManagedQuery, ManagedRequestBody } from '../src/http/main.ts'
 import type { ManagedSuccessBody } from '../src/http/contracts.ts'
@@ -78,6 +82,65 @@ test.group('managed HTTP dispatch', () => {
     const output = await routes.get('DELETE /api/v1/account/social-identities/:id')!(ctx)
     const body: ManagedSuccessBody<'account.socialIdentities.unlink'> = { committed: true }
     assert.deepEqual(output, { status: 202, body })
+  })
+
+  test('a social unlink ends the caller session once it commits, and only then', async ({
+    assert,
+  }) => {
+    const account = {
+      id: 7,
+      email: 'a@example.test',
+      unverifiedEmail: null,
+      hasPassword: true,
+      active: true,
+    }
+    for (const [strategy, outcome, expected, ends] of [
+      ['session', 'unlinked', 204, 1],
+      ['session', 'committed-failure', 202, 1],
+      ['session', 'denied', 403, 0],
+      ['access_tokens', 'unlinked', 204, 0],
+    ] as const) {
+      const { router, routes, context } = fakeManagedHttp()
+      let ended = 0
+      const kit = {
+        managedHttp: { assertGuard: () => {}, consume: async () => {} },
+        authentication: { current: async () => account },
+        socialAuthentication: {
+          unlink: async () => {
+            if (outcome === 'committed-failure')
+              throw new E_ACCOUNT_KIT_DELIVERY('Notification failed after unlink commit')
+            if (outcome === 'denied') throw new E_ACCOUNT_KIT_SOCIAL_PROOF_INVALID()
+          },
+        },
+      } as unknown as AccountKit
+      new ManagedRoutes().register(router, {
+        prefix: '/api/v1',
+        kit: async () => kit,
+        guard: stubGuard({
+          strategy,
+          current: async () =>
+            strategy === 'session' ? { userId: 7, revision: null } : { userId: 7, tokenId: 11 },
+          publicCredential: () => 'opaque',
+          forRequest: () =>
+            ({
+              strategy,
+              terminate: async () => {
+                ended++
+              },
+            }) as never,
+        }),
+        enabled: ['socialAuthentication'],
+        extensions: { social: { providers: ['google'] } },
+      })
+      const ctx = context({ id: '1' })
+      Object.assign(ctx.request, {
+        validateUsing: async () => ({ proof: 'valid-proof' }),
+        csrfToken: 'trusted-csrf',
+      })
+      const output = await routes.get('DELETE /api/v1/account/social-identities/:id')!(ctx)
+      assert.propertyVal(output, 'status', expected, `${strategy} ${outcome}`)
+      assert.equal(ended, ends, `${strategy} ${outcome}`)
+    }
   })
 
   test('the mounted token revocation forwards the selected credential and trusted account', async ({
