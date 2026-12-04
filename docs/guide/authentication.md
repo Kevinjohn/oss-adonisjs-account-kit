@@ -37,7 +37,8 @@ authentication: {
   restoring access cancels a pending change too and the user requests it again. After commit,
   `onCredentialsChanged` receives the `access_restriction` context when that observer is configured.
   An observer failure reports `E_ACCOUNT_KIT_POST_COMMIT`; the restriction and revocation remain committed.
-  A transaction failure leaves both unchanged and skips the observer.
+  A transaction failure leaves both unchanged and skips the observer. An unknown `userId` throws
+  `E_ACCOUNT_KIT_USER_NOT_FOUND` before `change` runs.
 - Account activation is a separate state: an inactive account may hold a limited credential, but
   `requireActive` denies protected actions with HTTP 403 and code `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`.
 

@@ -10,6 +10,7 @@ import {
   E_INVALID_CREDENTIALS,
   E_ACCOUNT_KIT_INVALID_SESSION,
   E_ACCOUNT_KIT_POST_COMMIT,
+  E_ACCOUNT_KIT_USER_NOT_FOUND,
 } from '../src/errors.ts'
 import { dbTime } from './helpers/db_time.ts'
 import { testEngine } from './helpers/dialect.ts'
@@ -216,6 +217,25 @@ test.group('authentication contract', (group) => {
       () => account.authentication.current({ userId: user.id, tokenId: original.credential }),
       'Invalid session'
     )
+  })
+
+  test('a restriction change for an unknown user is reported as not found', async ({ assert }) => {
+    let changed = false
+    const { account } = makeService(kit, { authentication: { strategy: 'session', guard: 'web' } })
+    const error = await account.authentication
+      .changeRestriction({
+        userId: 987654,
+        change: async () => {
+          changed = true
+        },
+      })
+      .then(
+        () => null,
+        (failure: unknown) => failure
+      )
+    assert.instanceOf(error, E_ACCOUNT_KIT_USER_NOT_FOUND)
+    assert.equal((error as InstanceType<typeof E_ACCOUNT_KIT_USER_NOT_FOUND>).status, 404)
+    assert.isFalse(changed)
   })
 
   test('a credential change during provisional session establishment cannot return a usable session', async ({

@@ -28,6 +28,7 @@ import { finishCommitted, postCommit, settleCommitted } from './effects.ts'
 import {
   E_INVALID_CREDENTIALS,
   E_ACCOUNT_KIT_INVALID_SESSION,
+  E_ACCOUNT_KIT_USER_NOT_FOUND,
   E_ACCOUNT_KIT_THROTTLED,
   E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
 } from './errors.ts'
@@ -489,6 +490,7 @@ export function createAuthentication(deps: ServiceDependencies) {
      * })
      * ```
      *
+     * @throws {E_ACCOUNT_KIT_USER_NOT_FOUND} If the target account does not exist.
      * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
      */
     async changeRestriction(input: {
@@ -501,7 +503,7 @@ export function createAuthentication(deps: ServiceDependencies) {
         transaction(deps.db, async (trx) => {
           await lockUser(trx, deps.config, input.userId)
           const current = await deps.config.users.findById(input.userId, trx)
-          if (!current) throw new E_INVALID_CREDENTIALS()
+          if (!current) throw new E_ACCOUNT_KIT_USER_NOT_FOUND('No account uses that user ID')
           const context = {
             operation: 'access_restriction' as const,
             operationId,
