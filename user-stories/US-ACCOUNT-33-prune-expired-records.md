@@ -13,6 +13,7 @@ As an application operator, I want to remove eligible expired rows in bounded ba
 
 - **Inputs and result:** `account-kit:prune` accepts `--dry-run`, `--batch-size` and `--max-batches`, and `maintenance.prune` takes the matching `dryRun`, `batchSize` and `maxBatches` options (all optional); invalid values throw `InvalidArgumentsException`. Batch values are integers from 1 to 1,000, with defaults of 100. Reported counts cover this run only; `max-batches` is shared across all tables and dry-run batches use the same budget. It reports eligible rows in dry-run or rows actually deleted across the package's proof and browser sign-in tables. The compatibility count for social identities remains zero.
 - Both entry points use the configured [absolute expiry](../docs/guide/signed-in-devices.md#configuration), when present, to count or delete tracked browser sign-ins that reached their maximum age since creation. This also covers older rows whose stored expiry is still in the future. Other scanned proof rows use their stored expiry. Pending social identities survive proof expiry so an unclaimed account can request fresh activation with its original provider and subject.
+- Both entry points check that every package table exists before deleting anything. A missing table is skipped (zero in the counts) and the command reports it as `Table missing`; the other tables are still pruned.
 
 ## User flow
 
@@ -40,14 +41,15 @@ flowchart TD
  S --> B{"Valid batchSize and maxBatches?"}
  B -->|No| X["Throw InvalidArgumentsException before scanning"]
  B -->|Yes| C["Capture expiry cutoff and optional session creation cutoff"]
- C --> P["selectExpiredRows pages expired proofs and sessions"]
+ C --> Q["Probe every package table; mark absent ones missing"]
+ Q --> P["selectExpiredRows pages expired proofs and sessions in present tables"]
  P --> D{"dryRun?"}
  D -->|Yes| E["Recheck eligibility and count; no deletes"]
  D -->|No| F["Delete only rows still eligible; count actual removals"]
  E --> G["Return per-table counts and scan status"]
  F --> G
  G --> H{"Called from account-kit:prune?"}
- H -->|Yes| I["Command prints counts with partial or not-scanned indicators"]
+ H -->|Yes| I["Command prints counts with partial, not-scanned or table-missing indicators"]
  H -->|No| J["pruneExpired returns only the counts"]
 ```
 
