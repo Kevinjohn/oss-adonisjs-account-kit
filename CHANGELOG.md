@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Return `verification_required` when a social sign-in retry for an unactivated account hits the activation resend limit, instead of a committed follow-up failure.
+- Pass an `AggregateError` from activation after social signup on unchanged instead of wrapping it as `E_ACCOUNT_KIT_POST_COMMIT`. When activation's transaction work and its rollback both fail after the signup committed, the managed route answers 500 instead of 202 `{ committed: true }`; signing in again resends the activation.
+- Accept a social link callback whose current account ID is a numeric string for an integer user ID.
 - Keep the managed last-used-method hint when a managed route logs the browser out, so the signed-out visitor still sees how they last signed in. Only an allowlisted value is carried over, and a session that cannot be read or written does not fail the logout.
 - Log a failed last-used-method hint write as a `hint_write_failed` recovery diagnostic. The session and extension writers now run independently, so one failing does not skip the other.
 - Add a `failure` category to the `authentication_failed` diagnostic when signup's automatic sign-in fails: the error's `code`, or its class name when it has none. The message is never logged, and the 201 response is unchanged.

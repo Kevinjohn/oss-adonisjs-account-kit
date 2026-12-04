@@ -9,6 +9,9 @@ import {
 import type { ManagedGuard } from '../src/http/managed.ts'
 import { executeManagedSocial, rememberManagedMethod } from '../src/http/social.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
+import { socialStateLifetimeMs } from '../src/social_shared.ts'
+import { hashToken } from '../src/tokens.ts'
+import { readTimestamp } from '../src/timestamps.ts'
 import { useTestApp } from './helpers/app.ts'
 import { makeService } from './helpers/fakes.ts'
 import { clientChallenge, provider, verifier } from './helpers/social_identity.ts'
@@ -56,7 +59,7 @@ function seedSessionState(
   }
 ): void {
   const key = `accountKit.social.${createHash('sha256').update(state).digest('hex')}`
-  const expiresAt = value.expiresAt ?? Date.now() + 10 * 60 * 1000
+  const expiresAt = value.expiresAt ?? Date.now() + socialStateLifetimeMs
   const session = (ctx as unknown as { session: { put(key: string, value: unknown): void } })
     .session
   session.put(key, { phase: 'oauth_state', ...value, expiresAt })
@@ -330,7 +333,7 @@ test.group('managed social HTTP', () => {
     const stored = (
       ctx as unknown as { session: { get(key: string): { expiresAt: number } } }
     ).session.get(key)
-    assert.isAtLeast(stored.expiresAt, before + 10 * 60 * 1000)
+    assert.isAtLeast(stored.expiresAt, before + socialStateLifetimeMs)
   })
 
   test('consumed browser OAuth state is forgotten when a follow-up throws', async ({ assert }) => {
@@ -722,5 +725,59 @@ test.group('managed social provider failures', (group) => {
       ],
     ])
     assert.notInclude(JSON.stringify([logged, response]), sentinel)
+  })
+})
+
+test.group('managed social state lifetime', (group) => {
+  const kit = useTestApp(group)
+  test('session states expire with the service transactions they carry', async ({ assert }) => {
+    const { account } = makeService(kit, {
+      enabled: ['socialAuthentication', 'emailVerification'],
+      registration: { availability: 'open' },
+      socialAuthentication: { providers: { google: provider('lifetime-subject', null, false) } },
+      authentication: { strategy: 'session', guard: 'web' },
+    })
+    const ctx = context({ intent: 'login' }, { provider: 'google' })
+    const session = (ctx as unknown as { session: { get(key: string): unknown } }).session
+    const sessionExpiry = (value: string) =>
+      (
+        session.get(`accountKit.social.${createHash('sha256').update(value).digest('hex')}`) as {
+          expiresAt: number
+        }
+      ).expiresAt
+    const serviceExpiry = async (value: string) => {
+      const row = await kit.db.from('social_transactions').where('hash', hashToken(value)).first()
+      return readTimestamp(row.expires_at)!.toMillis()
+    }
+    const realNow = Date.now
+    // One controlled clock for the service (Luxon reads Date.now) and the browser session state.
+    const frozen = Math.floor(realNow() / 1000) * 1000
+    Date.now = () => frozen
+    try {
+      const redirect = (await executeManagedSocial({
+        name: 'auth.oauth.redirect',
+        context: ctx,
+        social: account.socialAuthentication,
+        guard: guard(),
+        extension: social,
+      })) as { body: { authorizationUrl: string } }
+      const state = new URL(redirect.body.authorizationUrl).searchParams.get('state')!
+      assert.equal(sessionExpiry(state), await serviceExpiry(state))
+
+      Object.assign(ctx.request, {
+        input: (key: string) => ({ state, code: 'provider-code' })[key],
+      })
+      const result = (await executeManagedSocial({
+        name: 'auth.oauth.callback',
+        context: ctx,
+        social: account.socialAuthentication,
+        guard: guard(),
+        extension: social,
+      })) as { body: { continuation: string } }
+      const { continuation } = result.body
+      assert.equal(sessionExpiry(continuation), await serviceExpiry(continuation))
+    } finally {
+      Date.now = realNow
+    }
   })
 })
