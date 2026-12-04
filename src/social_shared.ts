@@ -30,9 +30,10 @@ export interface SocialTransactionResult {
 }
 
 export type Dependencies = ServiceDependencies
-const MINUTES = 10
+/** How long a social transaction and the browser session state that carries it stay valid. */
+export const socialStateLifetimeMs = 10 * 60 * 1000
 export const calculateSocialExpiry = (client: DialectSource) =>
-  sqlTimestamp(client, DateTime.utc().plus({ minutes: MINUTES }))
+  sqlTimestamp(client, DateTime.utc().plus({ milliseconds: socialStateLifetimeMs }))
 export const readSqlTimestamp = (client: DialectSource) => sqlTimestamp(client, DateTime.utc())
 
 export function listEnabledSocialProviders(config: ResolvedConfig): SocialProviderName[] {
