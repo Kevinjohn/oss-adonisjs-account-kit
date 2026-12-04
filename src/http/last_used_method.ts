@@ -18,8 +18,8 @@ export async function readManagedMethod(context: HttpContext, extension: Managed
 }
 
 /**
- * The built-in server-session hint, kept across a sign-out that clears the session. Only allowlisted
- * values survive, and a session that cannot be read or written never fails the sign-out.
+ * The built-in server-session hint, kept across a logout that clears the session. Only allowlisted
+ * values survive, and a session that cannot be read or written never fails the logout.
  */
 export function carryManagedMethodAcross(
   session: { get(key: string): unknown; put(key: string, value: string): void },
@@ -36,7 +36,7 @@ export function carryManagedMethodAcross(
   try {
     session.put(methodKey, method)
   } catch {
-    // The hint is a visitor preference; losing it cannot fail the sign-out.
+    // The hint is a visitor preference; losing it cannot fail the logout.
   }
 }
 

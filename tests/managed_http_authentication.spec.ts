@@ -392,7 +392,7 @@ test.group('managed HTTP dispatch', () => {
     assert.isFalse(loggedIn)
   })
 
-  test('package sign-out keeps the last-used-method hint for the signed-out visitor', async ({
+  test('a managed logout keeps the last-used-method hint for the signed-out visitor', async ({
     assert,
   }) => {
     const { router, routes, context } = fakeManagedHttp()

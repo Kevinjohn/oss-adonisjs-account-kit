@@ -119,13 +119,11 @@ export function signInLabel(context: HttpContext): string | undefined {
  * Never the message, stack or cause, which can carry submitted values.
  */
 export function describeFailure(error: unknown): string {
-  if (error && typeof error === 'object') {
-    const code = (error as { code?: unknown }).code
-    if (typeof code === 'string' && /^[\w.:-]{1,100}$/.test(code)) return code
-    const name = (error as { constructor?: { name?: unknown } }).constructor?.name
-    if (typeof name === 'string' && /^[\w$]{1,100}$/.test(name)) return name
-  }
-  return typeof error
+  if (!error || typeof error !== 'object') return typeof error
+  const code = (error as { code?: unknown }).code
+  if (typeof code === 'string' && /^[\w.:-]{1,100}$/.test(code)) return code
+  const name = (error as { constructor?: { name?: unknown } }).constructor?.name
+  return typeof name === 'string' && /^[\w$]{1,100}$/.test(name) ? name : 'object'
 }
 
 /**
