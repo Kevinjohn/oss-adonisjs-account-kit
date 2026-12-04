@@ -86,11 +86,12 @@ function assertSafeRegistrationMapping(
  * The loader runs only when an adapter operation needs the model, so application models
  * are never imported as a package side effect.
  *
- * On SQLite, `email_verified_at` is written the way Lucid writes every model `DateTime` column:
- * local wall time without an offset, read back in the process zone. This is intended. The SQL,
- * Drizzle and Prisma adapters write ISO 8601 UTC instead, so moving one SQLite users table from
- * this adapter to another needs a conversion of the stored values. The hour that repeats when
- * clocks go back is ambiguous in this encoding, as it is for every Lucid SQLite datetime.
+ * On SQLite, Lucid stores a `DateTime` column as the value's wall time without an offset and
+ * reads it back in the process zone, so this adapter converts `email_verified_at` to the process
+ * zone before saving, the encoding Lucid's own `autoCreate` and `autoUpdate` timestamps get. This
+ * is intended. The SQL, Drizzle and Prisma adapters write ISO 8601 UTC instead, so moving one
+ * SQLite users table from this adapter to another needs a conversion of the stored values. The
+ * hour that repeats when clocks go back is ambiguous in this encoding.
  *
  * @example
  * ```ts
@@ -316,10 +317,10 @@ class LucidUsersAdapterInstance<Model extends LucidModelRow> implements LucidUse
   }
 
   /**
-   * Lucid writes MySQL and SQLite timestamps as wall time without an offset. mysql2 with the
-   * required `timezone: 'Z'` reads MySQL back as UTC; Lucid reads SQLite back in the process
-   * zone, so SQLite gets local wall time, matching Lucid's own encoding for every model column.
-   * See `createLucidAdapter` for what that means when switching adapters over one SQLite table.
+   * Lucid writes MySQL and SQLite timestamps as the value's wall time without an offset. mysql2
+   * with the required `timezone: 'Z'` reads MySQL back as UTC; Lucid reads SQLite back in the
+   * process zone, so SQLite gets local wall time. See `createLucidAdapter` for what that means
+   * when switching adapters over one SQLite table.
    */
   markEmailVerified: LucidUsersAdapter['markEmailVerified'] = async (id, at, trx) => {
     await this.#updateUser(id, trx, (user) => {
