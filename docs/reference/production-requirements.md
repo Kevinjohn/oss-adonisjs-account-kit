@@ -10,6 +10,9 @@ Production support is limited to the tested points and declared peer ranges in
 Lucid 22.4.2 or later in the 22.x line, Limiter 3, and Luxon 3. PostgreSQL and SQLite are
 supported, and MySQL 8.4 is experimental, with the schema and connection requirements listed there. Use the same database and
 schema across application instances.
+On SQLite, password logins and every authenticated request take the application-wide writer lock
+([password verification under the account lock](../guide/adapters.md#password-verification-under-the-account-lock)):
+run one application process per SQLite file and size the login throttles for it.
 
 The setup command needs the optional TypeScript parser to inspect application source: TypeScript
 5.9.3 or newer in major version 5, or 6.0.3 or newer in major version 6. Install it for setup with

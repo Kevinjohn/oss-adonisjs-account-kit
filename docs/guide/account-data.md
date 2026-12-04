@@ -128,6 +128,11 @@ The document, version 1 (timestamps are ISO 8601 UTC strings):
   hook. Returning `undefined` or a value JSON cannot represent fails the export before it commits.
 - The export never contains password hashes, token hashes, provider tokens, provider `meta`,
   magic sign-in links, or in-flight social sign-in state.
+- The export reads only what the current configuration exposes. Rows kept from a previous
+  authentication strategy or a disabled capability, such as access tokens after a switch to
+  sessions or signed-in devices without `sessionManagement`, are deleted with the account but not
+  exported. Deleting old access tokens needs an `authentication` config that still names their
+  table and type.
 - Export publishes no lifecycle event.
 
 The export includes invitations sent by the account that have yet to expire. Pending proof fields

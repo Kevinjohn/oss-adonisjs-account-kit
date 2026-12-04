@@ -24,6 +24,13 @@ export class TransactionManager {
   /**
    * Run database work in a package transaction. Send notifications after it resolves.
    *
+   * When the writes commit and a later step fails, `run` throws `E_ACCOUNT_KIT_POST_COMMIT` and does
+   * not return the callback's value. This is intended: the error carries no result, so a committed
+   * result is never mistaken for a rolled-back one. To keep the value, assign it from inside the
+   * callback (each retry overwrites it, so it holds the final attempt's value) and read it only after
+   * `error instanceof E_ACCOUNT_KIT_POST_COMMIT`. A rollback can also leave it assigned.
+   *
+   * @throws {E_ACCOUNT_KIT_POST_COMMIT} When the writes committed and a step after the commit failed.
    * @throws {AggregateError} When transaction work and cleanup both fail, or multiple cleanup steps fail.
    *
    * @example
@@ -31,6 +38,25 @@ export class TransactionManager {
    * await transactions.run(async (trx) => {
    *   await trx.from('users').where('id', userId).update({ display_name: 'Sam Example' })
    * })
+   * ```
+   *
+   * @example
+   * ```ts
+   * import { randomUUID } from 'node:crypto'
+   * import { E_ACCOUNT_KIT_POST_COMMIT } from '@kevinjohn/adonisjs-account-kit/errors'
+   *
+   * let membershipId: string | undefined
+   * try {
+   *   membershipId = await transactions.run(async (trx) => {
+   *     const id = randomUUID()
+   *     await trx.table('memberships').insert({ id, user_id: userId })
+   *     membershipId = id
+   *     return id
+   *   })
+   * } catch (error) {
+   *   if (!(error instanceof E_ACCOUNT_KIT_POST_COMMIT)) throw error
+   *   // The insert committed; membershipId holds the final attempt's value.
+   * }
    * ```
    */
   run<T>(callback: (trx: Trx) => Promise<T>): Promise<T> {

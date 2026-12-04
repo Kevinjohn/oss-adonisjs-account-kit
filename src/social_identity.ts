@@ -41,7 +41,11 @@ import type {
 
 export { consumeSocialSensitiveProof }
 
-/** Obtain the external authorization URL, discarding the state if provider setup fails. */
+/**
+ * Obtain the external authorization URL, discarding the state if provider setup fails.
+ *
+ * @throws {AggregateError} If creating the URL fails and discarding the state then fails too; the URL error comes first, the cleanup error second.
+ */
 async function authorizationWithState(
   deps: Dependencies,
   state: string,
