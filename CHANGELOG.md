@@ -11,6 +11,7 @@
 - Advance the stored credential revision on a `credentials_changed_at` column without fractional seconds, so a sign-in issued between two changes in the same second is no longer kept.
 - Keep the original login outcome and the `minRequestMs` floor when the limiter store fails during login bookkeeping. The failure is logged on `NODE_DEBUG=account-kit:login-throttle`.
 - Log why breached-password screening gave no answer on `NODE_DEBUG=account-kit:breached-password`, in both failure modes.
+- Throw `E_ACCOUNT_KIT_INVALID_CONFIGURATION` when an access-token id is not a positive safe integer, instead of listing or revoking sign-ins with `NaN` or rounded ids.
 
 ## 0.16.0 - 2026-12-02
 
