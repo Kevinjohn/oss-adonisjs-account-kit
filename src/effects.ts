@@ -44,7 +44,11 @@ export function createLifecycleEffect(
   return observer(() => config.onLifecycleNotification?.(event))
 }
 
-/** Await a package transaction; a committed fault still yields its result. */
+/**
+ * Await a package transaction; a committed fault still yields its result.
+ *
+ * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+ */
 export async function settleCommitted<T>(
   pending: Promise<T>
 ): Promise<{ value: T; fault?: InstanceType<typeof E_ACCOUNT_KIT_POST_COMMIT> }> {
