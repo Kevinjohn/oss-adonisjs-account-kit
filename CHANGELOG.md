@@ -6,6 +6,7 @@
 
 - Record the target choices in `config/account_kit_setup.pending.json` while setup applies. After an interrupted apply, other choices and `--check` report a blocking diagnostic naming the command that finishes it, and interactive setup offers the recorded choices.
 - Check the migration directory again under the apply lock, so setup refuses to write a migration that a same-name file added after planning already provides.
+- Leave the default `set-password` email verification completion mode out of saved setup choices, so Account Kit 0.16.0 can still read them. Unsupported-field and version errors say the file may come from a newer Account Kit.
 
 ## 0.16.0 - 2026-12-02
 

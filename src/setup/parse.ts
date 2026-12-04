@@ -9,6 +9,9 @@ import { DateTime } from 'luxon'
 import { expiresAt } from '../ttl.ts'
 import { socialProviderNames } from '../social_providers.ts'
 
+/** Unknown fields and versions are what an older reader sees in a file a newer release wrote. */
+const newerFileHint = 'the file may come from a newer Account Kit; rerun setup'
+
 function record(
   input: unknown,
   path: string,
@@ -20,7 +23,7 @@ function record(
   const value = input as Record<string, unknown>
   for (const key of Object.keys(value)) {
     if (!keys.includes(key) && !optional.includes(key))
-      throw new InvalidArgumentsException(`${path}.${key}: unsupported field`)
+      throw new InvalidArgumentsException(`${path}.${key}: unsupported field; ${newerFileHint}`)
   }
   for (const key of keys) {
     if (!(key in value))
@@ -152,7 +155,9 @@ function assertMailChoices(input: unknown): void {
         key
       )
     )
-      throw new InvalidArgumentsException(`mail.destinations.${key}: unsupported field`)
+      throw new InvalidArgumentsException(
+        `mail.destinations.${key}: unsupported field; ${newerFileHint}`
+      )
     assertString(value, `mail.destinations.${key}`)
   }
 }
@@ -287,7 +292,8 @@ export function parseSetupChoices(input: unknown): ParsedSetupChoices {
   assertString(root.mode, 'mode')
   if (!(setupModes as readonly string[]).includes(root.mode as string))
     throw new InvalidArgumentsException('mode: choose services or managed')
-  if (root.version !== 1) throw new InvalidArgumentsException('version: expected 1')
+  if (root.version !== 1)
+    throw new InvalidArgumentsException(`version: expected 1; ${newerFileHint}`)
   assertString(root.routePrefix, 'routePrefix')
   const { user, fields } = parseUser(root.user)
   assertAuthenticationChoices(root.authentication)
@@ -295,6 +301,11 @@ export function parseSetupChoices(input: unknown): ParsedSetupChoices {
   assertPolicyChoices(root.policy)
   assertSocialChoices(root.social)
   const choices = { ...root, user } as SetupChoices
+  // `set-password` is the runtime default; storing it would stop 0.16.0 reading the file.
+  if (choices.policy.emailVerificationCompletionMode === 'set-password') {
+    choices.policy = { ...choices.policy }
+    delete choices.policy.emailVerificationCompletionMode
+  }
   return fields.length
     ? { kind: 'legacy-user-fields', choices, fields }
     : { kind: 'valid', choices }

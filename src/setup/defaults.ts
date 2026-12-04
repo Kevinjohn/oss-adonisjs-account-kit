@@ -64,7 +64,6 @@ export function buildDefaultSetupChoices(): SetupChoices {
       },
       verificationRequired: true,
       unverifiedActions: ['logout', 'verificationResend', 'passwordReset'],
-      emailVerificationCompletionMode: 'set-password',
       invitationPermissionHook: false,
       accessRestrictionHook: false,
     },

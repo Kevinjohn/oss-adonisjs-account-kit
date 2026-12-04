@@ -8,9 +8,15 @@ export const savedSetupChoicesPath = 'config/account_kit_setup.json'
 /** The choices an unfinished apply is publishing; setup deletes it once the saved choices are written. */
 export const pendingSetupChoicesPath = 'config/account_kit_setup.pending.json'
 
-/** The persisted form of the saved and pending choices files. */
+/**
+ * The persisted form of the saved and pending choices files. The default completion mode is
+ * omitted so Account Kit 0.16.0, which rejects that field, can still read the file.
+ */
 export function serializeSetupChoices(choices: SetupChoices): string {
-  return `${JSON.stringify(choices, null, 2)}\n`
+  const policy = { ...choices.policy }
+  if (policy.emailVerificationCompletionMode === 'set-password')
+    delete policy.emailVerificationCompletionMode
+  return `${JSON.stringify({ ...choices, policy }, null, 2)}\n`
 }
 
 export function addChange(
