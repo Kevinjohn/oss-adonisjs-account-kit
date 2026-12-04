@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- `account-kit:setup` reports when `defineCommands` excludes `account-kit:retirement-impact`, the command it needs to check login retirement, instead of a generic start failure.
+
 ## 0.16.0 - 2026-12-02
 
 ### Added

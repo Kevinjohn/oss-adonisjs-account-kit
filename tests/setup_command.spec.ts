@@ -518,6 +518,30 @@ test.group('setup Ace command', (group) => {
     assert.isNotNull(state.existingChoices?.authentication)
   })
 
+  test('Ace explains a retirement inventory command excluded by defineCommands', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    await writeFile(join(root, 'config/account_kit_setup.json'), `${JSON.stringify(choices)}\n`)
+    choices.authentication = null
+    choices.managed = []
+    const input = join(root, 'retire.json')
+    await writeFile(input, `${JSON.stringify(choices)}\n`)
+    const ignitor = new IgnitorFactory()
+      .withCoreProviders()
+      .withCoreConfig()
+      .merge({ rcFileContents: { commands: [async () => new ListLoader([SetupAccountKit])] } })
+      .create(pathToFileURL(`${root}/`))
+    const outcome = await runSetup(ignitor, [`--input=${input}`, '--apply'])
+    assert.equal(outcome.exitCode, 1)
+    assert.isNull(outcome.reports[0].retirementImpact)
+    assert.include(
+      outcome.warnings,
+      'account-kit:retirement-impact is excluded by defineCommands; setup needs it to check login retirement'
+    )
+    assert.notInclude(await readdir(join(root, 'config')), 'account_kit.ts')
+  })
+
   test('Ace checks live password and social retirement when saved choices are missing or invalid')
     .with([{ saved: undefined }, { saved: '{ malformed json' }])
     .run(async ({ assert }, { saved }) => {
