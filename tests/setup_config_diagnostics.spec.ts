@@ -102,10 +102,16 @@ test.group('setup config diagnostics', (group) => {
       "export default { csrf: { enabled: env.get('ACCOUNT_KIT_AUTH_STRATEGY') === 'session' } }\n"
     )
     const plan = await planSetup(choices, await inspectSetup(root))
-    assert.isTrue(
-      plan.diagnostics.some(
-        (item) => item.field === 'config/shield.ts' && item.severity === 'action'
-      )
+    assert.deepEqual(
+      plan.diagnostics
+        .filter((item) => item.field === 'config/shield.ts')
+        .map(({ severity, message }) => [severity, message]),
+      [
+        [
+          'action',
+          'Verify that Shield csrf.enabled resolves true at runtime for the selected session guard',
+        ],
+      ]
     )
     assert.isFalse(plan.readiness.externalConfigured)
     assert.isTrue(plan.prerequisites.some((item) => item.includes('CSRF-protected POST')))
