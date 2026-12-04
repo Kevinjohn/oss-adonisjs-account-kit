@@ -133,7 +133,7 @@ async function deleteSignIns(
   return ids
 }
 
-export function createSignInRegistry(deps: Pick<ServiceDependencies, 'config' | 'db'>) {
+export function createSignInManagement(deps: Pick<ServiceDependencies, 'config' | 'db'>) {
   /**
    * Authenticate the caller and run `mutate` in one transaction under the account lock.
    *
