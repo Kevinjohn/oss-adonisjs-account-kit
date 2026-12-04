@@ -57,8 +57,13 @@ test.group('accountKitSessionGuard', (group) => {
   }
 
   /** A request whose session holds `data`, with `ctx.auth` over the guard. */
-  async function request(data: Record<string, unknown>, http = fakeManagedHttp().context()) {
-    const factory = await accountKitSessionGuard({ provider }).resolver('web', kit.app)
+  async function request(
+    data: Record<string, unknown>,
+    http = fakeManagedHttp().context(),
+    name = 'web',
+    app = kit.app
+  ) {
+    const factory = await accountKitSessionGuard({ provider }).resolver(name, app)
     const { context, config } = await protectedContext()
     const values = new Map(Object.entries(data))
     const session = {
@@ -244,8 +249,29 @@ test.group('accountKitSessionGuard', (group) => {
 
     let regenerated = 0
     Object.assign(stale.session, { regenerate: () => regenerated++ })
-    assert.deepEqual(await logout(ctx), { status: 204 })
-    assert.isTrue(stale.guard.isLoggedOut)
+    const emitter = (await kit.app.container.make('emitter')) as unknown as Pick<
+      Emitter<SessionGuardEvents<AccountUser>>,
+      'on' | 'off'
+    >
+    let failures = 0
+    const recordFailure = () => void failures++
+    emitter.on('session_auth:authentication_failed', recordFailure)
+    try {
+      assert.deepEqual(await logout(ctx), { status: 204 })
+      assert.isTrue(stale.guard.isLoggedOut)
+      const seen = failures
+      // The signed-out guard fails through `@adonisjs/auth` without a second failure event.
+      await assert.rejects(
+        () => stale.guard.authenticate(),
+        errors.E_UNAUTHORIZED_ACCESS,
+        'Invalid or expired user session'
+      )
+      assert.isFalse(await stale.guard.check())
+      assert.isTrue(stale.guard.isLoggedOut)
+      assert.equal(failures, seen)
+    } finally {
+      emitter.off('session_auth:authentication_failed', recordFailure)
+    }
     assert.equal(stale.values.size, 0)
     assert.equal(regenerated, 1)
 
@@ -253,6 +279,42 @@ test.group('accountKitSessionGuard', (group) => {
     const repeat = await logout(cleared.ctx)
     assert.propertyVal(repeat, 'status', 401)
     assert.equal(repeat.body?.errors[0].code, 'E_INVALID_CREDENTIALS')
+  })
+
+  test('with the capability turned off a revoked handle still fails and a live one passes', async ({
+    assert,
+  }) => {
+    const { user, session: kept } = await signedIn()
+    const second = await request({})
+    const { session: revoked } = await second.guard.authenticateAsClient(user)
+    const tracked = await kit.app.container.make('account_kit.manager')
+    const current = (session: Record<string, unknown>) => ({
+      userId: user.id,
+      revision: null,
+      sessionHandle: session.accountKitSession as string,
+    })
+    assert.deepEqual(
+      await tracked.authentication.sessions.revokeOthers({ current: current(kept) }),
+      {
+        count: 1,
+      }
+    )
+    const { account } = makeService(kit, { authentication: { strategy: 'session', guard: 'web' } })
+    const untracked = Object.create(kit.app, {
+      container: {
+        value: Object.create(kit.app.container, {
+          make: {
+            value: (key: unknown) =>
+              key === 'account_kit.manager' ? account : kit.app.container.make(key as never),
+          },
+        }),
+      },
+    }) as typeof kit.app
+    const stale = await request(revoked!, undefined, 'web', untracked)
+    await assert.rejects(() => stale.auth.authenticateUsing(['web']), errors.E_UNAUTHORIZED_ACCESS)
+    const live = await request(kept, undefined, 'web', untracked)
+    await live.auth.authenticateUsing(['web'])
+    assert.equal(live.auth.user?.id, user.id)
   })
 
   test('administrative revocation also ends an untracked browser session', async ({ assert }) => {
@@ -293,6 +355,63 @@ test.group('accountKitSessionGuard', (group) => {
     denied.add(user.id)
     const { guard } = await request({})
     await assert.rejects(() => guard.authenticateAsClient(user), E_INVALID_CREDENTIALS)
+    assert.lengthOf(await kit.db.from('account_sessions').where('user_id', user.id), 0)
+  })
+
+  test('authenticateAsClient and revokeCredential refuse a guard other than the configured one', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit)
+    const expected = 'account_kit: expected web session guard'
+    const misnamed = await request({}, fakeManagedHttp().context(), 'session')
+    await assert.rejects(() => misnamed.guard.authenticateAsClient(user), expected)
+    assert.lengthOf(await kit.db.from('account_sessions').where('user_id', user.id), 0)
+
+    const { user: signedUser, session } = await signedIn()
+    const signed = await request(session)
+    const current = await signed.guard.current()
+    const account = await kit.app.container.make('account_kit.manager')
+    let terminated = 0
+    await assert.rejects(
+      () =>
+        account.authentication.revokeCredential(
+          { strategy: 'session', name: 'session', terminate: async () => void terminated++ },
+          undefined,
+          current
+        ),
+      expected
+    )
+    assert.equal(terminated, 0)
+    assert.lengthOf(await kit.db.from('account_sessions').where('user_id', signedUser.id), 1)
+    // A bare guard carries nothing to check and still revokes, as before.
+    await account.authentication.revokeCredential(
+      { terminate: async () => void terminated++ },
+      undefined,
+      current
+    )
+    assert.equal(terminated, 1)
+    assert.lengthOf(await kit.db.from('account_sessions').where('user_id', signedUser.id), 0)
+
+    const config = kit.app.config.get('account_kit')
+    kit.app.config.set(
+      'account_kit',
+      defineConfig(
+        makeConfig({
+          users: makeUsersAdapter(kit.db, kit.hash),
+          enabled: ['sessionManagement'],
+          authentication: { strategy: 'access_tokens', guard: 'web' },
+        })
+      )
+    )
+    try {
+      const tokens = await request({})
+      await assert.rejects(
+        () => tokens.guard.authenticateAsClient(user),
+        'account_kit: expected web access_tokens guard'
+      )
+    } finally {
+      kit.app.config.set('account_kit', config)
+    }
     assert.lengthOf(await kit.db.from('account_sessions').where('user_id', user.id), 0)
   })
 

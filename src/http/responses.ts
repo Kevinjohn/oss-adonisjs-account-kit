@@ -7,7 +7,6 @@ export { buildProofHeaders } from './proof_headers.ts'
 
 export {
   mapManagedErrorResponse,
-  negotiate,
   negotiateRequest,
   type ManagedErrorResponse,
   type ManagedMessage,

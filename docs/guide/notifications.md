@@ -72,8 +72,9 @@ Production readiness requires a real transport and destinations for all enabled 
 
 `backendOrigin` is the public backend URL; `appFrontendUrl` is the public browser URL. Both may
 contain a base path, which is preserved. Destinations are relative paths below
-`appFrontendUrl`. Request `Host` and forwarded headers never supply these values. Public
-production origins must be HTTPS; HTTP is accepted only for loopback development. Configure
+`appFrontendUrl`. The configuration refuses to load when an enabled capability needs a destination
+that `createActionUrls` lacks. Request `Host` and forwarded headers never supply these values.
+Public production origins must be HTTPS; HTTP is accepted only for loopback development. Configure
 trusted proxies by their known addresses and verify secure cookies under TLS termination in the
 consuming application. Forwarded headers alone do not prove a request is secure.
 The generated URLs contain bearer proofs. Redact their path and query at the browser frontend,

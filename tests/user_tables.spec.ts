@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { test } from '@japa/runner'
 import { migrationNames, migrationTemplateData } from '../configure.ts'
-import { exportedUserColumns, omittedUserColumns } from '../src/account_export_coverage.ts'
 import { userOwnedRows } from '../src/user_rows.ts'
+import { exportedUserColumns, omittedUserColumns } from './helpers/account_export_coverage.ts'
 import { userTables } from './helpers/test_rows.ts'
 
 /**
@@ -68,14 +68,15 @@ test.group('user-keyed table lists', () => {
     assert,
   }) => {
     const migrated = await migratedUserColumns()
-    const classified = [...exportedUserColumns, ...omittedUserColumns.map(({ column }) => column)]
+    const exported = exportedUserColumns.map(({ column }) => column)
+    const classified = [...exported, ...omittedUserColumns.map(({ column }) => column)]
     assert.includeMembers(
       classified,
       migrated,
-      'src/account_export_coverage.ts must list every migrated user column as exported or omitted with a reason'
+      'tests/helpers/account_export_coverage.ts must list every migrated user column as exported or omitted with a reason'
     )
     for (const { column, reason } of omittedUserColumns) {
-      assert.notInclude(exportedUserColumns, column, `${column} is both exported and omitted`)
+      assert.notInclude(exported, column, `${column} is both exported and omitted`)
       assert.isNotEmpty(reason, `${column} needs a reason`)
     }
   })
