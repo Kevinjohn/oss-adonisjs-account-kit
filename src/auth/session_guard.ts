@@ -9,7 +9,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { ApplicationService, ConfigProvider } from '@adonisjs/core/types'
 import { requireAccountAccessDecision } from '../account_access_decision.ts'
 import { buildAccountProjection } from '../account_projection.ts'
-import { requireAuthentication } from '../authentication_config.ts'
+import { requireConfiguredGuard } from '../authentication_config.ts'
 import { establishCredential } from '../credential_issuance.ts'
 import { revision } from '../credential_revision.ts'
 import { lockUser, transaction } from '../db.ts'
@@ -147,11 +147,8 @@ export class AccountKitSessionGuard<
       case 'authenticated':
         return Promise.resolve(this.#state.user)
       case 'unauthenticated':
-        return Promise.reject(
-          new errors.E_UNAUTHORIZED_ACCESS('Invalid or expired user session', {
-            guardDriverName: this.driverName,
-          })
-        )
+        // Both routes here clear `this.user`, so the base guard raises its own error.
+        return Promise.resolve().then(() => this.getUserOrFail())
       case 'idle':
       case 'failed': {
         // Publish the attempt before the native guard emits its attempted event.
@@ -249,7 +246,7 @@ export class AccountKitSessionGuard<
     const config = await resolveAccountKitConfig(this.#app)
     if (!config) throw new RuntimeException('Account Kit is missing config/account_kit.ts')
     const deps = { config, db: await this.#app.container.make('lucid.db') }
-    const auth = requireAuthentication(deps.config)
+    const auth = requireConfiguredGuard(deps.config, { strategy: 'session', name: this.#name })
     const verified = await transaction(deps.db, async (trx) => {
       await lockUser(trx, deps.config, userId)
       const account = await deps.config.users.findById(userId, trx)
