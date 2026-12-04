@@ -3,7 +3,7 @@ import { environmentOverrides } from './environment_overrides.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { BaseCommand, flags } from '@adonisjs/core/ace'
+import { BaseCommand, errors, flags } from '@adonisjs/core/ace'
 import { inspectSetup } from '../src/setup/inspect.ts'
 import { planParsedSetup } from '../src/setup/plan.ts'
 import { applySetup } from '../src/setup/apply.ts'
@@ -110,14 +110,19 @@ export default class SetupAccountKit extends BaseCommand {
         ]
       )
       if (inventory.failure || !inventory.impact) {
-        writeWarning(this, 'Read-only account inventory could not query the application database')
+        writeWarning(
+          this,
+          'Read-only account inventory could not complete; verify Account Kit configuration and database access'
+        )
         return { retirementImpact: null, runtimeInventoryUnavailable: true }
       }
       return { retirementImpact: inventory.impact, runtimeInventoryUnavailable: false }
-    } catch {
+    } catch (error) {
       writeWarning(
         this,
-        'Read-only account inventory could not start; login retirement remains blocked'
+        error instanceof errors.E_COMMAND_NOT_FOUND
+          ? 'account-kit:retirement-impact is excluded by defineCommands; setup needs it to check login retirement'
+          : 'Read-only account inventory could not start; the application may have failed to boot. Run any booting ace command to see the cause, commonly a missing required environment variable. Login retirement remains blocked'
       )
       return { retirementImpact: null, runtimeInventoryUnavailable: true }
     }

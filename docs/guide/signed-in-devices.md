@@ -27,6 +27,10 @@ Run `node ace configure @kevinjohn/adonisjs-account-kit` and `node ace migration
   sliding idle expiry alone. Access tokens keep their guard's expiry.
 - With the session strategy, turning the capability on signs out every existing browser session
   once: those sessions have no sign-in record, and `current` rejects them.
+- Turning the capability off signs no one out. Sessions signed in while it was on still carry
+  their handle, and `current` keeps checking it against `account_sessions`: a revoked or expired
+  sign-in stays out, a live one keeps working, and signing out still deletes its row. New sign-ins carry no handle. Keep the table
+  while such sessions may exist; if it is dropped, those sessions are rejected and sign in again.
 
 ## Service API
 
@@ -102,7 +106,8 @@ provisional until the outer transaction commits. If revocation rejects, roll bac
 Observer failures throw `E_ACCOUNT_KIT_POST_COMMIT` from the revocation call when it owns the
 transaction, or from `TransactionManager.run` when you use its transaction. For a transaction
 created directly by Lucid, enable `NODE_DEBUG=account-kit:transaction` to see a diagnostic
-when a revocation observer fails. Remaining after-commit callbacks still run.
+when a revocation observer fails. It names the error's `code` or class, never its message. Remaining
+after-commit callbacks still run.
 
 ### Rows bound to a sign-in
 
