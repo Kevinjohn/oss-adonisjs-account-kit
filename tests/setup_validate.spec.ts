@@ -595,4 +595,36 @@ test.group('setup choice validation', (group) => {
       )
     })
   })
+  test('confirm-only verification with reachable registration advises passwordReset', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      choices.features = ['authentication', 'registration', 'emailVerification']
+      choices.managed = []
+      choices.policy.registration = 'open'
+      choices.policy.emailVerificationCompletionMode = 'confirm-only'
+      const advice = async () =>
+        (await planSetup(choices, state)).diagnostics.filter(({ message }) =>
+          message.startsWith('Confirm-only verification keeps the password set at signup')
+        )
+      const [diagnostic, ...rest] = await advice()
+      assert.deepEqual(rest, [])
+      assert.equal(diagnostic?.field, 'features')
+      assert.equal(diagnostic?.severity, 'action')
+
+      choices.policy.registration = 'application'
+      assert.lengthOf(await advice(), 1)
+
+      choices.policy.registration = 'closed'
+      assert.deepEqual(await advice(), [])
+
+      choices.policy.registration = 'open'
+      choices.features.push('passwordReset')
+      assert.deepEqual(await advice(), [])
+
+      choices.features.pop()
+      choices.policy.emailVerificationCompletionMode = 'set-password'
+      assert.deepEqual(await advice(), [])
+    })
+  })
 })
