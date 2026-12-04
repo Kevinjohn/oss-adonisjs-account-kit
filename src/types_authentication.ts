@@ -75,7 +75,7 @@ export interface CurrentAccount {
   email: string
   /** An address waiting for confirmation, or null. */
   unverifiedEmail: string | null
-  /** False for an account that signs in only through a social provider. */
+  /** False when the account has no local password (social-only, or email-first before it sets one). */
   hasPassword: boolean
   /** False for an unclaimed account. True can include an unconfirmed address. */
   active: boolean

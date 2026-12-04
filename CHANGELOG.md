@@ -5,6 +5,9 @@
 ### Fixed
 
 - Check every package table before pruning. `account-kit:prune` reports a missing table as `Table missing` and `maintenance.prune` counts it as zero; both prune the other tables instead of failing partway through the run.
+- Return `verification_required` when a social sign-in retry for an unactivated account hits the activation resend limit, instead of a committed follow-up failure.
+- Pass an `AggregateError` from activation after social signup on unchanged instead of wrapping it as `E_ACCOUNT_KIT_POST_COMMIT`. When activation's transaction work and its rollback both fail after the signup committed, the managed route answers 500 instead of 202 `{ committed: true }`; signing in again resends the activation.
+- Accept a social link callback whose current account ID is a numeric string for an integer user ID.
 
 ## 0.16.0 - 2026-12-02
 
