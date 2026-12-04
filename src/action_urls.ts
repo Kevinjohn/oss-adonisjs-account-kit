@@ -63,6 +63,11 @@ export class ActionUrls implements UrlCallbacks {
     return { value: backendOrigin, setting: backendOriginSetting }
   }
 
+  /** Whether `urls` is an `ActionUrls` built without a destination for `name`; other callbacks never are. */
+  static lacksDestination(urls: unknown, name: keyof UrlCallbacks): boolean {
+    return urls instanceof ActionUrls && urls.#options.destinations[name] === undefined
+  }
+
   constructor(options: ActionUrlOptions) {
     this.#options = options
     const { backendOrigin, backendOriginSetting } = options

@@ -519,4 +519,3 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
     success: noContent,
   },
 }
-export { buildSharedSchemas } from './openapi_components.ts'
