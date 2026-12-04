@@ -131,7 +131,11 @@ export interface CurrentAccountInput {
   revision?: string | null
   /** Trusted identifier from the authenticated access-token guard. Mandatory for token guards. */
   tokenId?: UserId
-  /** Session sign-in handle the guard stored at login. Mandatory for session guards with `sessionManagement`. */
+  /**
+   * Session sign-in handle the guard stored at login. Mandatory for session guards with
+   * `sessionManagement`; when present it is checked against its sign-in record even with the
+   * capability off.
+   */
   sessionHandle?: string
 }
 

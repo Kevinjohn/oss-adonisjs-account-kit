@@ -72,7 +72,12 @@ async function requireCurrentAccountAndSession(
       input.revision !== (await revision(trx, deps.config, input.userId))
     )
       throw new E_ACCOUNT_KIT_INVALID_SESSION()
-    if (isSessionTrackingEnabled(deps.config))
+    const tracked = isSessionTrackingEnabled(deps.config)
+    // A handle issued while tracking was on is still checked after it is turned off, so revoked
+    // and expired sign-ins stay out. Without the registry table it fails closed.
+    if (!tracked && input.sessionHandle !== undefined && !(await trx.schema.hasTable(sessionTable)))
+      throw new E_ACCOUNT_KIT_INVALID_SESSION()
+    if (tracked || input.sessionHandle !== undefined)
       session = await requireLiveSession(
         trx,
         input.userId,

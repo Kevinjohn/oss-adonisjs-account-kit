@@ -7,7 +7,9 @@ import {
 } from '../src/errors.ts'
 import { pruneExpired } from '../src/maintenance.ts'
 import ManagedAccountMiddleware from '../src/http/managed_account_middleware.ts'
-import { fakeManagedHttp } from './helpers/managed_http_fakes.ts'
+import { createManagedGuard } from '../src/http/guard.ts'
+import { fakeAuthenticator, fakeManagedHttp } from './helpers/managed_http_fakes.ts'
+import { protectedContext } from './helpers/protected_context.ts'
 import { hashToken } from '../src/tokens.ts'
 import type { AccountKitConfig, CurrentAccountInput, UserId } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
@@ -104,6 +106,84 @@ test.group('session registry', (group) => {
     assert.lengthOf(await kit.db.from('account_sessions'), 0)
     const plain = await account.authentication.current({ userId: user.id, revision: null })
     assert.equal(plain.id, user.id)
+  })
+
+  test('turning the capability off keeps checking the handles sessions still carry', async ({
+    assert,
+    cleanup,
+  }) => {
+    const user = await insertUser(kit)
+    const { account: tracked } = service()
+    const kept = await login(tracked)
+    const revoked = await login(tracked)
+    assert.deepEqual(
+      await tracked.authentication.sessions.revokeOthers({ current: kept.input(user.id) }),
+      {
+        count: 1,
+      }
+    )
+    const { account } = makeService(kit, {
+      authentication: { strategy: 'session', guard: 'web' },
+      minRequestMs: 0,
+    })
+    await assert.rejects(
+      () => account.authentication.current(revoked.input(user.id)),
+      E_ACCOUNT_KIT_INVALID_SESSION
+    )
+    await assert.rejects(
+      () => account.authentication.withCurrent(revoked.input(user.id), async () => {}),
+      E_ACCOUNT_KIT_INVALID_SESSION
+    )
+    assert.propertyVal(await account.authentication.current(kept.input(user.id)), 'id', user.id)
+    const fresh = await login(account)
+    assert.deepEqual(fresh.input(user.id), { userId: user.id, revision: null })
+    assert.propertyVal(await account.authentication.current(fresh.input(user.id)), 'id', user.id)
+
+    // The managed session guard reads the handle from the session and forwards it.
+    const reader = createManagedGuard({
+      strategy: 'session',
+      name: 'web',
+      loadUser: async () => ({ findOrFail: async () => ({ id: user.id }) }),
+    })
+    const middleware = new ManagedAccountMiddleware({
+      kit: async () => account,
+      guard: reader,
+      active: false,
+    })
+    const browser = async (values: Record<string, unknown>) => {
+      const { context, config } = await protectedContext()
+      return Object.assign(context, {
+        auth: fakeAuthenticator({ id: user.id }),
+        session: { config, get: (key: string) => values[key] },
+      }) as never
+    }
+    const stored = (input: CurrentAccountInput) => ({
+      accountKitRevision: input.revision ?? '',
+      ...(input.sessionHandle ? { accountKitSession: input.sessionHandle } : {}),
+    })
+    await assert.rejects(
+      async () =>
+        middleware.handle(await browser(stored(revoked.input(user.id))), async () => {
+          assert.fail('revoked sign-in reached the next middleware')
+        }),
+      E_ACCOUNT_KIT_INVALID_SESSION
+    )
+    for (const live of [kept, fresh])
+      assert.equal(
+        await middleware.handle(await browser(stored(live.input(user.id))), async () => 'next'),
+        'next'
+      )
+
+    // Without the registry table a presented handle fails closed; a session without one passes.
+    await kit.db.connection().schema.renameTable('account_sessions', 'account_sessions_hidden')
+    cleanup(() =>
+      kit.db.connection().schema.renameTable('account_sessions_hidden', 'account_sessions')
+    )
+    await assert.rejects(
+      () => account.authentication.current(kept.input(user.id)),
+      E_ACCOUNT_KIT_INVALID_SESSION
+    )
+    assert.propertyVal(await account.authentication.current(fresh.input(user.id)), 'id', user.id)
   })
 
   test('missing, foreign and expired handles are rejected without deleting rows', async ({
