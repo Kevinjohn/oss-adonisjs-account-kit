@@ -122,7 +122,7 @@ export default class SetupAccountKit extends BaseCommand {
         this,
         error instanceof errors.E_COMMAND_NOT_FOUND
           ? 'account-kit:retirement-impact is excluded by defineCommands; setup needs it to check login retirement'
-          : 'Read-only account inventory could not start; login retirement remains blocked'
+          : 'Read-only account inventory could not start; the application may have failed to boot. Run any booting ace command to see the cause, commonly a missing required environment variable. Login retirement remains blocked'
       )
       return { retirementImpact: null, runtimeInventoryUnavailable: true }
     }
