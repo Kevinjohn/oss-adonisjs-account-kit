@@ -12,11 +12,14 @@ import {
 } from './ts_source.ts'
 import type * as TypeScript from 'typescript'
 
-/** The variable name in `env.get('NAME', ...)`, whatever the remaining arguments are. */
+/**
+ * The variable name in `env.get('NAME', ...)`, whatever the remaining arguments are, and the
+ * fallback when it is a string literal.
+ */
 function extractEnvironmentVariableName(
   source: SetupSource,
   expression: TypeScript.Expression
-): string | null {
+): { variable: string; fallback: string | null } | null {
   const envBinding = getDefaultImportName(source, '#start/env')
   if (
     !envBinding ||
@@ -27,7 +30,10 @@ function extractEnvironmentVariableName(
   )
     return null
   const variable = expression.arguments[0].text
-  return envName.test(variable) && variable.trim() === variable ? variable : null
+  const fallback = expression.arguments[1]
+  return envName.test(variable) && variable.trim() === variable
+    ? { variable, fallback: fallback && source.ts.isStringLiteral(fallback) ? fallback.text : null }
+    : null
 }
 
 /** A diagnostic-only classifier; it never authorizes automatic attestation. */
@@ -51,8 +57,9 @@ export async function inspectSelectedSessionStore(
   let name: string | null = null
   if (source.ts.isStringLiteral(store.initializer)) name = store.initializer.text
   else {
-    const variable = extractEnvironmentVariableName(source, store.initializer)
-    if (variable) name = await resolveSelectedEnvironment(root, variable, env)
+    const selector = extractEnvironmentVariableName(source, store.initializer)
+    if (selector)
+      name = (await resolveSelectedEnvironment(root, selector.variable, env)) ?? selector.fallback
   }
   if (!name) return { name: null, kind: null, configured: false }
   const storesName = getImportedBindingName(source, '@adonisjs/session', 'stores') ?? 'stores'

@@ -9,6 +9,7 @@ import { E_INVALID_CREDENTIALS } from './errors.ts'
 import type { AccountUser, ChangePasswordInput, ResolvedConfig, Trx, UserId } from './types.ts'
 import { hashToken } from './tokens.ts'
 import { readIsoTimestamp } from './timestamps.ts'
+import { isSQLiteDialect } from './transaction.ts'
 
 export async function revision(
   trx: Trx,
@@ -25,7 +26,11 @@ export async function revision(
 /** The caller's own sign-in that a self-service password change keeps. */
 export type KeptCredential = ChangePasswordInput['keepCurrent']
 
-/** Advance the revision under the account lock, even across changes in the same clock tick. */
+/**
+ * Advance the revision under the account lock, even across changes in the same clock tick. A
+ * column without fractional seconds can store the same value twice, so the stored value is read
+ * back and moved a whole second past the previous one when it did not advance.
+ */
 async function writeCredentialRevision(
   trx: Trx,
   config: ResolvedConfig,
@@ -34,15 +39,21 @@ async function writeCredentialRevision(
   const metadata = await requireUserMetadata(config)
   const table = metadata.table
   const previous = await revision(trx, config, userId)
-  const next = DateTime.fromMillis(Math.max(Date.now(), previous ? Date.parse(previous) + 1 : 0), {
-    zone: 'utc',
-  })
-  // MySQL's dialect format drops milliseconds, which the revision needs.
-  const value =
-    trx.dialect.name === 'better-sqlite3' || trx.dialect.name === 'mysql'
-      ? next.toFormat('yyyy-MM-dd HH:mm:ss.SSS')
-      : next.toFormat(trx.dialect.dateTimeFormat)
-  await trx.from(table).where('id', userId).update({ credentials_changed_at: value })
+  const previousMs = previous ? Date.parse(previous) : null
+  // The SQLite and MySQL dialect formats drop milliseconds, which the revision needs.
+  const format =
+    isSQLiteDialect(trx.dialect.name) || trx.dialect.name === 'mysql'
+      ? 'yyyy-MM-dd HH:mm:ss.SSS'
+      : trx.dialect.dateTimeFormat
+  const write = (ms: number) =>
+    trx
+      .from(table)
+      .where('id', userId)
+      .update({ credentials_changed_at: DateTime.fromMillis(ms, { zone: 'utc' }).toFormat(format) })
+  await write(Math.max(Date.now(), previousMs === null ? 0 : previousMs + 1))
+  if (previousMs === null) return
+  const stored = await revision(trx, config, userId)
+  if (stored === null || Date.parse(stored) <= previousMs) await write(previousMs + 1000)
 }
 
 /** Advance the revision and return the active strategy's count of sign-ins revoked. */

@@ -26,21 +26,21 @@ test.group('users migration', (group) => {
     return module.default
   }
 
-  test('SQLite older than 3.53 fails before any change with an upgrade hint', async ({
-    assert,
-  }) => {
-    const Migration = await loadMigration()
-    const touched: string[] = []
-    const client = {
-      dialect: { name: 'better-sqlite3' },
-      rawQuery: async () => [{ version: '3.51.3' }],
-      get schema() {
-        touched.push('schema')
-        return {}
-      },
-    }
-    const migration = new Migration(client, 'probe.ts')
-    await assert.rejects(() => migration.up(), /upgrade better-sqlite3 to 12\.10 or later/)
-    assert.deepEqual(touched, [])
-  })
+  test('SQLite older than 3.53 fails before any change with an upgrade hint on {client}')
+    .with([{ client: 'better-sqlite3' }, { client: 'sqlite3' }])
+    .run(async ({ assert }, { client: name }) => {
+      const Migration = await loadMigration()
+      const touched: string[] = []
+      const client = {
+        dialect: { name },
+        rawQuery: async () => [{ version: '3.51.3' }],
+        get schema() {
+          touched.push('schema')
+          return {}
+        },
+      }
+      const migration = new Migration(client, 'probe.ts')
+      await assert.rejects(() => migration.up(), /upgrade better-sqlite3 to 12\.10 or later/)
+      assert.deepEqual(touched, [])
+    })
 })

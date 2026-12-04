@@ -673,7 +673,7 @@ class SetupApplyInterruptedException extends Exception {
   constructor(written: string[], cause: unknown) {
     const reason = cause instanceof Error ? cause.message : String(cause)
     super(
-      `Setup failed after writing ${written.length} file(s): ${reason}. Already written: ${written.join(', ')}. Fix the cause and rerun setup; it continues from there.`,
+      `Setup failed after writing ${written.length} file(s): ${reason}. Already written: ${written.join(', ')}. Fix the cause and rerun setup with the choices in config/account_kit_setup.pending.json; it continues from there.`,
       { cause }
     )
     this.written = written

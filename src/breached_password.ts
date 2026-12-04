@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { debugBreachedPassword } from './debug.ts'
 import {
   E_ACCOUNT_KIT_BREACHED_PASSWORD,
   E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE,
@@ -9,12 +10,15 @@ import type { BreachedPasswordPolicy } from './types.ts'
 export const DEFAULT_BREACH_TIMEOUT_MS = 1000
 const MAX_RANGE_BYTES = 128 * 1024
 
-async function readRange(response: Response): Promise<string | undefined> {
+/** Why a range lookup gave no answer; logged without the URL, hash prefix or body. */
+type LookupFailure = 'status' | 'oversize' | 'parse' | 'transport' | 'timeout'
+
+async function readRange(response: Response): Promise<string | LookupFailure> {
   if (response.status !== 200) {
     await response.body?.cancel()
-    return
+    return 'status'
   }
-  if (!response.body) return
+  if (!response.body) return 'parse'
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let bytes = 0
@@ -26,7 +30,7 @@ async function readRange(response: Response): Promise<string | undefined> {
       bytes += chunk.value.byteLength
       if (bytes > MAX_RANGE_BYTES) {
         await reader.cancel()
-        return
+        return 'oversize'
       }
       body += decoder.decode(chunk.value, { stream: true })
     }
@@ -45,10 +49,13 @@ function parseRange(body: string, suffix: string): boolean | undefined {
   return matched
 }
 
-async function lookupBreach(password: string, timeoutMs: number): Promise<boolean | undefined> {
+async function lookupBreach(
+  password: string,
+  timeoutMs: number
+): Promise<boolean | { failure: LookupFailure }> {
   const hash = createHash('sha1').update(password).digest('hex').toUpperCase()
   const signal = AbortSignal.timeout(timeoutMs)
-  let body: string | undefined
+  let body: string | LookupFailure
   try {
     const response = await fetch(`https://api.pwnedpasswords.com/range/${hash.slice(0, 5)}`, {
       headers: { 'Add-Padding': 'true' },
@@ -58,9 +65,11 @@ async function lookupBreach(password: string, timeoutMs: number): Promise<boolea
     body = await readRange(response)
   } catch {
     // Transport errors can contain request details. Report a fixed error without a cause.
-    return
+    return { failure: signal.aborted ? 'timeout' : 'transport' }
   }
-  if (body !== undefined && !signal.aborted) return parseRange(body, hash.slice(5))
+  if (signal.aborted) return { failure: 'timeout' }
+  if (body === 'status' || body === 'oversize' || body === 'parse') return { failure: body }
+  return parseRange(body, hash.slice(5)) ?? { failure: 'parse' }
 }
 
 export async function screenBreachedPassword(
@@ -72,6 +81,7 @@ export async function screenBreachedPassword(
   assertOutsideAccountKitTransaction()
   const breached = await lookupBreach(password, policy.timeoutMs ?? DEFAULT_BREACH_TIMEOUT_MS)
   if (breached === true) throw new E_ACCOUNT_KIT_BREACHED_PASSWORD(field)
-  if (breached === undefined && policy.failureMode === 'closed')
-    throw new E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE()
+  if (breached === false) return
+  debugBreachedPassword('Breached-password screening skipped (%s)', breached.failure)
+  if (policy.failureMode === 'closed') throw new E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE()
 }

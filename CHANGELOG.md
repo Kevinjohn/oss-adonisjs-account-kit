@@ -8,11 +8,29 @@
 
 ### Changed
 
+- `account-kit:setup` reports an origin variable with the same reason the application gives when it rejects that origin at boot.
+- A rejected configured origin now names the reason (not an absolute URL, not HTTP(S), credentials, a query, a fragment or a missing host name) without repeating the configured value. Boot, `account-kit:doctor`, notification readiness and `account-kit:setup` share these messages.
+- `account-kit:setup` reports an action when `'confirm-only'` email verification is chosen with reachable registration and without `passwordReset`, the recovery the security guide relies on in that mode.
 - Refuse to boot when `createActionUrls` lacks a destination that an enabled capability needs, naming the field (for example `urls.magicLink`). Such configurations previously loaded and failed each email after its change was committed.
 - Refuse to boot when `authentication.canAccess` is present but `undefined`, for example when a generated config reads `accountKitPolicy.canAccess` from a policy without that member. Omit the key to allow every account.
 
 ### Fixed
 
+- Delete pending social identities on password reset whenever the `social_identities` table exists, so a provider sign-in kept while social sign-in was disabled no longer blocks that provider later.
+- Cancel a pending email change and delete its proof in `authentication.changeRestriction`, so a change requested before access was restricted can no longer complete. Restoring access cancels a pending change too.
+- Delete the replaced sign-in row when a repeat sign-in in the same session is rejected after issuance, so it no longer stays in the sign-in list.
+- Treat the `sqlite3` client as SQLite everywhere: credential revisions keep milliseconds and `account-kit:doctor` requires `account_transaction_lock`. New installations get a users migration that checks the SQLite version on either client; existing migrations are unchanged.
+- Advance the stored credential revision on a `credentials_changed_at` column without fractional seconds, so a sign-in issued between two changes in the same second is no longer kept.
+- Keep the original login outcome and the `minRequestMs` floor when the limiter store fails during login bookkeeping. The failure is logged on `NODE_DEBUG=account-kit:login-throttle`.
+- Log why breached-password screening gave no answer on `NODE_DEBUG=account-kit:breached-password`, in both failure modes.
+- Throw `E_ACCOUNT_KIT_INVALID_CONFIGURATION` when an access-token id is not a positive safe integer, instead of listing or revoking sign-ins with `NaN` or rounded ids.
+- Record the target choices in `config/account_kit_setup.pending.json` while setup applies. After an interrupted apply, other choices and `--check` report a blocking diagnostic naming the command that finishes it, and interactive setup offers the recorded choices.
+- Check the migration directory again under the apply lock, so setup refuses to write a migration that a same-name file added after planning already provides.
+- Leave the default `set-password` email verification completion mode out of saved setup choices, so Account Kit 0.16.0 can still read them. Unsupported-field and version errors in saved or pending choices say the file may come from a newer Account Kit.
+- `account-kit:setup` reports a social credential variable whose environment-file assignment is duplicated or malformed as a blocking error, and one that refers to other values as an action to verify at runtime, instead of asking for the variable to be set.
+- `account-kit:setup` treats a blank Mail mailer selector as unset, an action to confirm, instead of reporting unsafe Mail module origins.
+- `account-kit:setup` names the session store an unset selector falls back to, such as `env.get('SESSION_DRIVER', 'cookie')`, instead of reporting an unresolved selection.
+- The `account-kit:setup` Shield CSRF diagnostic no longer names `ACCOUNT_KIT_AUTH_STRATEGY`, a variable only the examples define.
 - `account-kit:setup` reports when `defineCommands` excludes `account-kit:retirement-impact`, the command it needs to check login retirement, instead of a generic start failure.
 - `node ace configure` keeps an `adonisrc.ts` that registers the commands through `defineCommands`, including an import alias, instead of adding the plain commands loader beside it and undoing its exclusions.
 - `account-kit:setup` reports that its read-only account inventory could not complete and points at Account Kit configuration and database access, instead of always blaming the database.
