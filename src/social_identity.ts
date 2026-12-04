@@ -190,7 +190,7 @@ export function createSocialIdentity(deps: Dependencies) {
      * await kit.socialAuthentication.callback({ provider: 'github', state, callback: context })
      * ```
      *
-     * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+     * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed, including the activation sent after a committed signup.
      */
     async callback(input: SocialCallbackInput): Promise<SocialCallbackResult> {
       return completeSocialCallback(deps, input)
@@ -223,7 +223,7 @@ export function createSocialIdentity(deps: Dependencies) {
      * await kit.socialAuthentication.completeRegistration({ continuation, email: 'sam@example.test' })
      * ```
      *
-     * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+     * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed, including the activation sent after a committed signup.
      */
     async completeRegistration(input: {
       continuation: string
