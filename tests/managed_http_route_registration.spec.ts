@@ -6,6 +6,7 @@ import { bootTestApp } from './helpers/app.ts'
 import { fakeManagedHttp } from './helpers/managed_http_fakes.ts'
 import type { ManagedCapability } from '../src/http/routes.ts'
 import type { SocialProviderName } from '../src/types.ts'
+import type { ManagedExtensions } from '../src/http/managed_types.ts'
 
 test.group('managed HTTP dispatch', () => {
   test('excludes a named route and rejects a second registration before mutating router', ({
@@ -97,6 +98,29 @@ test.group('managed HTTP dispatch', () => {
       /verification required/
     )
     assert.deepEqual(calls, ['consume auth.passwordReset.inspect', 'requireActive'])
+    assert.deepEqual(await routes.get('GET /api/v1/auth/methods')!(context()), {
+      status: 200,
+      body: { providers: ['google'], lastUsedMethod: null },
+    })
+  })
+
+  test('frozen extension records register without being written to', async ({ assert }) => {
+    const { router, routes, context } = fakeManagedHttp()
+    const social = Object.freeze({ providers: Object.freeze(['google'] as SocialProviderName[]) })
+    const extensions: ManagedExtensions = Object.freeze({ social })
+    new ManagedRoutes().register(router, {
+      prefix: '/api/v1',
+      kit: async () => ({ managedHttp: { assertGuard: () => {} } }) as unknown as AccountKit,
+      guard: {
+        strategy: 'access_tokens',
+        name: 'api',
+        forRequest: () => ({}) as never,
+        current: async () => ({ userId: 7, tokenId: 11 }),
+        publicCredential: () => 'opaque',
+      },
+      enabled: ['socialAuthentication'],
+      extensions,
+    })
     assert.deepEqual(await routes.get('GET /api/v1/auth/methods')!(context()), {
       status: 200,
       body: { providers: ['google'], lastUsedMethod: null },

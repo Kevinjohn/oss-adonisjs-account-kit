@@ -60,35 +60,39 @@ export const managedHandlers: Record<ManagedEndpointName, ManagedHandler> = {
 }
 
 /**
- * A shallow copy of a plain object record. A class instance is kept as it is: copying it would
- * drop its private fields.
+ * A shallow copy of a plain object record, as a new writable object. A class instance is kept as it
+ * is: copying it would drop its private fields.
  */
 function copyRecord<Value>(value: Value): Value {
   if (!value || typeof value !== 'object') return value
   const prototype = Object.getPrototypeOf(value)
   if (prototype !== Object.prototype && prototype !== null) return value
-  return Object.create(prototype, Object.getOwnPropertyDescriptors(value)) as Value
+  return { ...value }
 }
 
 /**
  * The options dispatch reads, copied at registration: a later change to the caller's options,
- * extensions or plain extension records does not reach the mounted routes.
+ * extensions or plain extension records does not reach the mounted routes. The caller's own
+ * objects are never written to.
  */
 function snapshotOptions<Credential>(
   options: ManagedRoutesOptions<Credential>
 ): ManagedRoutesOptions<Credential> {
-  const extensions = copyRecord(options.extensions)
-  if (extensions)
-    for (const key of Object.keys(extensions) as (keyof ManagedExtensions)[])
-      Object.assign(extensions, { [key]: copyRecord(extensions[key]) })
-  const social = extensions?.social
-  if (social && social !== options.extensions?.social)
-    social.providers = Object.freeze([...social.providers])
+  let extensions = options.extensions
+  const copied = copyRecord(extensions)
+  if (copied && copied !== extensions) {
+    for (const key of Object.keys(copied) as (keyof ManagedExtensions)[])
+      Object.assign(copied, { [key]: copyRecord(copied[key]) })
+    const social = copied.social
+    if (social && social !== extensions?.social)
+      social.providers = Object.freeze([...social.providers])
+    extensions = Object.freeze(copied)
+  }
   return Object.freeze({
     ...options,
     enabled: Object.freeze([...options.enabled]),
     ...(options.except ? { except: Object.freeze([...options.except]) } : {}),
-    ...(extensions ? { extensions: Object.freeze(extensions) } : {}),
+    ...(extensions ? { extensions } : {}),
   })
 }
 
