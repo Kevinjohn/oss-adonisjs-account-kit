@@ -99,8 +99,9 @@ email changes retain their separate proof behaviour. See
 [choosing a signup and verification flow](registration.md#choosing-a-signup-and-verification-flow).
 
 The service methods accept structured inputs. `emailVerification.send` returns `'sent'` when a
-current activation link is available. After successful delivery, requests during the one-minute
-cooldown reuse the link. If delivery fails and Account Kit clears the cooldown, the next request
+current activation link is available; it does not prove a message was delivered. Requests during
+the one-minute cooldown reuse the link, including a request made while another request's delivery
+is still running. If delivery fails and Account Kit clears the cooldown, the next request
 can replace the link and attempt delivery immediately. If the reset fails, Account Kit reports
 the original delivery error and emits a diagnostic when `NODE_DEBUG=account-kit:verification-resend`
 is enabled. A retry may then need to wait until the cooldown ends.

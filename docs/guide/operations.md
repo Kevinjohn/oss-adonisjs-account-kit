@@ -120,7 +120,9 @@ pnpm exec node ace account-kit:prune
 The command captures one expiry cutoff for the run, selects IDs in bounded batches, and rechecks
 that each row is still expired at deletion time. Output shows rows deleted (or rows eligible in
 dry-run mode). It marks an unfinished scan as `partial` and a table it did not reach as
-`Not scanned`. A plain zero means the scan for that table completed without finding rows to count.
+`Not scanned`. It checks that every package table exists before deleting anything, marks a table
+that does not exist as `Table missing` and prunes the others. A plain zero means the scan for that
+table completed without finding rows to count.
 The `socialIdentities` count remains available in the service result and command output and is
 always zero. An unclaimed social account keeps its original provider association, including the
 provider subject and stored profile fields (email and verification flag, name, nickname and avatar

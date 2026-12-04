@@ -159,6 +159,10 @@ See [authentication](authentication.md), [registration](registration.md#choosing
 - **One transaction per operation.** Each account operation runs in one package-owned transaction.
   PostgreSQL and MySQL lock the user row (`SELECT ... FOR UPDATE`); SQLite serialises package
   writes through a lock row ([`user_lock.ts`](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/main/src/user_lock.ts), [`transaction.ts`](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/main/src/transaction.ts)).
+- **Credential checks hold the lock.** Password verification and the per-request `current()` check
+  read the hash or revision, the session registry and `canAccess` under the account lock, so a
+  concurrent credential change cannot race them. On SQLite this serialises them with every Account
+  Kit write.
 - **No half-finished changes.** If an adapter or hook fails, the token use, the password change and
   the revocation roll back together. Pinned by "adapter failure rolls back token consumption and
   password change".

@@ -203,6 +203,12 @@ export function createAuthentication(deps: ServiceDependencies) {
      * Guard/configuration errors, throttling, infrastructure failures and credential-establishment
      * failures have their own outcomes.
      *
+     * The password is verified while the account lock is held, on purpose: the hash, the credential
+     * revision and `canAccess` are read in one locked transaction, so a concurrent credential change
+     * cannot race them. On SQLite that lock is the application-wide writer lock, so each login
+     * serialises with every Account Kit write for the length of the hash check. Size the login
+     * throttles for that, and do not run several processes on one SQLite file.
+     *
      * @example
      * ```ts
      * await kit.authentication.login({ email: 'sam@example.test', password, clientKey: request.ip() }, requestGuard)
@@ -290,6 +296,11 @@ export function createAuthentication(deps: ServiceDependencies) {
     /**
      * Safe account data for the signed-in credential. Throws `E_ACCOUNT_KIT_INVALID_SESSION` if it was
      * revoked or is older than the latest credential change.
+     *
+     * Runs one transaction that holds the account lock, on purpose: the credential revision, the
+     * session registry and `canAccess` are read together, so a concurrent credential change cannot
+     * race them. On SQLite that lock is the application-wide writer lock, so every authenticated
+     * request serialises with every Account Kit write.
      *
      * @example
      * ```ts

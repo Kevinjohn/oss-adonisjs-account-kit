@@ -20,6 +20,11 @@ function requireManagedUser(value: unknown): ManagedUser {
   if (typeof id !== 'number' && typeof id !== 'string') throw new E_ACCOUNT_KIT_INVALID_SESSION()
   return value as ManagedUser
 }
+/**
+ * Authenticate the native guard, mapping `E_UNAUTHORIZED_ACCESS` to an invalid session.
+ *
+ * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+ */
 async function authenticate<User>(guard: { authenticate(): Promise<User> }): Promise<User> {
   try {
     return await guard.authenticate()
@@ -54,7 +59,11 @@ export function createSessionGuard<User>(
   return new ManagedSessionGuard(options)
 }
 
-/** Reuse a native verification made during this call by the same Account Kit instance. */
+/**
+ * Reuse a native verification made during this call by the same Account Kit instance.
+ *
+ * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+ */
 export async function resolveManagedCurrent<Credential>(
   guard: ManagedGuard<Credential>,
   context: HttpContext,
@@ -76,6 +85,7 @@ class ManagedSessionGuard<User> implements ManagedGuard<undefined> {
     this.name = options.name
   }
 
+  /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
   #readCurrent: ManagedGuard<undefined>['current'] = async (context) => {
     const ctx = context as SessionContext<User>
     assertManagedSessionStore(ctx)
@@ -85,6 +95,7 @@ class ManagedSessionGuard<User> implements ManagedGuard<undefined> {
 
   current = this.#readCurrent
 
+  /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
   async currentWithAccount(context: HttpContext, kit: AccountKit) {
     if (this.current !== this.#readCurrent) return { input: await this.current(context) }
     const ctx = context as SessionContext<User>
@@ -105,6 +116,7 @@ class ManagedSessionGuard<User> implements ManagedGuard<undefined> {
     return { input }
   }
 
+  /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
   async #readSession(
     ctx: SessionContext<User>,
     guard: ReturnType<SessionContext<User>['auth']['use']>

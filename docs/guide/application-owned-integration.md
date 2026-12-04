@@ -116,7 +116,10 @@ the helpers the package uses itself; they are stable public API.
   and it may retry the callback on write contention. On MySQL it runs at `READ COMMITTED` on a UTC
   connection. On every engine a commit failure is reported instead of swallowed. A
   `E_ACCOUNT_KIT_POST_COMMIT` means the writes committed and a step after the commit failed, so do not run
-  the callback again. It refuses to run inside a Lucid global transaction or inside another
+  the callback again. The error does not carry the callback's value, so a committed result is never
+  mistaken for a rollback: to keep it, assign it from inside the callback (each retry overwrites it)
+  and read it only after `error instanceof E_ACCOUNT_KIT_POST_COMMIT`, because a rollback can leave it
+  assigned too. It refuses to run inside a Lucid global transaction or inside another
   package transaction: use the `trx` you were given instead.
 - `manager.lockRow(trx, table, id)` locks the row with that `id` with `select ... for update` on PostgreSQL
   and MySQL. On SQLite, pass the transaction from `TransactionManager.run` or an Account Kit hook,
