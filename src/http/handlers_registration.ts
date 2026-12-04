@@ -84,8 +84,8 @@ async function signUp<Credential>({
       },
       options.guard.forRequest(context)
     )
-  } catch {
-    logRecoveryDiagnostic(context, route.name, 'authentication_failed')
+  } catch (error) {
+    logRecoveryDiagnostic(context, route.name, 'authentication_failed', error)
     return response.created({ registered: true, authenticated: false })
   }
   if (methodsEnabled)

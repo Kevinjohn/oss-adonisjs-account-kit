@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { AccountKit } from '../src/account_kit.ts'
 import {
+  E_ACCOUNT_KIT_ADAPTER_CONTRACT,
   E_ACCOUNT_KIT_AUTHORIZATION,
   E_ACCOUNT_KIT_DELIVERY,
   E_ACCOUNT_KIT_POST_COMMIT,
@@ -500,8 +501,55 @@ test.group('managed HTTP dispatch', () => {
     })
     assert.deepEqual(diagnostics, [
       { operation: 'auth.signup', outcome: 'delivery_failed' },
-      { operation: 'auth.signup', outcome: 'authentication_failed' },
+      { operation: 'auth.signup', outcome: 'authentication_failed', failure: 'Error' },
     ])
+  })
+
+  test('signup classifies a failed automatic sign-in without logging what was submitted', async ({
+    assert,
+  }) => {
+    for (const [failure, expected] of [
+      [
+        new E_ACCOUNT_KIT_ADAPTER_CONTRACT('users adapter rejected password123'),
+        'E_ACCOUNT_KIT_ADAPTER_CONTRACT',
+      ],
+      [new E_ACCOUNT_KIT_AUTHORIZATION('password123 denied'), 'E_ACCOUNT_KIT_AUTHORIZATION'],
+      [new TypeError('password123 is not a function'), 'TypeError'],
+    ] as const) {
+      const { router, routes, context } = fakeManagedHttp()
+      new ManagedRoutes().register(router, {
+        prefix: '/api/v1',
+        kit: async () =>
+          ({
+            managedHttp: {
+              assertGuard: () => {},
+              assertPublicRegistration: () => {},
+              passwordAllowed: () => true,
+              consume: async () => {},
+            },
+            registration: { register: async () => {} },
+            authentication: {
+              login: async () => {
+                throw failure
+              },
+            },
+          }) as unknown as AccountKit,
+        guard: stubGuard({ current: async () => ({ userId: 7, revision: null }) }),
+        enabled: ['registration'],
+      })
+      const ctx = context()
+      Object.assign(ctx.request, { csrfToken: 'proof' })
+      const diagnostics: unknown[] = []
+      Object.assign(ctx, { logger: { warn: (data: unknown) => diagnostics.push(data) } })
+      assert.deepEqual(await routes.get('POST /api/v1/auth/signup')!(ctx), {
+        status: 201,
+        body: { registered: true, authenticated: false },
+      })
+      assert.deepEqual(diagnostics, [
+        { operation: 'auth.signup', outcome: 'authentication_failed', failure: expected },
+      ])
+      assert.notInclude(JSON.stringify(diagnostics), 'password123')
+    }
   })
 
   test('a representation failure does not falsely say signup authentication failed', async ({
