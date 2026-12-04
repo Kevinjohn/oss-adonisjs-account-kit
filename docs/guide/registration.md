@@ -192,7 +192,8 @@ passwordPolicy: {
 - Choose `failureMode: 'open'` to proceed when the service fails or times out, or `'closed'` to
   stop the operation and return a retryable error. Both modes reject a positive match. Omit
   `breached` to keep screening offline. The common list, email check and any configured terms
-  continue to apply in either mode.
+  continue to apply in either mode. Enable `NODE_DEBUG=account-kit:breached-password` to log why a
+  lookup gave no answer: a status, oversize, parse, transport or timeout failure.
 
 The [error reference](../reference/errors.md#catalog) lists the
 field errors for each rejection and the retry response for a required breach check. A rejected
