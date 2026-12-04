@@ -24,7 +24,7 @@ export async function planSession(
     addSetupDiagnostic(
       diagnostics,
       'config/shield.ts',
-      'Verify that Shield csrf.enabled resolves true at runtime for the selected session guard; conventional environment-gated configuration requires ACCOUNT_KIT_AUTH_STRATEGY=session',
+      'Verify that Shield csrf.enabled resolves true at runtime for the selected session guard',
       'action'
     )
   const path = 'config/session.ts'

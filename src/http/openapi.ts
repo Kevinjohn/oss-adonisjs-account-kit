@@ -12,6 +12,7 @@ import type {
 } from './openapi_types.ts'
 import type { ManagedCapability, ManagedRoute } from './route_types.ts'
 import { answersCommittedFailure } from './routes.ts'
+import type { EmailVerificationCompletionMode } from '../types_configuration.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 
 export type { ManagedOpenApiInput, OpenApiDocument } from './openapi_types.ts'
@@ -188,21 +189,36 @@ function buildRequestBodySchema(
   return schema && { required: true, content: { 'application/json': { schema } } }
 }
 
+/** The completion mode from the resolved config, else the deprecated manual option. */
+function resolveCompletionMode(input: ManagedOpenApiInput): EmailVerificationCompletionMode {
+  const configured = input.config?.emailVerification.completionMode
+  const manual = input.emailVerificationCompletionMode
+  if (configured && manual && configured !== manual)
+    throw new InvalidArgumentsException(
+      `OpenAPI generation got emailVerificationCompletionMode '${manual}', but config.emailVerification.completionMode is '${configured}'`
+    )
+  return configured ?? manual ?? 'set-password'
+}
+
 /**
  * Generate the document. Throws when an application extension has no matching schema.
  *
  * @example
  * ```ts
+ * import { configProvider } from '@adonisjs/core'
+ * import app from '@adonisjs/core/services/app'
  * import { generateManagedOpenApi } from '@kevinjohn/adonisjs-account-kit/http'
  *
  * const document = generateManagedOpenApi({
  *   registration,
  *   info: { title: 'Example Studio Accounts', version: '1.0.0' },
+ *   config: await configProvider.resolve(app, app.config.get('account_kit')),
  * })
  * ```
  */
 export function generateManagedOpenApi(input: ManagedOpenApiInput): OpenApiDocument {
   const { registration } = input
+  const completionMode = resolveCompletionMode(input)
   const accountSchema = input.accountSchema ?? registration.openapi?.accountSchema
   const requestBodies = { ...registration.openapi?.requestBodies, ...input.requestBodies }
   const paths: OpenApiDocument['paths'] = {}
@@ -213,8 +229,7 @@ export function generateManagedOpenApi(input: ManagedOpenApiInput): OpenApiDocum
     const hidesAccountExistence =
       route.name === 'auth.signup' && registration.signupHidesAccountExistence === true
     const confirmOnlyVerification =
-      route.name === 'auth.emailVerification.complete' &&
-      input.emailVerificationCompletionMode === 'confirm-only'
+      route.name === 'auth.emailVerification.complete' && completionMode === 'confirm-only'
     const description = hidesAccountExistence
       ? 'Application-mode signup requires an admission callback. Closed registration returns 403. Eligible new and duplicate addresses receive the same response.'
       : confirmOnlyVerification
@@ -254,7 +269,10 @@ export function generateManagedOpenApi(input: ManagedOpenApiInput): OpenApiDocum
     paths[path] = { ...paths[path], [route.method.toLowerCase()]: operation }
   }
 
-  const usesAccount = JSON.stringify(paths).match(/#\/components\/schemas\/(Issued)?Account"/)
+  // `SocialFlowResult` is a component whose bodies carry `IssuedAccount`.
+  const usesAccount = JSON.stringify(paths).match(
+    /#\/components\/schemas\/((Issued)?Account|SocialFlowResult)"/
+  )
   if (usesAccount && registration.replaced.representAccount && !accountSchema)
     throw new InvalidArgumentsException(
       'OpenAPI generation needs openapi.accountSchema because the application sets representAccount'

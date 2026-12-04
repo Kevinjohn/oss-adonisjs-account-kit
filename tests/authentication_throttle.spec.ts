@@ -243,3 +243,97 @@ test.group('authentication contract', (group) => {
     assert.equal(signedIn.id, user.id)
   })
 })
+
+test.group('login limiter store failures', (group) => {
+  const kit = useTestApp(group)
+  const minRequestMs = 150
+  const storeDown = new Error('limiter store unavailable')
+
+  type Failure = 'get' | 'block' | 'decrement' | 'identity reservation'
+
+  /** A limiter whose first budget is the client's and second the identity's. */
+  function failingLimiter(failures: Failure[]) {
+    const fail = (step: Failure) => {
+      if (failures.includes(step)) throw storeDown
+    }
+    let uses = 0
+    return {
+      use: () => {
+        const budget = uses++ === 0 ? 'client' : 'identity'
+        return {
+          consume: async () => {
+            if (budget === 'identity' && failures.includes('identity reservation'))
+              throw new Error('identity budget unavailable')
+          },
+          get: async () => {
+            fail('get')
+            return { consumed: 10, limit: 10 }
+          },
+          block: async () => fail('block'),
+          decrement: async () => fail('decrement'),
+          delete: async () => {},
+        }
+      },
+    }
+  }
+
+  function kitWith(failures: Failure[], users = makeUsersAdapter(kit.db, kit.hash)) {
+    return new AccountKit({
+      config: defineConfig(
+        makeConfig({ users, authentication: { strategy: 'session', guard: 'web' }, minRequestMs })
+      ),
+      db: kit.db,
+      limiter: failingLimiter(failures) as never,
+    })
+  }
+
+  test('a credential denial keeps its error and timing floor when {failure} fails')
+    .with([{ failure: 'get' as const }, { failure: 'block' as const }])
+    .run(async ({ assert }, { failure }) => {
+      const started = performance.now()
+      await assert.rejects(
+        () =>
+          kitWith([failure]).authentication.login(
+            { email: 'missing@example.test', password: 'wrong', clientKey: 'ip' },
+            sessionGuard()
+          ),
+        'Invalid email or password'
+      )
+      assert.isAtLeast(performance.now() - started, minRequestMs - 1)
+    })
+
+  test('a failed refund keeps the unrelated failure it follows', async ({ assert }) => {
+    const users = makeUsersAdapter(kit.db, kit.hash)
+    users.findByEmail = async () => {
+      throw new Error('users unavailable')
+    }
+    await assert.rejects(
+      () =>
+        kitWith(['decrement'], users).authentication.login(
+          { email: 'person@example.test', password: 'password123', clientKey: 'ip' },
+          sessionGuard()
+        ),
+      'users unavailable'
+    )
+  })
+
+  test('a failed refund after a correct password still signs in', async ({ assert }) => {
+    const user = await insertUser(kit)
+    const result = await kitWith(['decrement']).authentication.login(
+      { email: user.email, password: 'password123', clientKey: 'ip' },
+      sessionGuard()
+    )
+    assert.equal(result.account.id, user.id)
+  })
+
+  test('a failed client refund keeps the second reservation error', async ({ assert }) => {
+    await assert.rejects(
+      () =>
+        kitWith(['identity reservation', 'decrement']).authentication.login(
+          { email: 'person@example.test', password: 'password123', clientKey: 'ip' },
+          sessionGuard()
+        ),
+      'identity budget unavailable'
+    )
+  })
+})

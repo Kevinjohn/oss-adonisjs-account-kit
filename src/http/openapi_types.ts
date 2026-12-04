@@ -1,4 +1,4 @@
-import type { EmailVerificationCompletionMode } from '../types_configuration.ts'
+import type { EmailVerificationCompletionMode, ResolvedConfig } from '../types_configuration.ts'
 import type { SocialProviderName } from '../types_social.ts'
 import type { ManagedCapability, ManagedRoute } from './route_types.ts'
 
@@ -53,8 +53,16 @@ export interface ManagedOpenApiInput extends ManagedOpenApiOptions {
   /** Session cookie name for session guards. Defaults to `adonis-session`. */
   sessionCookieName?: string
   /**
-   * Email verification completion mode. Defaults to `'set-password'`. Set to `'confirm-only'`
-   * when `config/account_kit.ts` uses `emailVerification.completionMode: 'confirm-only'`.
+   * The resolved Account Kit config, as `configProvider.resolve(app, app.config.get('account_kit'))`
+   * returns it. The email verification completion mode is read from it; `null` (no config) keeps
+   * the default.
+   */
+  config?: Pick<ResolvedConfig, 'emailVerification'> | null
+  /**
+   * Email verification completion mode. Defaults to `'set-password'`. Generation throws
+   * `InvalidArgumentsException` when it differs from `config.emailVerification.completionMode`.
+   *
+   * @deprecated Pass `config` instead. This option is removed in the next major release.
    */
   emailVerificationCompletionMode?: EmailVerificationCompletionMode
 }

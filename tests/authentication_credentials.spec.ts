@@ -4,7 +4,7 @@ import { test } from '@japa/runner'
 import { useTestApp } from './helpers/app.ts'
 import { accessTokenDefaults } from './helpers/access_tokens.ts'
 import { insertUser, makeService, tokenFrom, unwrapId } from './helpers/fakes.ts'
-import { advanceCredentialRevision } from '../src/credential_revision.ts'
+import { advanceCredentialRevision, revision } from '../src/credential_revision.ts'
 import { transaction } from '../src/db.ts'
 import {
   E_INVALID_CREDENTIALS,
@@ -12,6 +12,7 @@ import {
   E_ACCOUNT_KIT_POST_COMMIT,
 } from '../src/errors.ts'
 import { dbTime } from './helpers/db_time.ts'
+import { testEngine } from './helpers/dialect.ts'
 
 const sessionGuard = (events: string[] = []) => ({
   strategy: 'session' as const,
@@ -363,6 +364,47 @@ test.group('authentication contract', (group) => {
       Date.now = oldNow
     }
   })
+
+  test('revision keeps milliseconds on the sqlite3 client', async ({ assert }) => {
+    const user = await insertUser(kit)
+    const { config } = makeService(kit, { authentication: { strategy: 'session', guard: 'web' } })
+    const oldNow = Date.now
+    Date.now = () => 1_800_000_000_000
+    const advance = () =>
+      transaction(kit.db, async (trx) => {
+        Object.assign(trx.dialect, { name: 'sqlite3' })
+        await advanceCredentialRevision(trx, config, user.id)
+        return revision(trx, config, user.id)
+      })
+    try {
+      const first = await advance()
+      const second = await advance()
+      assert.notEqual(second, first)
+    } finally {
+      Date.now = oldNow
+    }
+  }).skip(testEngine !== 'sqlite', 'Stubs the other SQLite client name')
+
+  test('revision advances on a column without fractional seconds', async ({ assert }) => {
+    const user = await insertUser(kit)
+    const { config } = makeService(kit, { authentication: { strategy: 'session', guard: 'web' } })
+    const oldNow = Date.now
+    Date.now = () => 1_800_000_000_000
+    const advance = () =>
+      transaction(kit.db, async (trx) => {
+        // Stands in for a MySQL TIMESTAMP(0) column: the stored value has whole seconds only.
+        Object.assign(trx.dialect, { name: 'postgres', dateTimeFormat: 'yyyy-MM-dd HH:mm:ss' })
+        await advanceCredentialRevision(trx, config, user.id)
+        return revision(trx, config, user.id)
+      })
+    try {
+      const first = await advance()
+      const second = await advance()
+      assert.isAbove(Date.parse(second!), Date.parse(first!))
+    } finally {
+      Date.now = oldNow
+    }
+  }).skip(testEngine !== 'sqlite', 'Stubs a second-precision dialect format')
 
   test('token guard revokes all user tokens in the same transaction as a password change', async ({
     assert,

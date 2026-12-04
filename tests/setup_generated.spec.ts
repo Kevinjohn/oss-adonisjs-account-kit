@@ -666,8 +666,15 @@ test.group('setup generated sources', (group) => {
       const defaultConfig = defaultPlan.changes.find(
         ({ path }) => path === 'config/account_kit.ts'
       )!.content
-      assert.include(defaultConfig, 'emailVerification: { completionMode: "set-password" },')
+      // The default mode leaves the runtime default in charge, as 0.16.0 generated it.
+      assert.notInclude(defaultConfig, 'emailVerification:')
       assert.include(defaultPlan.pillars.policy, 'completion mode set-password')
+      choices.policy.emailVerificationCompletionMode = 'set-password'
+      const explicitDefaultPlan = await planSetup(choices, state)
+      assert.equal(
+        explicitDefaultPlan.changes.find(({ path }) => path === 'config/account_kit.ts')!.content,
+        defaultConfig
+      )
 
       choices.policy.emailVerificationCompletionMode = 'confirm-only'
       const confirmOnlyPlan = await planSetup(choices, state)

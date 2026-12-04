@@ -1,9 +1,9 @@
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { savedSetupChoicesPath } from './changes.ts'
+import { pendingSetupChoicesPath, savedSetupChoicesPath } from './changes.ts'
 import { realpath } from 'node:fs/promises'
 import { readRegularFile } from './safe_path.ts'
 import type { SetupChoices, SetupInspection } from './types.ts'
-import { requireSetupChoices } from './parse.ts'
+import { newerFileHint, requireSetupChoices, UnsupportedSetupChoice } from './parse.ts'
 import { inspectGuards } from './guard_inspection.ts'
 import { inspectDatabaseKind } from './database_inspection.ts'
 import { readStaticRouteDefinitions } from './route_inspection.ts'
@@ -22,7 +22,8 @@ const inspectedFiles = [
   'config/shield.ts',
   'config/session.ts',
   'config/account_kit.ts',
-  'config/account_kit_setup.json',
+  savedSetupChoicesPath,
+  pendingSetupChoicesPath,
   'start/routes.ts',
   'start/kernel.ts',
   'start/account_kit_routes.ts',
@@ -120,26 +121,30 @@ export async function inspectSetup(
     const value = await readRegularFile(root, relative)
     if (value !== null) files[relative] = value
   }
-  let existingChoices: SetupChoices | null = null
-  const saved = files[savedSetupChoicesPath]
-  if (saved !== undefined) {
+  const readChoices = (path: string, label: string): SetupChoices | null => {
+    const source = files[path]
+    if (source === undefined) return null
     try {
-      existingChoices = requireSetupChoices(JSON.parse(saved))
+      return requireSetupChoices(JSON.parse(source))
     } catch (error) {
       if (error instanceof InvalidArgumentsException) {
-        inspectionErrors[savedSetupChoicesPath] = {
+        inspectionErrors[path] = {
           kind: 'invalid-choices',
-          message: `Invalid saved setup choices in ${savedSetupChoicesPath}: ${error.message}`,
+          message: `Invalid ${label} in ${path}: ${error.message}${error instanceof UnsupportedSetupChoice ? `; ${newerFileHint}` : ''}`,
         }
       } else if (error instanceof SyntaxError) {
-        inspectionErrors[savedSetupChoicesPath] = {
+        inspectionErrors[path] = {
           kind: 'invalid-json',
-          message: `Setup cannot inspect ${savedSetupChoicesPath}; provide valid JSON`,
+          message: `Setup cannot inspect ${path}; provide valid JSON`,
         }
       } else throw error
-      options.onInvalidSavedChoices?.(error)
+      if (path === savedSetupChoicesPath) options.onInvalidSavedChoices?.(error)
+      return null
     }
   }
+  const saved = files[savedSetupChoicesPath]
+  const existingChoices = readChoices(savedSetupChoicesPath, 'saved setup choices')
+  const pendingChoices = readChoices(pendingSetupChoicesPath, 'pending setup choices')
   const existingPrefix = existingChoices?.routePrefix ?? null
   const routeDefinitions = await inspectSource('start/routes.ts', readStaticRouteDefinitions, [])
   const routePaths = routeDefinitions.map(({ path }) => path)
@@ -171,5 +176,6 @@ export async function inspectSetup(
     routePaths,
     routeDefinitions,
     existingChoices,
+    pendingChoices,
   }
 }
