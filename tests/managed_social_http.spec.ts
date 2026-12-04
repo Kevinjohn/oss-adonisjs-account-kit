@@ -74,7 +74,7 @@ test.group('managed social HTTP', () => {
   }) => {
     const ctx = context()
     await assert.doesNotReject(() =>
-      rememberManagedMethod(ctx, 'google', {
+      rememberManagedMethod(ctx, 'auth.oauth.callback', 'google', {
         providers: ['google'],
         rememberLastUsedMethod: async () => {
           throw new Error('signed cookie write failed')
@@ -714,6 +714,68 @@ test.group('managed social account representation', (group) => {
       }
     })
   }
+})
+
+test.group('managed social provider failures', (group) => {
+  const kit = useTestApp(group)
+  test('a provider failure behind the generic 400 is logged by category only', async ({
+    assert,
+  }) => {
+    const sentinel = 'provider-secret-sentinel'
+    const failing = {
+      ...provider('wonder-woman', 'diana.prince@example.test', true),
+      resolve: async () => {
+        throw new Error(`token exchange failed: ${sentinel}`)
+      },
+    }
+    const { account } = makeService(kit, {
+      enabled: ['socialAuthentication', 'emailVerification'],
+      authentication: { strategy: 'session', guard: 'web' },
+      socialAuthentication: { providers: { google: failing } },
+    })
+    const { router, routes, context: createContext } = fakeManagedHttp()
+    new ManagedRoutes().register(router, {
+      prefix: '/api/v1',
+      kit: async () => account,
+      enabled: ['socialAuthentication'],
+      guard: stubGuard(),
+      extensions: { social },
+    })
+    const { state } = await account.socialAuthentication.begin({
+      intent: 'login',
+      provider: 'google',
+      clientChallenge,
+    })
+    const ctx = createContext({ provider: 'google' })
+    const logged: unknown[] = []
+    Object.assign(ctx, {
+      session: sessionStore(),
+      logger: {
+        warn: (...args: unknown[]) => void logged.push(args),
+        error: (...args: unknown[]) => void logged.push(args),
+      },
+    })
+    seedSessionState(ctx, state, { verifier, provider: 'google', intent: 'login' })
+    const query: Record<string, string> = { code: 'provider-fixture', state }
+    Object.assign(ctx.request, { input: (field: string) => query[field] })
+    const response = (await routes.get('GET /api/v1/auth/oauth/:provider/callback')!(ctx)) as {
+      status: number
+      body: unknown
+    }
+
+    assert.equal(response.status, 400)
+    assert.equal(
+      (response.body as { errors: { code: string }[] }).errors[0].code,
+      'E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID'
+    )
+    assert.deepEqual(logged, [
+      [
+        { operation: 'auth.oauth.callback', outcome: 'provider_failed', failure: 'Error' },
+        'Managed social provider failed',
+      ],
+    ])
+    assert.notInclude(JSON.stringify([logged, response]), sentinel)
+  })
 })
 
 test.group('managed social state lifetime', (group) => {

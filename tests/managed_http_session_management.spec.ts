@@ -285,6 +285,41 @@ test.group('managed sign-in management routes', (group) => {
     assert.equal(listed.status, 401)
   })
 
+  test('a tracked logout whose session end fails is committed, classified and ends the sign-in', async ({
+    assert,
+  }) => {
+    await insertUser(kit)
+    const { call, signIn, warnings, failTerminateNext } = mount('session')
+    const mine = await signIn()
+    failTerminateNext()
+    assert.deepEqual(await call('POST /api/v1/account/logout', { as: mine }), {
+      status: 202,
+      body: { committed: true },
+    })
+    assert.lengthOf(await kit.db.from('account_sessions'), 0)
+    assert.deepEqual(
+      (warnings as unknown[][]).map(([data]) => data),
+      [{ operation: 'account.credential.revoke', outcome: 'followup_failed', failure: 'Error' }]
+    )
+    assert.notInclude(JSON.stringify(warnings), 'session store down')
+    const listed = await call('GET /api/v1/account/sessions', { as: mine })
+    assert.equal(listed.status, 401)
+  })
+
+  test('an untracked logout whose session end fails is not reported as committed', async ({
+    assert,
+  }) => {
+    await insertUser(kit)
+    const { call, signIn, warnings, failTerminateNext } = mount('session', { enabled: [] })
+    const mine = await signIn()
+    failTerminateNext()
+    await assert.rejects(
+      () => call('POST /api/v1/account/logout', { as: mine }),
+      /session store down/
+    )
+    assert.deepEqual(warnings, [])
+  })
+
   test('a stale session can still log out', async ({ assert }) => {
     await insertUser(kit)
     const { call, signIn, terminated } = mount('session')

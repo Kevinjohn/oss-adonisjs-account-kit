@@ -12,7 +12,7 @@ export const authenticationHandlers = {
     return response.ok({ csrfToken })
   },
   /** @throws {AggregateError} If work and its transaction or credential cleanup both fail, or multiple cleanup steps fail. */
-  'auth.login': async ({ context, kit, options, methodsEnabled, representIssued }) => {
+  'auth.login': async ({ route, context, kit, options, methodsEnabled, representIssued }) => {
     const { request, response } = context
     // The body can carry a bearer token; no cache may keep it.
     response.header('Cache-Control', 'no-store')
@@ -21,10 +21,17 @@ export const authenticationHandlers = {
       { email, password, clientKey: request.ip(), sessionLabel: signInLabel(context) },
       options.guard.forRequest(context)
     )
-    if (methodsEnabled) await rememberManagedMethod(context, 'password', options.extensions?.social)
+    if (methodsEnabled)
+      await rememberManagedMethod(context, route.name, 'password', options.extensions?.social)
     return response.ok(await renderIssuedAccountBody({ options, representIssued }, result))
   },
-  /** @throws {AggregateError} If tracked sign-in deletion and transaction cleanup fail before a commit is confirmed. */
+  /**
+   * A tracked sign-in whose row was deleted but whose browser session or token could not be ended
+   * answers 202 `{ committed: true }` (the dispatcher logs the failure category): the sign-in is
+   * revoked, and the leftover session no longer authenticates because its handle has no row.
+   *
+   * @throws {AggregateError} If tracked sign-in deletion and transaction cleanup fail before a commit is confirmed.
+   */
   'account.credential.revoke': async ({ context, kit, options, accountInput }) => {
     await kit.authentication.revokeCredential(
       options.guard.forRequest(context),
