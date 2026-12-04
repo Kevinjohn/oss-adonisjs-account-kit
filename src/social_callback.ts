@@ -92,7 +92,9 @@ async function requireCallbackUser(
   userId: UserId,
   current?: CurrentAccountInput
 ) {
-  if (current?.userId !== userId) throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
+  // Adapters may hand back a numeric-string id for an integer column, so compare by value.
+  if (!current || String(current.userId) !== String(userId))
+    throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
   return requireAuthenticatedUser(deps, current, trx)
 }
 

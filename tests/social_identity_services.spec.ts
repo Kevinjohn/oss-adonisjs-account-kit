@@ -3,7 +3,7 @@ import { DateTime } from 'luxon'
 import { dbTime } from './helpers/db_time.ts'
 import { useTestApp } from './helpers/app.ts'
 import { insertUser, makeService } from './helpers/fakes.ts'
-import { clientChallenge, provider } from './helpers/social_identity.ts'
+import { clientChallenge, current, provider } from './helpers/social_identity.ts'
 import { makeUsersAdapter } from './helpers/users_adapter.ts'
 
 test.group('social identity services', (group) => {
@@ -208,5 +208,48 @@ test.group('social identity services', (group) => {
       )
     assert.strictEqual(error, failure)
     assert.lengthOf(await kit.db.from('users'), 1)
+  })
+  test('links a caller whose current id is a numeric string and refuses other callers', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit)
+    const other = await insertUser(kit, { email: 'other@example.test' })
+    const { account } = makeService(kit, {
+      enabled: ['socialAuthentication', 'emailVerification'],
+      registration: { availability: 'open' },
+      socialAuthentication: { providers: { google: provider('string-id-subject', null, false) } },
+      authentication: { strategy: 'session', guard: 'web' },
+    })
+    const caller = current(String(user.id))
+    const start = await account.socialAuthentication.begin({
+      provider: 'google',
+      intent: 'link',
+      clientChallenge,
+      current: caller,
+    })
+    const proof = await account.socialAuthentication.provePassword({
+      current: caller,
+      password: 'password123',
+      purpose: 'social_link',
+    })
+    for (const refused of [current(String(other.id)), undefined])
+      await assert.rejects(
+        () =>
+          account.socialAuthentication.callback({
+            state: start.state,
+            callback: {},
+            current: refused,
+            proof,
+          }),
+        'Invalid social transaction'
+      )
+    const linked = await account.socialAuthentication.callback({
+      state: start.state,
+      callback: {},
+      current: caller,
+      proof,
+    })
+    assert.equal(linked.status, 'linked')
+    assert.lengthOf(await kit.db.from('social_identities').where('user_id', user.id), 1)
   })
 })
