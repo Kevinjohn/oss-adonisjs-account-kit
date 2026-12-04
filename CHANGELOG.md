@@ -9,6 +9,11 @@
 
 ### Fixed
 
+- `account-kit:setup` reports when `defineCommands` excludes `account-kit:retirement-impact`, the command it needs to check login retirement, instead of a generic start failure.
+- `node ace configure` keeps an `adonisrc.ts` that registers the commands through `defineCommands`, including an import alias, instead of adding the plain commands loader beside it and undoing its exclusions.
+- `account-kit:setup` reports that its read-only account inventory could not complete and points at Account Kit configuration and database access, instead of always blaming the database.
+- When `account-kit:setup` cannot start its read-only account inventory, it says the application may have failed to boot and suggests running any booting ace command to see the cause.
+- `account-kit:openapi` reads `emailVerification.completionMode` through the same checked config resolution as `account-kit:doctor` and `account-kit:prune`.
 - Check the configured guard name and strategy in `AccountKitSessionGuard.authenticateAsClient` (`loginAs`) and in `authentication.revokeCredential` when it is passed `current`, before any sign-in row is written or removed. A bare `{ terminate }` guard is still accepted.
 - Keep revoked and expired browser sign-ins out after `sessionManagement` is turned off. A session that carries a sign-in handle is still checked against its sign-in record, and signing out still deletes that record; sessions without one are unaffected.
 - Check every package table before pruning. `account-kit:prune` reports a missing table as `Table missing` and `maintenance.prune` counts it as zero; both prune the other tables instead of failing partway through the run.
