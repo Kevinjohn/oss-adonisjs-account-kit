@@ -19,7 +19,7 @@ export interface AccountUser {
   email: string
   /** An address waiting for confirmation, or null. */
   unverifiedEmail: string | null
-  /** False for an account that signs in only through a social provider. */
+  /** False when the account has no local password (social-only, or email-first before it sets one). */
   hasPassword: boolean
   /** When the address was confirmed; null for an account that has not confirmed it. */
   emailVerifiedAt: DateTime | null
@@ -184,6 +184,10 @@ export interface UsersAdapter {
   markEmailVerified(id: UserId, at: DateTime, trx: Trx): Promise<void>
   /**
    * Returns whether the password matches the stored hash.
+   *
+   * Account Kit calls this inside `trx` while it holds the account lock, so the hash, the
+   * credential revision and `canAccess` cannot change under the check. On SQLite that lock is the
+   * application-wide writer lock: keep the hash cost to what the login throttles allow.
    *
    * @example
    * ```ts

@@ -86,6 +86,9 @@ account lookup is made for this public response.
   pending browser sign-in if its session predates this distinction.
 - Pending session states expire after ten minutes. Expired entries are pruned on access, and at
   most eight unfinished states are retained per session.
+- Support one in-flight social flow per browser session. The session is saved whole, so two
+  overlapping flows on one session can drop each other's state; the flow that lost its state fails
+  its callback and restarts. Cookie and other whole-session stores cannot avoid this.
 - On callback, the server passes that verifier to `redeemHandoff` with the selected guard and
   returns safe account data without exposing a credential. A registration continuation carries
   this server-side binding into its completion.

@@ -530,7 +530,12 @@ for (const environment of ['development', 'production'] as const) {
       const options = {
         backendOrigin: 'https://api.example.test/v1',
         appFrontendUrl: 'https://web.example.test',
-        destinations: { passwordReset: 'reset-password' },
+        destinations: {
+          passwordReset: 'reset-password',
+          emailVerification: 'verify-email',
+          emailChange: 'confirm-email',
+          invitation: 'invitation',
+        },
         environment: 'development',
       } as const
       try {

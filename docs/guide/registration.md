@@ -228,8 +228,9 @@ After commit, the configured callback delivers the proof. Delivery or observer f
 committed failure; the account and proof remain. Do not retry registration as if it rolled back.
 The account can request a new activation proof through `emailVerification.send`, or use password
 reset. A failed delivery clears the one-minute resend cooldown so the next request can replace
-the proof and attempt delivery immediately. After successful delivery, a resend inside the window
-returns `'sent'` without calling the notification callback again. If the window cannot be reopened,
+the proof and attempt delivery immediately. A resend inside the window returns `'sent'` without
+calling the notification callback again: `'sent'` means a current proof exists, not that this
+request or an earlier one has delivered it. If the window cannot be reopened,
 Account Kit still reports the original delivery failure. Enable
 `NODE_DEBUG=account-kit:verification-resend` to see the resend reset diagnostic. Applications can establish a limited credential through `authentication.login` immediately
 after successful registration. `authentication.requireActive` denies protected access with 403

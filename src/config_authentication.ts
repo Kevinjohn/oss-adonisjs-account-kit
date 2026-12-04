@@ -24,10 +24,11 @@ export function resolveAuthentication(
       'authentication.guard',
       'account_kit: authentication.guard must name an existing guard'
     )
-  if (auth.canAccess !== undefined && typeof auth.canAccess !== 'function')
+  // A present but undefined key is usually a missing policy member: refuse it, never allow all.
+  if ('canAccess' in auth && typeof auth.canAccess !== 'function')
     throw new E_ACCOUNT_KIT_INVALID_CONFIGURATION(
       'authentication.canAccess',
-      'account_kit: authentication.canAccess must be a function'
+      'account_kit: authentication.canAccess must be a function; omit it to allow every account'
     )
   if (
     auth.tokenAbilities !== undefined &&
