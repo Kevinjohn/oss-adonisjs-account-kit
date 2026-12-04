@@ -45,6 +45,8 @@
 - Roll back and throw `RuntimeException` when a callback inside an Account Kit transaction (an `admit` or `canAccess` callback, or `TransactionManager.run` work) throws `E_ACCOUNT_KIT_POST_COMMIT` or `E_ACCOUNT_KIT_DELIVERY` before commit. Managed routes used to answer 202 `{ committed: true }` for the rolled-back change. The original error is the `cause`; password registration keeps `E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED`.
 - Name the failure in the `account-kit:transaction` debug line when an after-commit callback on an application-owned Lucid transaction fails: the error's `code` or class name, never its message or stack.
 - Describe passwordless managed signup in the generated OpenAPI document: the password policy applies only to a supplied password, and `authenticated: false` covers a signup without one.
+- Document that the Lucid adapter stores `email_verified_at` on SQLite as process-zone wall time, the zone Lucid reads it back in, while the other adapters store ISO 8601 UTC; a SQLite-only test pins both encodings.
+- Reject a Lucid `mapRegistrationData` that writes the `role` or `credentials_changed_at` column (or any other package-owned users column) through an attribute with another name.
 
 ## 0.16.0 - 2026-12-02
 
