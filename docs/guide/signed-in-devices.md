@@ -106,7 +106,8 @@ provisional until the outer transaction commits. If revocation rejects, roll bac
 Observer failures throw `E_ACCOUNT_KIT_POST_COMMIT` from the revocation call when it owns the
 transaction, or from `TransactionManager.run` when you use its transaction. For a transaction
 created directly by Lucid, enable `NODE_DEBUG=account-kit:transaction` to see a diagnostic
-when a revocation observer fails. Remaining after-commit callbacks still run.
+when a revocation observer fails. It names the error's `code` or class, never its message. Remaining
+after-commit callbacks still run.
 
 ### Rows bound to a sign-in
 
