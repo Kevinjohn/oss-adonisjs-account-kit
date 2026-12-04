@@ -1058,6 +1058,30 @@ test.group('setup apply', (group) => {
     )
   })
 
+  test('apply refuses a same-name migration added after planning and writes nothing', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    const plan = await planSetup(choices, await inspectSetup(root), {
+      apply: true,
+      timestamp: 1234,
+    })
+    const planned = plan.changes.find(({ migration }) => migration !== undefined)!
+    assert.equal(planned.action, 'create')
+    const { directory, name } = planned.migration!
+    const added = `${directory}/9999_account_kit_${name}.ts`
+    await mkdir(join(root, directory), { recursive: true })
+    await writeFile(join(root, added), '// added by a teammate\n')
+    const before = await snapshotDestinations(root, plan.changes)
+
+    await assert.rejects(
+      () => applySetup(root, plan),
+      `Setup conflict at ${planned.path}: ${added} already provides ${name}; rerun setup to plan from it`
+    )
+    assert.deepEqual(await snapshotDestinations(root, plan.changes), before)
+    assert.notInclude(await readdir(join(root, 'config')), 'account_kit_setup.pending.json')
+  })
+
   test('an interrupted reconfiguration records its target choices until they are saved', async ({
     assert,
   }) => {

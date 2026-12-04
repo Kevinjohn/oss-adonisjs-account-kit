@@ -6,6 +6,8 @@ import { dirname, join } from 'node:path'
 import type { SetupFileChange, SetupPlan } from './types.ts'
 import { E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED } from '../errors.ts'
 import { readRegularFile, requireSafeSetupPath } from './safe_path.ts'
+import { readMigrationNames } from './migration_paths.ts'
+import { matchesAccountKitMigration } from './migration_definitions.ts'
 import { pendingSetupChoicesPath, savedSetupChoicesPath, serializeSetupChoices } from './changes.ts'
 
 type FilePublication = { kind: 'published' } | { kind: 'failed'; error: unknown }
@@ -23,6 +25,23 @@ function combineFailures(failures: unknown[], message: string): unknown {
       cause: failures[0],
     }
   )
+}
+
+/** A same-name migration added after planning would be duplicated by the planned one. */
+async function assertMigrationsStillMissing(root: string, changes: SetupFileChange[]) {
+  const listings = new Map<string, Promise<string[]>>()
+  for (const { path, action, migration } of changes) {
+    if (!migration || action !== 'create') continue
+    const { directory, name } = migration
+    if (!listings.has(directory)) listings.set(directory, readMigrationNames(root, directory))
+    const existing = (await listings.get(directory)!).find(
+      (file) => matchesAccountKitMigration(file, name) && `${directory}/${file}` !== path
+    )
+    if (existing !== undefined)
+      throw new RuntimeException(
+        `Setup conflict at ${path}: ${directory}/${existing} already provides ${name}; rerun setup to plan from it`
+      )
+  }
 }
 
 async function assertNoConflict(
@@ -84,6 +103,7 @@ export async function applySetup(
   try {
     await lock.writeFile(`${process.pid} ${new Date().toISOString()}\n`)
     for (const change of changes) await assertNoConflict(root, change)
+    await assertMigrationsStillMissing(root, changes)
     // Record the target before the first publish so an interrupted run can be finished, not misread.
     await mkdir(dirname(await requireSafeSetupPath(root, pendingSetupChoicesPath)), {
       recursive: true,

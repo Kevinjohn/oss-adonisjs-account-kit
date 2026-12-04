@@ -344,6 +344,7 @@ export async function planParsedSetup(
       await migrationContent(template, schema),
       `Review schema change ${name}; run migrations separately`
     )
+    changes.at(-1)!.migration = { directory: migrationDirectory, name }
   }
   if (choices.managed.length && choices.authentication)
     await planRouteImport(changes, state, diagnostics)

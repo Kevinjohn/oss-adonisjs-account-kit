@@ -164,6 +164,8 @@ export interface SetupFileChange {
   content: string
   expected?: string
   reason: string
+  /** For a planned Account Kit migration: its migration directory and name. */
+  migration?: { directory: string; name: string }
 }
 
 export interface SetupPlan {
