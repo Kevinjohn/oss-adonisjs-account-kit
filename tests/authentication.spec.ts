@@ -339,10 +339,7 @@ test.group('authentication.withCurrent', (group) => {
             previousHandle: () => first.sessionHandle,
             establish: async (userId: UserId) => {
               // The post-issuance check rejects a sign-in whose address changed meanwhile.
-              await kit.db
-                .from('users')
-                .where('id', userId)
-                .update({ email: 'moved@example.test' })
+              await kit.db.from('users').where('id', userId).update({ email: 'moved@example.test' })
             },
             terminate: async () => {},
           }
