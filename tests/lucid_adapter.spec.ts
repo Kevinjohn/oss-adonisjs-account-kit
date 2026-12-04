@@ -262,6 +262,77 @@ test.group('maintained Lucid adapter', (group) => {
     }
   })
 
+  test('rejects a registration mapper that writes a package controlled column under another attribute', async ({
+    assert,
+  }) => {
+    class AliasedUser extends LucidUser {
+      static table = 'users'
+
+      @column({ columnName: 'role' })
+      declare accessLevel: string | null
+
+      @column.dateTime({ columnName: 'credentials_changed_at' })
+      declare revisedAt: DateTime | null
+    }
+    const assignments: Array<(user: AliasedUser) => void> = [
+      (user) => {
+        user.accessLevel = 'admin'
+      },
+      (user) => {
+        user.revisedAt = DateTime.utc()
+      },
+    ]
+    const ordinary = createLucidAdapter(async () => AliasedUser, {
+      mapRegistrationData(data, user) {
+        user.fullName = (data as { fullName: string }).fullName
+      },
+    })
+    const existing = await transaction(kit.db, (trx) =>
+      ordinary.create(
+        {
+          email: 'alias-existing@example.test',
+          password: 'password',
+          unverifiedEmail: null,
+          registrationData: { fullName: 'First Name' },
+        },
+        trx
+      )
+    )
+    for (const [index, assign] of assignments.entries()) {
+      const adapter = createLucidAdapter(async () => AliasedUser, {
+        mapRegistrationData(_data, user) {
+          assign(user as AliasedUser)
+        },
+      })
+      const email = `alias-mapper-${index}@example.test`
+      await assert.rejects(
+        () =>
+          transaction(kit.db, (trx) =>
+            adapter.create(
+              { email, password: 'password', unverifiedEmail: null, registrationData: {} },
+              trx
+            )
+          ),
+        /cannot assign id, email, unverifiedEmail, password, emailVerifiedAt, credentialsChangedAt, or role/
+      )
+      assert.isNull(await adapter.findByEmail(email))
+
+      await assert.rejects(
+        () => transaction(kit.db, (trx) => adapter.updateRegistrationData!(existing.id, {}, trx)),
+        /cannot assign id, email, unverifiedEmail, password, emailVerifiedAt, credentialsChangedAt, or role/
+      )
+      const row = await kit.db.from('users').where('id', existing.id).firstOrFail()
+      assert.isNull(row.role)
+      assert.isNull(row.credentials_changed_at)
+    }
+
+    await transaction(kit.db, (trx) =>
+      ordinary.updateRegistrationData!(existing.id, { fullName: 'Aliased Name' }, trx)
+    )
+    const row = await kit.db.from('users').where('id', existing.id).firstOrFail()
+    assert.equal(row.full_name, 'Aliased Name')
+  })
+
   test('profile mapping persists configured fields and rejects protected writes', async ({
     assert,
   }) => {

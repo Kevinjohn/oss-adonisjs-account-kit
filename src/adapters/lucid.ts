@@ -43,26 +43,38 @@ function query(User: AccountModel, trx?: Trx): Query {
   return createQuery.call(User, trx ? { client: trx } : undefined)
 }
 
+// Columns the package owns. A registration mapper may not write them under any attribute name.
+const protectedColumns: Record<string, string> = {
+  id: 'id',
+  email: 'email',
+  unverifiedEmail: 'unverified_email',
+  password: 'password',
+  emailVerifiedAt: 'email_verified_at',
+  role: 'role',
+  credentialsChangedAt: 'credentials_changed_at',
+}
+
+/** The model attributes that write a protected column, including aliases under another name. */
+function protectedAttributes(User: AccountModel): string[] {
+  const columns = new Set(Object.values(protectedColumns))
+  const attributes = new Set(Object.keys(protectedColumns))
+  for (const [attribute, definition] of User.$columnsDefinitions)
+    if (columns.has(definition.columnName)) attributes.add(attribute)
+  return [...attributes]
+}
+
+function snapshotProtected(user: LucidModelRow, attributes: string[]): unknown[] {
+  const values = user as unknown as Record<string, unknown>
+  return attributes.map((attribute) => values[attribute])
+}
+
 function assertSafeRegistrationMapping(
   user: LucidModelRow,
-  before: Pick<
-    LucidModelRow,
-    'id' | 'email' | 'unverifiedEmail' | 'password' | 'emailVerifiedAt'
-  > & {
-    role: unknown
-    credentialsChangedAt: unknown
-  }
+  attributes: string[],
+  before: unknown[]
 ): void {
-  const values = user as unknown as Record<string, unknown>
-  if (
-    user.id !== before.id ||
-    user.email !== before.email ||
-    user.unverifiedEmail !== before.unverifiedEmail ||
-    user.password !== before.password ||
-    user.emailVerifiedAt !== before.emailVerifiedAt ||
-    values.role !== before.role ||
-    values.credentialsChangedAt !== before.credentialsChangedAt
-  ) {
+  const after = snapshotProtected(user, attributes)
+  if (after.some((value, index) => value !== before[index])) {
     throw new InvalidArgumentsException(
       'account_kit: mapRegistrationData cannot assign id, email, unverifiedEmail, password, emailVerifiedAt, credentialsChangedAt, or role'
     )
@@ -232,15 +244,8 @@ class LucidUsersAdapterInstance<Model extends LucidModelRow> implements LucidUse
   create: LucidUsersAdapter['create'] = async (attrs, trx) => {
     const User = await this.#loadUserModel()
     const user = new User() as unknown as LucidModelRow
-    const before = {
-      id: user.id,
-      email: user.email,
-      unverifiedEmail: user.unverifiedEmail,
-      password: user.password,
-      emailVerifiedAt: user.emailVerifiedAt,
-      role: (user as unknown as Record<string, unknown>).role,
-      credentialsChangedAt: (user as unknown as Record<string, unknown>).credentialsChangedAt,
-    }
+    const attributes = protectedAttributes(User)
+    const before = snapshotProtected(user, attributes)
 
     if (attrs.registrationData !== undefined) {
       if (!this.#options.mapRegistrationData) {
@@ -249,7 +254,7 @@ class LucidUsersAdapterInstance<Model extends LucidModelRow> implements LucidUse
         )
       }
       await this.#options.mapRegistrationData(attrs.registrationData, user as Model)
-      assertSafeRegistrationMapping(user, before)
+      assertSafeRegistrationMapping(user, attributes, before)
     }
 
     user.email = normalizeEmail(attrs.email)
@@ -296,17 +301,10 @@ class LucidUsersAdapterInstance<Model extends LucidModelRow> implements LucidUse
     const User = await this.#loadUserModel()
     const user = await this.#getByColumn(query(User, trx), 'id', id)
     if (!user) return
-    const before = {
-      id: user.id,
-      email: user.email,
-      unverifiedEmail: user.unverifiedEmail,
-      password: user.password,
-      emailVerifiedAt: user.emailVerifiedAt,
-      role: (user as unknown as Record<string, unknown>).role,
-      credentialsChangedAt: (user as unknown as Record<string, unknown>).credentialsChangedAt,
-    }
+    const attributes = protectedAttributes(User)
+    const before = snapshotProtected(user, attributes)
     await this.#options.mapRegistrationData(data, user as Model)
-    assertSafeRegistrationMapping(user, before)
+    assertSafeRegistrationMapping(user, attributes, before)
     user.useTransaction(trx)
     await user.save()
   }
