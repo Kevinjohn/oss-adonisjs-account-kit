@@ -77,6 +77,9 @@ account lookup is made for this public response.
   and is never authentication authority. Record it only after a successful login or handoff, in a
   signed cookie or server-side session, and never use it to identify or authorise an account.
 - A failed hint write cannot turn an established credential into a failed login.
+- The server-session hint survives a package sign-out on that browser, including logout, account
+  deletion and the sign-out of a stale session: the sign-out clears the session and puts the
+  allowlisted hint back.
 
 ### Session clients
 

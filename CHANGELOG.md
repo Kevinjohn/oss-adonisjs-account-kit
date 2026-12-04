@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Keep the managed last-used-method hint after a package sign-out, so the signed-out visitor still sees how they last signed in. Only an allowlisted value is carried over, and a session that cannot be read or written does not fail the sign-out.
+
 ## 0.16.0 - 2026-12-02
 
 ### Added
