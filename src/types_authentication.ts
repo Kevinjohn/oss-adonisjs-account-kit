@@ -79,7 +79,7 @@ export interface CurrentAccount {
   email: string
   /** An address waiting for confirmation, or null. */
   unverifiedEmail: string | null
-  /** False for an account that signs in only through a social provider. */
+  /** False when the account has no local password (social-only, or email-first before it sets one). */
   hasPassword: boolean
   /** False for an unclaimed account. True can include an unconfirmed address. */
   active: boolean
@@ -135,7 +135,11 @@ export interface CurrentAccountInput {
   revision?: string | null
   /** Trusted identifier from the authenticated access-token guard. Mandatory for token guards. */
   tokenId?: UserId
-  /** Session sign-in handle the guard stored at login. Mandatory for session guards with `sessionManagement`. */
+  /**
+   * Session sign-in handle the guard stored at login. Mandatory for session guards with
+   * `sessionManagement`; when present it is checked against its sign-in record even with the
+   * capability off.
+   */
   sessionHandle?: string
 }
 

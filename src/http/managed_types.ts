@@ -176,7 +176,13 @@ export interface ManagedRequest<Credential> {
 
 export type ManagedHandler = <Credential>(request: ManagedRequest<Credential>) => Promise<unknown>
 
-/** Social sign-in options for `ManagedRoutes.register`, passed as `extensions.social`. */
+/**
+ * Social sign-in options for `ManagedRoutes.register`, passed as `extensions.social`.
+ *
+ * Session clients support one in-flight social flow per browser session. The flow state lives in
+ * the session, which is saved whole, so overlapping flows can drop each other's state; the losing
+ * flow fails its callback and restarts.
+ */
 export interface ManagedSocialExtension {
   /** Public provider inventory, without client credentials or account data. */
   providers: readonly SocialProviderName[]

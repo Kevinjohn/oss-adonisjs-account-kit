@@ -17,6 +17,7 @@ import {
   E_ACCOUNT_KIT_SOCIAL_PROOF_INVALID,
   E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID,
   E_ACCOUNT_KIT_SOCIAL_USER_NOT_FOUND,
+  E_ACCOUNT_KIT_THROTTLED,
   E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
 } from './errors.ts'
 import { consumeState, readSocialTransaction } from './social_transactions.ts'
@@ -91,7 +92,9 @@ async function requireCallbackUser(
   userId: UserId,
   current?: CurrentAccountInput
 ) {
-  if (current?.userId !== userId) throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
+  // Adapters may hand back a numeric-string id for an integer column, so compare by value.
+  if (!current || String(current.userId) !== String(userId))
+    throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
   return requireAuthenticatedUser(deps, current, trx)
 }
 
@@ -102,7 +105,7 @@ export function isIdentityConflict(error: unknown): boolean {
 /**
  * Consumes the state once, resolves the provider profile and returns the outcome.
  *
- * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+ * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed, including the activation sent after a committed signup.
  */
 export async function completeSocialCallback(
   deps: Dependencies,
@@ -182,6 +185,7 @@ export async function completeSocialCallback(
                       emailVerificationRequired: true,
                     },
                     unverified: owner.id,
+                    activationRetry: true,
                   }
                 }
                 throw new E_ACCOUNT_KIT_SOCIAL_USER_NOT_FOUND()
@@ -391,7 +395,7 @@ export async function completeSocialCallback(
     }
     throw error
   }
-  const { result, unverified, accepted, linkedNotice } = settled.value
+  const { result, unverified, activationRetry, accepted, linkedNotice } = settled.value
   await finishCommitted(
     settled.fault,
     'Social callback committed but follow-up failed',
@@ -402,7 +406,16 @@ export async function completeSocialCallback(
           emitInvitationAccepted(deps.config, accepted.invitationIds, accepted.userId, randomUUID())
         )
       if (unverified && deps.config.enabled.includes('emailVerification')) {
-        await sendSocialActivation(deps, unverified)
+        try {
+          await sendSocialActivation(deps, unverified)
+        } catch (error) {
+          // A throttled resend on a sign-in retry still returns the committed verification result.
+          if (
+            !activationRetry ||
+            !(error instanceof Error && error.cause instanceof E_ACCOUNT_KIT_THROTTLED)
+          )
+            throw error
+        }
       }
       if (linkedNotice && hasConfirmedAddress(linkedNotice.user)) {
         const { user, relation } = linkedNotice

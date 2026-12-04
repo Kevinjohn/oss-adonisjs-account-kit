@@ -5,6 +5,7 @@ import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from '../src/errors.ts'
 import { resolveConfig as defineConfig } from '../src/config.ts'
 import { resolveConfig } from '../src/config.ts'
 import { expiresAt } from '../src/ttl.ts'
+import { createActionUrls, type ActionUrlOptions } from '../src/action_urls.ts'
 import type { AccountKitConfig } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
@@ -165,6 +166,35 @@ test.group('account kit configuration and service surface', (group) => {
       'E_ACCOUNT_KIT_INVALID_CONFIGURATION'
     )
     assert.equal((error as InstanceType<typeof E_ACCOUNT_KIT_INVALID_CONFIGURATION>).field, 'users')
+  })
+
+  test('rejects action URLs without a destination an enabled capability needs', ({ assert }) => {
+    const urls = (destinations: ActionUrlOptions['destinations']) =>
+      createActionUrls({
+        backendOrigin: 'https://api.example.test',
+        appFrontendUrl: 'https://app.example.test',
+        destinations,
+        environment: 'test',
+      })
+    const config = (destinations: ActionUrlOptions['destinations']) =>
+      makeConfig({
+        users: makeUsersAdapter(kit.db, kit.hash),
+        enabled: ['magicLinkLogin'],
+        authentication: { strategy: 'session', guard: 'web' },
+        urls: urls(destinations),
+      })
+    let error: unknown
+    try {
+      defineConfig(config({ passwordReset: 'reset-password' }))
+    } catch (caught) {
+      error = caught
+    }
+    assert.instanceOf(error, E_ACCOUNT_KIT_INVALID_CONFIGURATION)
+    assert.equal(
+      (error as InstanceType<typeof E_ACCOUNT_KIT_INVALID_CONFIGURATION>).field,
+      'urls.magicLink'
+    )
+    assert.doesNotThrow(() => defineConfig(config({ magicLink: 'magic-link' })))
   })
 
   test('preserves the cause when a throttle duration cannot be parsed', ({ assert }) => {

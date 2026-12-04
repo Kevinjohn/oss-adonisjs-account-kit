@@ -9,21 +9,19 @@ export function requireTrustedOrigin(
   value: string,
   environment: ActionUrlOptions['environment']
 ): URL {
+  const invalid = (reason: string) =>
+    new InvalidArgumentsException(`account_kit: invalid configured origin: ${reason}`)
   let url: URL
   try {
     url = new URL(value)
   } catch {
-    throw new InvalidArgumentsException('account_kit: invalid configured origin')
+    throw invalid('it is not an absolute URL')
   }
-  if (
-    !['http:', 'https:'].includes(url.protocol) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    !url.hostname
-  )
-    throw new InvalidArgumentsException('account_kit: invalid configured origin')
+  if (!['http:', 'https:'].includes(url.protocol)) throw invalid('it must use http or https')
+  if (url.username || url.password) throw invalid('it must not include credentials')
+  if (url.search) throw invalid('it must not include a query')
+  if (url.hash) throw invalid('it must not include a fragment')
+  if (!url.hostname) throw invalid('it must include a host name')
   if (environment === 'production' && url.protocol !== 'https:')
     throw new InvalidArgumentsException('account_kit: public production origins require HTTPS')
   if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
@@ -61,6 +59,11 @@ export class ActionUrls implements UrlCallbacks {
     if (!(urls instanceof ActionUrls)) return undefined
     const { backendOrigin, backendOriginSetting } = urls.#options
     return { value: backendOrigin, setting: backendOriginSetting }
+  }
+
+  /** Whether `urls` is an `ActionUrls` built without a destination for `name`; other callbacks never are. */
+  static lacksDestination(urls: unknown, name: keyof UrlCallbacks): boolean {
+    return urls instanceof ActionUrls && urls.#options.destinations[name] === undefined
   }
 
   constructor(options: ActionUrlOptions) {

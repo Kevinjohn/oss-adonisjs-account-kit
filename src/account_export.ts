@@ -98,7 +98,15 @@ async function listExportedSessions(trx: Trx, userId: UserId, absoluteExpiry?: s
   }))
 }
 
-/** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
+/**
+ * Build the account export document. It reads only what the current configuration exposes:
+ * rows kept from a previous authentication strategy or a disabled capability (access tokens after
+ * a switch to sessions, signed-in devices without `sessionManagement`) are deleted with the account
+ * but not exported. Deleting old access tokens needs an `authentication` config that still names
+ * their table and type.
+ *
+ * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+ */
 export async function exportAccountData(
   deps: ServiceDependencies,
   input: AccountDataInput

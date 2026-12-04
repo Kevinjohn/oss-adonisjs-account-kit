@@ -1058,6 +1058,109 @@ test.group('setup apply', (group) => {
     )
   })
 
+  test('apply refuses a same-name migration added after planning and writes nothing', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    const plan = await planSetup(choices, await inspectSetup(root), {
+      apply: true,
+      timestamp: 1234,
+    })
+    const planned = plan.changes.find(({ migration }) => migration !== undefined)!
+    assert.equal(planned.action, 'create')
+    const { directory, name } = planned.migration!
+    const added = `${directory}/9999_account_kit_${name}.ts`
+    await mkdir(join(root, directory), { recursive: true })
+    await writeFile(join(root, added), '// added by a teammate\n')
+    const before = await snapshotDestinations(root, plan.changes)
+
+    await assert.rejects(
+      () => applySetup(root, plan),
+      `Setup conflict at ${planned.path}: ${added} already provides ${name}; rerun setup to plan from it`
+    )
+    assert.deepEqual(await snapshotDestinations(root, plan.changes), before)
+    assert.notInclude(await readdir(join(root, 'config')), 'account_kit_setup.pending.json')
+  })
+
+  test('an interrupted reconfiguration records its target choices until they are saved', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    await applySetup(
+      root,
+      await planSetup(choices, await inspectSetup(root), { apply: true, timestamp: 1234 })
+    )
+    const saved = requireSetupChoices(
+      JSON.parse(await readFile(join(root, 'config/account_kit_setup.json'), 'utf8'))
+    )
+    const target = structuredClone(choices)
+    target.policy.password.minLength = 12
+    const proposed = await planSetup(target, await inspectSetup(root), {
+      apply: true,
+      timestamp: 1234,
+    })
+    assert.deepEqual(
+      proposed.changes.filter(({ action }) => action === 'update').map(({ path }) => path),
+      ['config/account_kit.ts', 'config/account_kit_setup.json']
+    )
+    const interrupted = await applySetup(root, proposed, {
+      beforePublish: async (_temporary, destination) => {
+        if (destination === join(root, 'config/account_kit_setup.json'))
+          throw new Error('process stopped')
+      },
+    }).then(
+      () => assert.fail('expected an interrupted apply'),
+      (error: unknown) => error
+    )
+    assert.instanceOf(interrupted, E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED)
+    assert.deepEqual((interrupted as { written: string[] }).written, ['config/account_kit.ts'])
+    assert.include(
+      (interrupted as Error).message,
+      'rerun setup with the choices in config/account_kit_setup.pending.json'
+    )
+    assert.deepEqual(
+      JSON.parse(await readFile(join(root, 'config/account_kit_setup.pending.json'), 'utf8')),
+      target
+    )
+
+    // `--check` plans the saved choices, which no longer describe the half-applied config.
+    const checked = await planSetup(saved, await inspectSetup(root))
+    assert.isFalse(checked.readiness.configurationValid)
+    assert.include(
+      checked.diagnostics.find(({ field }) => field === 'config/account_kit_setup.pending.json')
+        ?.message ?? '',
+      'node ace account-kit:setup --input=config/account_kit_setup.pending.json --apply'
+    )
+
+    // An owner edit made meanwhile is still a conflict when the target is resumed.
+    const owned = 'start/account_kit_routes.ts'
+    const original = await readFile(join(root, owned), 'utf8')
+    await writeFile(join(root, owned), `${original}// owner edit\n`)
+    const edited = await planSetup(target, await inspectSetup(root), { apply: true })
+    assert.deepEqual(
+      edited.diagnostics.filter(({ severity }) => severity === 'error').map(({ field }) => field),
+      [owned]
+    )
+
+    await writeFile(join(root, owned), original)
+    const resumed = await planSetup(target, await inspectSetup(root), {
+      apply: true,
+      timestamp: 1234,
+    })
+    assert.deepEqual(
+      resumed.diagnostics.filter(({ severity }) => severity === 'error'),
+      []
+    )
+    await applySetup(root, resumed)
+    assert.deepEqual(
+      JSON.parse(await readFile(join(root, 'config/account_kit_setup.json'), 'utf8')),
+      target
+    )
+    assert.notInclude(await readdir(join(root, 'config')), 'account_kit_setup.pending.json')
+    const settled = await planSetup(target, await inspectSetup(root))
+    assert.isTrue(settled.readiness.configurationValid)
+  })
+
   test('inspection refuses linked parent paths and reports a linked migration directory, and setup refuses an existing apply lock', async ({
     assert,
   }) => {

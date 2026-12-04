@@ -619,6 +619,63 @@ test('does not duplicate a command loader written with double quotes')
   })
   .timeout(30_000)
 
+test('keeps a defineCommands loader and its exclusions on rerun')
+  .with([
+    {
+      name: 'imported',
+      header: "import { defineCommands } from '@kevinjohn/adonisjs-account-kit/define_commands'",
+      loader: 'defineCommands',
+      added: false,
+    },
+    {
+      name: 'aliased',
+      header:
+        "import { defineCommands as accountKitCommands } from '@kevinjohn/adonisjs-account-kit/define_commands'",
+      loader: 'accountKitCommands',
+      added: false,
+    },
+    {
+      name: 'local function of the same name',
+      header: 'function defineCommands(_options: object) { return async () => ({}) }',
+      loader: 'defineCommands',
+      added: true,
+    },
+  ])
+  .run(async ({ assert }, { header, loader, added }) => {
+    const { root, ignitorFor } = await createConfigureProject()
+    const originalProcessExitCode = process.exitCode
+    try {
+      const rcPath = join(root, 'adonisrc.ts')
+      const entry = `${loader}({ exclude: ['account-kit:invite'] })`
+      await writeFile(
+        rcPath,
+        [
+          "import { defineConfig } from '@adonisjs/core/app'",
+          header,
+          `export default defineConfig({ providers: [], commands: [${entry}] })`,
+          '',
+        ].join('\n')
+      )
+      const ignitor = ignitorFor(root)
+      const args = ['configure', '@kevinjohn/adonisjs-account-kit', '--force']
+
+      await ignitor.ace().handle(args)
+      await ignitor.ace().handle(args)
+
+      assert.equal(process.exitCode, 0)
+      const rcContents = await readFile(rcPath, 'utf8')
+      assert.include(rcContents, entry)
+      assert.equal(
+        rcContents.match(/@kevinjohn\/adonisjs-account-kit\/commands/g)?.length ?? 0,
+        added ? 1 : 0
+      )
+    } finally {
+      process.exitCode = originalProcessExitCode
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+  .timeout(30_000)
+
 test('recovers real configure runs with registered dynamic providers', async ({ assert }) => {
   const project = await createConfigureProject()
   const { root, envPath, configDirectory, migrationsDirectory, configPath, ignitorFor } = project

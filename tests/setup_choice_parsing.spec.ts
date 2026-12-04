@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import { buildDefaultSetupChoices } from '../src/setup/defaults.ts'
+import { serializeSetupChoices } from '../src/setup/changes.ts'
 import { requireSetupChoices } from '../src/setup/parse.ts'
 import type { SetupChoices } from '../src/setup/types.ts'
 
@@ -123,17 +124,42 @@ test.group('setup choice parsing', () => {
     }
   })
 
-  test('defaults set emailVerificationCompletionMode to set-password and omitted saved values remain valid', ({
-    assert,
-  }) => {
+  test('saved choices omit the default completion mode so 0.16.0 can read them', ({ assert }) => {
+    // The policy keys the 0.16.0 reader accepts; it rejects any other field.
+    const policyKeysIn0160 = [
+      'registration',
+      'registrationFields',
+      'password',
+      'verificationRequired',
+      'unverifiedActions',
+      'invitationPermissionHook',
+      'accessRestrictionHook',
+    ]
     const choices = buildDefaultSetupChoices()
+    const written = (value: SetupChoices) =>
+      JSON.parse(serializeSetupChoices(value)) as SetupChoices
+    assert.sameMembers(Object.keys(written(choices).policy), policyKeysIn0160)
+    choices.policy.emailVerificationCompletionMode = 'set-password'
+    assert.sameMembers(Object.keys(written(choices).policy), policyKeysIn0160)
+    assert.notProperty(requireSetupChoices(choices).policy, 'emailVerificationCompletionMode')
     assert.equal(choices.policy.emailVerificationCompletionMode, 'set-password')
 
     choices.policy.emailVerificationCompletionMode = 'confirm-only'
+    assert.equal(written(choices).policy.emailVerificationCompletionMode, 'confirm-only')
     assert.deepEqual(requireSetupChoices(choices), choices)
 
     delete choices.policy.emailVerificationCompletionMode
     assert.deepEqual(requireSetupChoices(choices), choices)
+    assert.throws(() => requireSetupChoices({ ...choices, version: 2 }), 'version: expected 1')
+    assert.throws(
+      () => requireSetupChoices({ ...choices, policy: { ...choices.policy, futureField: true } }),
+      'policy.futureField: unsupported field'
+    )
+    // A hand-written `--input` file with a typo is not told it may come from a newer release.
+    assert.throws(
+      () => requireSetupChoices({ ...choices, policy: { ...choices.policy, registraton: 'open' } }),
+      /^policy\.registraton: unsupported field$/
+    )
 
     const invalidMode = buildDefaultSetupChoices()
     invalidMode.policy.emailVerificationCompletionMode = 'instant' as never

@@ -41,7 +41,11 @@ import type {
 
 export { consumeSocialSensitiveProof }
 
-/** Obtain the external authorization URL, discarding the state if provider setup fails. */
+/**
+ * Obtain the external authorization URL, discarding the state if provider setup fails.
+ *
+ * @throws {AggregateError} If creating the URL fails and discarding the state then fails too; the URL error comes first, the cleanup error second.
+ */
 async function authorizationWithState(
   deps: Dependencies,
   state: string,
@@ -186,7 +190,7 @@ export function createSocialIdentity(deps: Dependencies) {
      * await kit.socialAuthentication.callback({ provider: 'github', state, callback: context })
      * ```
      *
-     * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+     * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed, including the activation sent after a committed signup.
      */
     async callback(input: SocialCallbackInput): Promise<SocialCallbackResult> {
       return completeSocialCallback(deps, input)
@@ -219,7 +223,7 @@ export function createSocialIdentity(deps: Dependencies) {
      * await kit.socialAuthentication.completeRegistration({ continuation, email: 'sam@example.test' })
      * ```
      *
-     * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+     * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed, including the activation sent after a committed signup.
      */
     async completeRegistration(input: {
       continuation: string

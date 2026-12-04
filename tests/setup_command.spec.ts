@@ -7,6 +7,7 @@ import { IgnitorFactory } from '@adonisjs/core/factories'
 import { pathToFileURL } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
 import SetupAccountKit from '../commands/setup.ts'
+import RetirementImpact from '../commands/retirement_impact.ts'
 import { buildDefaultSetupChoices } from '../src/setup/defaults.ts'
 import { generateAccountConfigSource } from '../src/setup/generated_sources.ts'
 import { inspectSetup } from '../src/setup/inspect.ts'
@@ -188,6 +189,47 @@ test.group('setup Ace command', (group) => {
       JSON.parse(await readFile(join(root, 'config/account_kit_setup.json'), 'utf8')),
       saved
     )
+  })
+
+  test('interactive Ace seeds prompts from the choices an interrupted apply was writing', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    await writeFile(join(root, 'config/account_kit_setup.json'), `${JSON.stringify(choices)}\n`)
+    const pending = structuredClone(choices)
+    pending.policy.password.minLength = 12
+    await writeFile(
+      join(root, 'config/account_kit_setup.pending.json'),
+      `${JSON.stringify(pending)}\n`
+    )
+    let receivedSeed: SetupChoices | undefined
+    class ScriptedSetup extends SetupAccountKit {
+      override async interactiveChoices(
+        _askOverride?: (question: string) => Promise<string>,
+        initialChoices?: SetupChoices
+      ) {
+        receivedSeed = initialChoices
+        return collectSetupChoices(
+          async () => '',
+          () => {},
+          initialChoices
+        )
+      }
+    }
+    const ignitor = new IgnitorFactory()
+      .withCoreProviders()
+      .withCoreConfig()
+      .merge({
+        rcFileContents: { providers: [], commands: [async () => new ListLoader([ScriptedSetup])] },
+      })
+      .create(pathToFileURL(`${root}/`))
+    const previousExitCode = process.exitCode
+    try {
+      await ignitor.ace().handle(['account-kit:setup'])
+    } finally {
+      process.exitCode = previousExitCode
+    }
+    assert.deepEqual(receivedSeed, pending)
   })
 
   test('--check reads saved choices without prompting or writing', async ({ assert }) => {
@@ -498,7 +540,7 @@ test.group('setup Ace command', (group) => {
     assert.isNull(outcome.reports[0].retirementImpact)
     assert.include(
       outcome.warnings,
-      'Read-only account inventory could not query the application database'
+      'Read-only account inventory could not complete; verify Account Kit configuration and database access'
     )
     assert.deepEqual(
       outcome.reports[0].diagnostics.filter(
@@ -516,6 +558,66 @@ test.group('setup Ace command', (group) => {
     assert.notInclude(await readdir(join(root, 'config')), 'account_kit.ts')
     const state = await inspectSetup(root)
     assert.isNotNull(state.existingChoices?.authentication)
+  })
+
+  test('Ace explains a retirement inventory command excluded by defineCommands', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    await writeFile(join(root, 'config/account_kit_setup.json'), `${JSON.stringify(choices)}\n`)
+    choices.authentication = null
+    choices.managed = []
+    const input = join(root, 'retire.json')
+    await writeFile(input, `${JSON.stringify(choices)}\n`)
+    const ignitor = new IgnitorFactory()
+      .withCoreProviders()
+      .withCoreConfig()
+      .merge({ rcFileContents: { commands: [async () => new ListLoader([SetupAccountKit])] } })
+      .create(pathToFileURL(`${root}/`))
+    const outcome = await runSetup(ignitor, [`--input=${input}`, '--apply'])
+    assert.equal(outcome.exitCode, 1)
+    assert.isNull(outcome.reports[0].retirementImpact)
+    assert.include(
+      outcome.warnings,
+      'account-kit:retirement-impact is excluded by defineCommands; setup needs it to check login retirement'
+    )
+    assert.notInclude(await readdir(join(root, 'config')), 'account_kit.ts')
+  })
+
+  test('Ace points a retirement inventory that cannot start at the boot error', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    await writeFile(join(root, 'config/account_kit_setup.json'), `${JSON.stringify(choices)}\n`)
+    choices.authentication = null
+    choices.managed = []
+    const input = join(root, 'retire.json')
+    await writeFile(input, `${JSON.stringify(choices)}\n`)
+    const failingBoot = async () => ({
+      default: class {
+        boot() {
+          throw new Error('Missing environment variable "DB_HOST"')
+        }
+      },
+    })
+    const ignitor = new IgnitorFactory()
+      .withCoreProviders()
+      .withCoreConfig()
+      .merge({
+        rcFileContents: {
+          providers: [failingBoot],
+          commands: [async () => new ListLoader([SetupAccountKit, RetirementImpact])],
+        },
+      })
+      .create(pathToFileURL(`${root}/`))
+    const outcome = await runSetup(ignitor, [`--input=${input}`, '--apply'])
+    assert.equal(outcome.exitCode, 1)
+    assert.isNull(outcome.reports[0].retirementImpact)
+    assert.include(
+      outcome.warnings,
+      'Read-only account inventory could not start; the application may have failed to boot. Run any booting ace command to see the cause, commonly a missing required environment variable. Login retirement remains blocked'
+    )
+    assert.notInclude(await readdir(join(root, 'config')), 'account_kit.ts')
   })
 
   test('Ace checks live password and social retirement when saved choices are missing or invalid')
@@ -579,7 +681,7 @@ test.group('setup Ace command', (group) => {
     assert.isNull(outcome.reports[0].retirementImpact)
     assert.include(
       outcome.warnings,
-      'Read-only account inventory could not query the application database'
+      'Read-only account inventory could not complete; verify Account Kit configuration and database access'
     )
     assert.deepEqual(
       outcome.reports[0].diagnostics
