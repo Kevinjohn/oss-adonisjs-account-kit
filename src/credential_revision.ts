@@ -9,6 +9,7 @@ import { E_INVALID_CREDENTIALS } from './errors.ts'
 import type { AccountUser, ChangePasswordInput, ResolvedConfig, Trx, UserId } from './types.ts'
 import { hashToken } from './tokens.ts'
 import { readIsoTimestamp } from './timestamps.ts'
+import { isSQLiteDialect } from './transaction.ts'
 
 export async function revision(
   trx: Trx,
@@ -37,9 +38,9 @@ async function writeCredentialRevision(
   const next = DateTime.fromMillis(Math.max(Date.now(), previous ? Date.parse(previous) + 1 : 0), {
     zone: 'utc',
   })
-  // MySQL's dialect format drops milliseconds, which the revision needs.
+  // The SQLite and MySQL dialect formats drop milliseconds, which the revision needs.
   const value =
-    trx.dialect.name === 'better-sqlite3' || trx.dialect.name === 'mysql'
+    isSQLiteDialect(trx.dialect.name) || trx.dialect.name === 'mysql'
       ? next.toFormat('yyyy-MM-dd HH:mm:ss.SSS')
       : next.toFormat(trx.dialect.dateTimeFormat)
   await trx.from(table).where('id', userId).update({ credentials_changed_at: value })

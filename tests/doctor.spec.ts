@@ -283,16 +283,30 @@ test.group('account-kit:doctor', (group) => {
     }
   })
 
-  test('SQLite requires the transaction lock table', async ({ assert }) => {
-    try {
-      await kit.db.connection().schema.dropTable('account_transaction_lock')
-      assert.deepEqual(failures(await runDoctor(input())), [
-        'Package tables: missing account_transaction_lock',
-      ])
-    } finally {
-      await resetSchema(kit)
-    }
-  }).skip(testEngine !== 'sqlite', 'Only SQLite serializes writers through the lock table')
+  test('SQLite requires the transaction lock table on the {client} client')
+    .with([{ client: 'better-sqlite3' }, { client: 'sqlite3' }])
+    .run(async ({ assert }, { client }) => {
+      // Both Lucid SQLite clients report their own dialect name; the schema is the same.
+      const db = new Proxy(kit.db, {
+        get(target, property, receiver) {
+          if (property !== 'connection') return Reflect.get(target, property, receiver)
+          return () => {
+            const connection = target.connection()
+            Object.assign(connection.dialect, { name: client })
+            return connection
+          }
+        },
+      })
+      try {
+        await kit.db.connection().schema.dropTable('account_transaction_lock')
+        assert.deepEqual(failures(await runDoctor(input({ db }))), [
+          'Package tables: missing account_transaction_lock',
+        ])
+      } finally {
+        await resetSchema(kit)
+      }
+    })
+    .skip(testEngine !== 'sqlite', 'Only SQLite serializes writers through the lock table')
 
   test('passwordless social registration requires a nullable password', async ({ assert }) => {
     try {

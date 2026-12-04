@@ -7,6 +7,7 @@
 - Delete pending social identities on password reset whenever the `social_identities` table exists, so a provider sign-in kept while social sign-in was disabled no longer blocks that provider later.
 - Cancel a pending email change and delete its proof in `authentication.changeRestriction`, so a change requested before access was restricted can no longer complete. Restoring access cancels a pending change too.
 - Delete the replaced sign-in row when a repeat sign-in in the same session is rejected after issuance, so it no longer stays in the sign-in list.
+- Treat the `sqlite3` client as SQLite everywhere: credential revisions keep milliseconds and `account-kit:doctor` requires `account_transaction_lock`. New installations get a users migration that checks the SQLite version on either client; existing migrations are unchanged.
 
 ## 0.16.0 - 2026-12-02
 
