@@ -64,6 +64,21 @@ test.group('setup origin validation', () => {
     }
   })
 
+  test('names the reason an origin is rejected without echoing the value', ({ assert }) => {
+    for (const [value, reason] of [
+      ['https://user:secret@app.example.test', 'it must not include credentials'],
+      ['https://app.example.test/?next=secret', 'it must not include a query'],
+      ['https://app.example.test/#secret', 'it must not include a fragment'],
+      ['ftp://secret.example.test', 'it must use http or https'],
+      ['secret value', 'it is not an absolute URL'],
+    ] as const) {
+      const diagnostics = check('APP_URL', value)
+      assert.lengthOf(diagnostics, 1, value)
+      assert.equal(diagnostics[0].message, `APP_URL: invalid configured origin: ${reason}`, value)
+      assert.notInclude(diagnostics[0].message, 'secret', value)
+    }
+  })
+
   test('a resolved value takes precedence over the process environment', ({ assert }) => {
     const diagnostics: SetupDiagnostic[] = []
     addOriginDiagnostics(diagnostics, 'field', 'APP_URL', {
