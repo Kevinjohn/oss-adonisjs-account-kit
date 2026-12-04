@@ -283,6 +283,8 @@ export class AccountKitSessionGuard<
    * ```ts
    * const account = await kit.authentication.current(await guard.current())
    * ```
+   *
+   * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
    */
   current(): Promise<CurrentAccountInput> {
     return this.#createManagedGuard().current(this.#ctx)
