@@ -6,10 +6,12 @@ import { Router } from '@adonisjs/core/http'
 import { defineConfig as defineSessionConfig } from '@adonisjs/session'
 import ManagedOpenApi from '../commands/openapi.ts'
 import * as commandLoader from '../commands/main.ts'
-import type { AccountKit } from '../src/account_kit.ts'
+import { defineConfig, type AccountKit } from '../src/account_kit.ts'
+import { AccountKitConfigResolution } from '../src/config_resolution.ts'
 import { aceKernel } from './helpers/ace_kernel.ts'
 import { useTestApp, type TestApp } from './helpers/app.ts'
 import { fakeManagedHttp } from './helpers/managed_http_fakes.ts'
+import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
 import { documentErrors } from './helpers/openapi.ts'
 
 function kernelFor(kit: TestApp, router: Router) {
@@ -219,17 +221,37 @@ test.group('account-kit:openapi', (group) => {
       },
       enabled: ['emailVerification'],
     })
-    kit.app.config.set('account_kit', {
-      emailVerification: { completionMode: 'confirm-only' },
-    })
-    const { kernel, logs } = kernelFor(kit, router)
-    const command = await kernel.exec('account-kit:openapi', [])
-    assert.equal(command.exitCode ?? 0, 0)
-    const document = JSON.parse(logs()[0].message)
-    assert.deepEqual(documentErrors(document), [])
-    const complete = document.paths['/api/v1/auth/email-verification/{token}'].post
-    assert.equal(complete.summary, 'Verify the email address')
-    assert.isUndefined(complete.requestBody)
-    assert.notProperty(complete.responses, '503')
+    const previousConfig = kit.app.config.get('account_kit', undefined)
+    kit.app.config.set(
+      'account_kit',
+      defineConfig(
+        makeConfig({
+          users: makeUsersAdapter(kit.db, kit.hash),
+          emailVerification: { completionMode: 'confirm-only' },
+        })
+      )
+    )
+    const resolution = await kit.app.container.make(AccountKitConfigResolution)
+    const resolve = resolution.resolve.bind(resolution)
+    let resolutions = 0
+    resolution.resolve = (app) => {
+      resolutions++
+      return resolve(app)
+    }
+    try {
+      const { kernel, logs } = kernelFor(kit, router)
+      const command = await kernel.exec('account-kit:openapi', [])
+      assert.equal(command.exitCode ?? 0, 0)
+      assert.equal(resolutions, 1)
+      const document = JSON.parse(logs()[0].message)
+      assert.deepEqual(documentErrors(document), [])
+      const complete = document.paths['/api/v1/auth/email-verification/{token}'].post
+      assert.equal(complete.summary, 'Verify the email address')
+      assert.isUndefined(complete.requestBody)
+      assert.notProperty(complete.responses, '503')
+    } finally {
+      resolution.resolve = resolve
+      kit.app.config.set('account_kit', previousConfig)
+    }
   })
 })

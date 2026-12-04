@@ -202,7 +202,7 @@ caller-authorised application flow with generic denial handling and revision com
 
 Use `kit.authentication.currentInTransaction(input, trx)` when the application or a companion
 package already owns the transaction. Derive `input` from the authenticated guard. For a session,
-include the revision, even when null, and the handle if session tracking is enabled. For a bearer
+include the revision, even when null, and the handle whenever the session holds one. For a bearer
 token, pass the user and token IDs from the guard-authenticated user. The native guard validates
 the bearer value and its expiry. Account Kit checks that its row still belongs to the configured
 provider type and user.
@@ -235,8 +235,9 @@ The selected guard authenticates a request first. Call `kit.authentication.curre
 safe account data, or `requireActive(input)` for routes that require an active account. Build the input from the
 authenticated guard:
 
-- Session requests pass `{ userId, revision }`, including an initial null revision. With
-  `sessionManagement` enabled, also pass the authenticated `sessionHandle`.
+- Session requests pass `{ userId, revision }`, including an initial null revision. Also pass the
+  authenticated `sessionHandle` whenever the session holds one, even after `sessionManagement` is
+  turned off, so a revoked sign-in stays out.
 - Bearer requests pass `{ userId, tokenId }`. The package checks that the token row is still
   bound to the user and configured type under the account lock, including when revocation
   follows guard authentication.
@@ -261,15 +262,15 @@ await kit.authentication.withCurrent(current, async ({ account, signInId, trx })
 - `trx` is the package's transaction. Use it for every write. If `run` throws, the package
   attempts rollback and propagates the failure. If transaction cleanup also fails, an
   `AggregateError` retains both failures.
-- The caller's sign-in row is locked too: the registry session (session strategy with
-  `sessionManagement` enabled) or the token row (access tokens). A logout or token deletion
+- The caller's sign-in row is locked too: the registry session (session strategy with a sign-in
+  handle) or the token row (access tokens). A logout or token deletion
   therefore waits for `run`. A session without a registry row has no server-side row to lock, so
   its logout only clears the guard's credential and does not wait.
 - Lock your own rows inside `run`, through `trx`, never before the call. The lock order is then
   the account row, the sign-in row, then application rows.
 - SQLite may retry the transaction, so keep `run` database-only and repeatable.
-- `signInId` is the caller's sign-in row under the session strategy with `sessionManagement`
-  enabled, and `undefined` otherwise.
+- `signInId` is the caller's sign-in row under the session strategy with a sign-in handle, and
+  `undefined` otherwise.
 - `readCredentialRevision()` reads the account’s live revision in the same transaction, including
   earlier changes by that callback. It returns `null` before the first credential change. Call it
   only inside `run`.
