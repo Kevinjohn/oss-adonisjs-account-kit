@@ -50,8 +50,8 @@ function deriveSocialStateKey(state: string): string {
   return `accountKit.social.${createHash('sha256').update(state).digest('hex')}`
 }
 
-function pruneAndListPendingStates(store: RequestSession): PendingSessionState[] {
-  const raw = store.get(pendingKey)
+function pruneAndListPendingStates(session: RequestSession): PendingSessionState[] {
+  const raw = session.get(pendingKey)
   const now = Date.now()
   const states = Array.isArray(raw)
     ? raw.filter(
@@ -63,8 +63,8 @@ function pruneAndListPendingStates(store: RequestSession): PendingSessionState[]
       )
     : []
   const live = states.filter((item) => item.expiresAt > now)
-  for (const item of states) if (item.expiresAt <= now) store.forget(item.key)
-  if (live.length !== states.length) store.put(pendingKey, live)
+  for (const item of states) if (item.expiresAt <= now) session.forget(item.key)
+  if (live.length !== states.length) session.put(pendingKey, live)
   return live
 }
 
@@ -73,25 +73,25 @@ export function rememberSessionState(
   state: string,
   value: RememberedState
 ): void {
-  const store = requireSocialSession(context)
+  const session = requireSocialSession(context)
   const key = deriveSocialStateKey(state)
   const expiresAt = value.expiresAt ?? Date.now() + socialStateLifetimeMs
-  const pending = pruneAndListPendingStates(store).filter((item) => item.key !== key)
+  const pending = pruneAndListPendingStates(session).filter((item) => item.key !== key)
   while (pending.length >= maxPendingStates) {
     const oldest = pending.shift()!
-    store.forget(oldest.key)
+    session.forget(oldest.key)
   }
-  store.put(key, { ...value, expiresAt })
-  store.put(pendingKey, [...pending, { key, expiresAt }])
+  session.put(key, { ...value, expiresAt })
+  session.put(pendingKey, [...pending, { key, expiresAt }])
 }
 
 export function forgetSessionState(context: HttpContext, state: string): void {
-  const store = requireSocialSession(context)
+  const session = requireSocialSession(context)
   const key = deriveSocialStateKey(state)
-  store.forget(key)
-  store.put(
+  session.forget(key)
+  session.put(
     pendingKey,
-    pruneAndListPendingStates(store).filter((item) => item.key !== key)
+    pruneAndListPendingStates(session).filter((item) => item.key !== key)
   )
 }
 
@@ -100,10 +100,10 @@ export function requireSessionState<Phase extends SessionSocialState['phase']>(
   state: string,
   phase: Phase
 ): SavedState<Phase> {
-  const store = requireSocialSession(context)
-  const pending = pruneAndListPendingStates(store)
+  const session = requireSocialSession(context)
+  const pending = pruneAndListPendingStates(session)
   const key = deriveSocialStateKey(state)
-  const value = pending.some((item) => item.key === key) ? store.get(key) : undefined
+  const value = pending.some((item) => item.key === key) ? session.get(key) : undefined
   const stored = value && typeof value === 'object' ? (value as Partial<SessionSocialState>) : null
   if (
     !stored ||
