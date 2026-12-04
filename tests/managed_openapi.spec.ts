@@ -106,6 +106,43 @@ test.group('managed OpenAPI document', () => {
     assert.isFalse(accepts({ message: 'Check your email.', token: 'credential' }))
   })
 
+  test('signup describes the passwordless registration a replaced validator allows', ({
+    assert,
+  }) => {
+    const validate = async () => ({ email: 'a@example.test' })
+    const emailOnly = {
+      type: 'object',
+      properties: { email: { type: 'string' } },
+      required: ['email'],
+      additionalProperties: false,
+    }
+    const document = generateManagedOpenApi({
+      registration: registered('session', {
+        enabled: ['registration'],
+        extensions: { registration: { validate } },
+      }),
+      info: { title: 'Passwordless signup', version: '1.0.0' },
+      requestBodies: { 'auth.signup': emailOnly },
+    })
+    assert.deepEqual(documentErrors(document), [])
+    const operation = document.paths['/api/v1/auth/signup'].post as Record<string, any>
+    assert.equal(operation.summary, 'Register with email, then sign in when a password is supplied')
+    assert.include(operation.description, 'A supplied password must satisfy')
+    assert.include(operation.description, 'the account is created without signing in')
+    assert.include(operation.responses[201].description, 'When no password was supplied')
+    assert.property(operation.responses, '503')
+    const accepts = compileEmbedded(
+      document,
+      operation.requestBody.content['application/json'].schema
+    )
+    assert.isTrue(accepts({ email: 'a@example.test' }))
+    const created = compileEmbedded(
+      document,
+      operation.responses[201].content['application/json'].schema
+    )
+    assert.isTrue(created({ registered: true, authenticated: false }))
+  })
+
   test('strategy-specific routes, security and the token field follow the guard', ({ assert }) => {
     const session = documentFor('session')
     const tokens = documentFor('access_tokens')

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mock } from 'node:test'
 import { test } from '@japa/runner'
@@ -130,5 +131,54 @@ test.group('breached password screening', (group) => {
     assert.deepEqual(outage?.body.errors, [
       { code: 'E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE', message: 'Translated outage' },
     ])
+  })
+})
+
+test.group('breached password screening diagnostics', () => {
+  test('logs why screening was skipped without request details in either failure mode', ({
+    assert,
+  }) => {
+    const helper = new URL('../src/breached_password.ts', import.meta.url)
+    // Each scenario runs once fail-open (continues) and once fail-closed (throws).
+    const program = `
+      import assert from 'node:assert/strict'
+      import { screenBreachedPassword } from ${JSON.stringify(helper.href)}
+      const password = ${JSON.stringify(password)}
+      const scenarios = [
+        ['status', async () => new Response('service down', { status: 503 })],
+        ['oversize', async () => new Response('x'.repeat(128 * 1024 + 1))],
+        ['parse', async () => new Response('private body')],
+        ['transport', async () => { throw new TypeError('transport failure with private details') }],
+        ['timeout', (_url, init) => new Promise((_resolve, reject) =>
+          init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true }))],
+      ]
+      const keepAlive = setInterval(() => {}, 1000)
+      for (const [kind, reply] of scenarios) {
+        globalThis.fetch = reply
+        process.stderr.write('scenario ' + kind + '\\n')
+        await screenBreachedPassword(password, { failureMode: 'open', timeoutMs: 20 }, 'password')
+        await assert.rejects(
+          () => screenBreachedPassword(password, { failureMode: 'closed', timeoutMs: 20 }, 'password'),
+          { code: 'E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE' }
+        )
+      }
+      clearInterval(keepAlive)
+    `
+    const child = spawnSync(
+      process.execPath,
+      ['--import=@poppinss/ts-exec', '--input-type=module', '--eval', program],
+      {
+        cwd: new URL('../', import.meta.url),
+        env: { ...process.env, NODE_DEBUG: 'account-kit:breached-password' },
+        encoding: 'utf8',
+      }
+    )
+    assert.equal(child.status, 0, child.stderr)
+    for (const kind of ['status', 'oversize', 'parse', 'transport', 'timeout']) {
+      const output = child.stderr.split(`scenario ${kind}\n`)[1].split('scenario ')[0]
+      assert.lengthOf(output.split(`screening skipped (${kind})`), 3, kind)
+    }
+    for (const secret of [digest.slice(0, 5), 'pwnedpasswords', 'private'])
+      assert.notInclude(child.stderr, secret)
   })
 })

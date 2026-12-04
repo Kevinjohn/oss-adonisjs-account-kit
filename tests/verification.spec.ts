@@ -6,6 +6,7 @@ import {
   E_ACCOUNT_KIT_INVALID_INPUT,
   E_ACCOUNT_KIT_INVALID_TOKEN,
   E_ACCOUNT_KIT_POST_COMMIT,
+  E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED,
   E_ACCOUNT_KIT_THROTTLED,
 } from '../src/errors.ts'
 import { lockRow, transaction } from '../src/db.ts'
@@ -749,10 +750,11 @@ test.group('emailVerification.complete (confirm-only mode)', (group) => {
     assert.equal(await account.emailVerification.send({ userId: user.id }), 'sent')
     const token = tokenFrom(recorder.calls[0].args[1])
 
-    await assert.rejects(
-      () => account.emailVerification.complete({ token }),
-      E_ACCOUNT_KIT_INVALID_INPUT
-    )
+    const refusal = await account.emailVerification.complete({ token }).catch((error) => error)
+    assert.instanceOf(refusal, E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED)
+    assert.instanceOf(refusal, E_ACCOUNT_KIT_INVALID_INPUT)
+    assert.equal(refusal.code, 'E_ACCOUNT_KIT_INVALID_INPUT')
+    assert.equal(refusal.status, 422)
 
     // Token, unverified state, and pending social identity remain intact after rollback.
     assert.isTrue(await account.emailVerification.inspect({ token }))

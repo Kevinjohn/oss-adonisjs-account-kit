@@ -25,7 +25,7 @@ export interface IssuanceOptions {
   stillValid?(trx: Trx, user: AccountUser): Promise<boolean>
   /** The error a failed re-check throws. */
   rejected(): Error
-  /** Message for the AggregateError when terminating the credential also fails. */
+  /** Message for the AggregateError when a cleanup step also fails. */
   cleanupFailed: string
 }
 
@@ -34,10 +34,11 @@ export interface IssuanceOptions {
  * AdonisJS token issuance and session writes do not share the package transaction, so a
  * post-issuance lock closes the gap before the credential is returned. Session guards with
  * `sessionManagement` receive a fresh handle; only its hash is stored, in that same transaction.
- * A failure attempts to terminate the credential. If termination also fails, both errors are
- * reported and the credential may remain active.
+ * A failure attempts to terminate the credential and, separately, to delete the sign-in row this
+ * session replaced. If either cleanup also fails, the errors are reported after the original one
+ * and the credential may remain active.
  *
- * @throws {AggregateError} If issuance and termination both fail.
+ * @throws {AggregateError} If issuance and a cleanup step both fail.
  */
 export async function establishCredential<Credential>(
   deps: Pick<ServiceDependencies, 'config' | 'db'>,
@@ -78,11 +79,23 @@ export async function establishCredential<Credential>(
   } catch (error) {
     // With no token, `terminate()` would revoke the one that authenticated this request.
     if (guard.strategy === 'access_tokens' && credential === undefined) throw error
+    const cleanupErrors: unknown[] = []
     try {
       await guard.terminate(credential)
     } catch (cleanupError) {
-      throw new AggregateError([error, cleanupError], options.cleanupFailed)
+      cleanupErrors.push(cleanupError)
     }
+    // The browser no longer carries the replaced handle, so its row would stay listed forever.
+    if (replaced)
+      try {
+        await transaction(deps.db, async (trx) => {
+          await trx.from(sessionTable).where('handle_hash', hashToken(replaced)).delete()
+        })
+      } catch (cleanupError) {
+        cleanupErrors.push(cleanupError)
+      }
+    if (cleanupErrors.length > 0)
+      throw new AggregateError([error, ...cleanupErrors], options.cleanupFailed)
     throw error
   }
 }

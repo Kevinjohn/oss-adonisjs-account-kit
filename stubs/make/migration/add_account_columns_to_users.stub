@@ -7,7 +7,9 @@ export default class extends BaseSchema {
   protected tableName = {{{ migration.usersTable }}}
 
   async up() {
-    if (this.db.dialect.name === 'better-sqlite3') {
+    // Both Lucid SQLite clients; the package's own dialect helper is not importable from here.
+    const sqlite = ['better-sqlite3', 'sqlite3'].includes(this.db.dialect.name)
+    if (sqlite) {
       // ALTER COLUMN ... DROP NOT NULL needs SQLite 3.53, bundled from better-sqlite3 12.10.
       const [{ version }] = await this.db.rawQuery('select sqlite_version() as version')
       const [major, minor] = String(version).split('.').map(Number)
@@ -24,7 +26,7 @@ export default class extends BaseSchema {
       // Milliseconds: two credential changes within one second must give different revisions.
       table.timestamp('credentials_changed_at', { useTz: true, precision: 3 }).nullable()
     })
-    if (this.db.dialect.name === 'better-sqlite3') {
+    if (sqlite) {
       this.defer(async (db) => {
         await db.rawQuery('ALTER TABLE ?? ALTER COLUMN ?? DROP NOT NULL', [this.tableName, 'password']).exec()
       })

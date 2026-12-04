@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import {
   E_ACCOUNT_KIT_CAPABILITY_DISABLED,
+  E_ACCOUNT_KIT_INVALID_CONFIGURATION,
   E_ACCOUNT_KIT_INVALID_SESSION,
   E_ACCOUNT_KIT_POST_COMMIT,
   E_ACCOUNT_KIT_SESSION_NOT_FOUND,
@@ -567,5 +568,81 @@ test.group('sign-in management with access tokens', (group) => {
         [['*'], null],
       ]
     )
+  })
+})
+
+test.group('sign-in management with a custom access-token id', (group) => {
+  const kit = useTestApp(group)
+  const tokenTable = 'string_id_access_tokens'
+
+  /** Run `body` with an access-token table keyed by text or `bigint`, dropped afterwards. */
+  async function withTokenTable(id: 'text' | 'bigint', body: () => Promise<void>) {
+    const schema = kit.db.connection().schema
+    await schema.dropTableIfExists(tokenTable)
+    await schema.createTable(tokenTable, (table) => {
+      // PostgreSQL drivers read `bigint` back as a numeric string.
+      if (id === 'text') table.string('id', 36).primary()
+      else table.bigInteger('id').primary()
+      table.integer('tokenable_id').unsigned().notNullable()
+      table.string('type').notNullable()
+      table.string('name').nullable()
+      table.string('hash').notNullable()
+      table.text('abilities').notNullable()
+      table.timestamp('created_at').nullable()
+      table.timestamp('updated_at').nullable()
+      table.timestamp('last_used_at').nullable()
+      table.timestamp('expires_at').nullable()
+    })
+    try {
+      await body()
+    } finally {
+      await schema.dropTableIfExists(tokenTable)
+    }
+  }
+
+  async function setUp(ids: Array<string | number>) {
+    const user = await insertUser(kit)
+    for (const id of ids)
+      await kit.db.table(tokenTable).insert({
+        id,
+        tokenable_id: user.id,
+        ...accessTokenDefaults,
+        name: `token-${id}`,
+        hash: `hash-${id}`,
+        created_at: dbTime(kit, DateTime.utc()),
+      })
+    const { account } = makeService(kit, {
+      enabled: ['sessionManagement'],
+      authentication: { strategy: 'access_tokens', guard: 'api', tokenTable },
+      minRequestMs: 0,
+    })
+    return { account, current: { userId: user.id, tokenId: ids[0] } }
+  }
+
+  test('rejects a token id that is not a positive safe integer', async ({ assert }) => {
+    await withTokenTable('text', async () => {
+      const { account, current } = await setUp(['3f1c2a54-7a1b-4c5e-9d2f-0b6a8e4c1d77'])
+      await assert.rejects(
+        () => account.authentication.sessions.list({ current }),
+        E_ACCOUNT_KIT_INVALID_CONFIGURATION
+      )
+    })
+  })
+
+  test('lists and revokes bigint token ids', async ({ assert }) => {
+    await withTokenTable('bigint', async () => {
+      const { account, current } = await setUp([7, 12])
+      const list = await account.authentication.sessions.list({ current })
+      assert.sameMembers(
+        list.map((row) => row.id),
+        [7, 12]
+      )
+      await account.authentication.sessions.revoke({ current, id: 12 })
+      const remaining = await kit.db.from(tokenTable).select('id')
+      assert.deepEqual(
+        remaining.map((row) => String(row.id)),
+        ['7']
+      )
+    })
   })
 })
