@@ -10,28 +10,28 @@ type DerivedBinding = { version: 2; verifier: string }
 type DatedBinding = { version: 1; verifier: string; expiresAt: number }
 type BrowserSession = RequestSession & { sessionId?: unknown }
 
+function parse(value: unknown): DerivedBinding | DatedBinding | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const { version, verifier, expiresAt } = value as {
+    version?: unknown
+    verifier?: unknown
+    expiresAt?: unknown
+  }
+  if (!isClientVerifier(verifier)) return undefined
+  // The persisted proof owns expiry for derived bindings; snapshots may save out of order.
+  if (version === 2) return { version, verifier }
+  if (version !== undefined && version !== 1) return undefined
+  if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt) || expiresAt <= Date.now())
+    return undefined
+  return { version: 1, verifier, expiresAt }
+}
+
 function read(session: RequestSession): DerivedBinding | DatedBinding | undefined {
   const value = session.get(key)
-  if (value && typeof value === 'object') {
-    const { version, verifier, expiresAt } = value as {
-      version?: unknown
-      verifier?: unknown
-      expiresAt?: unknown
-    }
-    if (isClientVerifier(verifier)) {
-      // The persisted proof owns expiry for derived bindings; snapshots may save out of order.
-      if (version === 2) return { version, verifier }
-      if (
-        (version === undefined || version === 1) &&
-        typeof expiresAt === 'number' &&
-        Number.isFinite(expiresAt) &&
-        expiresAt > Date.now()
-      )
-        return { version: 1, verifier, expiresAt }
-    }
-  }
-  // Old bare strings have no recoverable expiry.
-  if (value !== undefined) session.forget(key)
+  const binding = parse(value)
+  // Old bare strings have no recoverable expiry; an invalid or expired binding is forgotten too.
+  if (!binding && value !== undefined) session.forget(key)
+  return binding
 }
 
 export function readMagicLinkVerifier(session: RequestSession): string | undefined {
