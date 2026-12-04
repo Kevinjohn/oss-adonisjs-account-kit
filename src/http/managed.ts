@@ -13,6 +13,7 @@ import { passwordResetHandlers } from './handlers_password_reset.ts'
 import { registrationHandlers } from './handlers_registration.ts'
 import { sessionManagementHandlers } from './handlers_session_management.ts'
 import {
+  answersCommittedFailure,
   assertManagedRouteCollisions,
   planManagedRoutes,
   type ManagedEndpointName,
@@ -162,10 +163,7 @@ class ManagedRouteRegistration<Credential> extends Array<ManagedRoute> {
         handlers: managedHandlers,
       })
     } catch (error) {
-      if (
-        (route.method !== 'GET' || route.name === 'auth.oauth.callback') &&
-        reportCommittedFailure(context, route.name, error)
-      )
+      if (answersCommittedFailure(route) && reportCommittedFailure(context, route.name, error))
         return context.response.accepted({ committed: true })
       const mapped = mapManagedErrorResponse(error, {
         request: context.request,

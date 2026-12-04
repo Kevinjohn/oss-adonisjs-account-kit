@@ -11,6 +11,7 @@ import type {
   ReplaceableRequestEndpoint,
 } from './openapi_types.ts'
 import type { ManagedCapability, ManagedRoute } from './route_types.ts'
+import { answersCommittedFailure } from './routes.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 
 export type { ManagedOpenApiInput, OpenApiDocument } from './openapi_types.ts'
@@ -149,7 +150,7 @@ function buildSuccessResponses(
       ? { 'Cache-Control': proofHeaders['Cache-Control'] }
       : undefined
   const responses: Record<string, JsonSchema> = {}
-  const committed = route.method !== 'GET' || Boolean(schemas.providerCallback)
+  const committed = answersCommittedFailure(route)
   for (const [status, response] of Object.entries(declared)) {
     const schema =
       committed && status === '202' && response.schema
