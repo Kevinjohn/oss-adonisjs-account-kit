@@ -5888,7 +5888,7 @@
                   "type": "object",
                   "properties": {
                     "account": {
-                      "$ref": "#/components/schemas/SafeAccount"
+                      "$ref": "#/components/schemas/IssuedAccount"
                     },
                     "token": {
                       "type": "string",
@@ -8270,7 +8270,7 @@
                 ]
               },
               "account": {
-                "$ref": "#/components/schemas/SafeAccount"
+                "$ref": "#/components/schemas/IssuedAccount"
               }
             },
             "required": [

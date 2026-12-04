@@ -5,14 +5,20 @@
 ### Added
 
 - Add `E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED`, a subclass of `E_ACCOUNT_KIT_INVALID_INPUT` thrown when confirm-only email verification reaches an account that needs joint provider confirmation. Its code, status and response are unchanged.
+- Add a `config` input to `generateManagedOpenApi` that reads the email verification completion mode from the resolved Account Kit config. `account-kit:openapi` passes it. Conflicting `config` and `emailVerificationCompletionMode` values throw `InvalidArgumentsException`.
 
 ### Changed
 
 - `account-kit:setup` reports an origin variable with the same reason the application gives when it rejects that origin at boot.
 - A rejected configured origin now names the reason (not an absolute URL, not HTTP(S), credentials, a query, a fragment or a missing host name) without repeating the configured value. Boot, `account-kit:doctor`, notification readiness and `account-kit:setup` share these messages.
 - `account-kit:setup` reports an action when `'confirm-only'` email verification is chosen with reachable registration and without `passwordReset`, the recovery the security guide relies on in that mode.
+- Declare the represented account in social OpenAPI bodies: `SocialFlowResult` and `auth.oauth.token` use `IssuedAccount`. OpenAPI generation for a social-only mount with `representAccount` now requires `openapi.accountSchema`.
 - Refuse to boot when `createActionUrls` lacks a destination that an enabled capability needs, naming the field (for example `urls.magicLink`). Such configurations previously loaded and failed each email after its change was committed.
 - Refuse to boot when `authentication.canAccess` is present but `undefined`, for example when a generated config reads `accountKitPolicy.canAccess` from a policy without that member. Omit the key to allow every account.
+
+### Deprecated
+
+- `generateManagedOpenApi`'s `emailVerificationCompletionMode` option. Pass `config` instead; the option is removed in the next major release.
 
 ### Fixed
 

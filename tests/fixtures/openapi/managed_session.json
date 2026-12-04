@@ -7871,7 +7871,7 @@
                 ]
               },
               "account": {
-                "$ref": "#/components/schemas/SafeAccount"
+                "$ref": "#/components/schemas/IssuedAccount"
               }
             },
             "required": [
