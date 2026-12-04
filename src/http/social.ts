@@ -116,7 +116,11 @@ async function finishHandoff<Credential>({
   return response.ok(projectSocialCallbackResult(result))
 }
 
-/** Drop browser state only after the service consumed its row. */
+/**
+ * Drop browser state only after the service consumed its row.
+ *
+ * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+ */
 async function finishSessionState(
   context: HttpContext,
   state: string | null,
