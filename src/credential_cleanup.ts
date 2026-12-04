@@ -20,11 +20,13 @@ export async function clearRecoveryTokens(
 export async function cancelPendingAddressChange(
   trx: Trx,
   users: ResolvedConfig['users'],
-  user: AccountUser
+  user: AccountUser,
+  emailVerificationEnabled = true
 ): Promise<void> {
   const address = accountAddressState(user)
   if (address.kind === 'active_pending_email_change')
     await users.setUnverifiedEmail(user.id, null, trx)
+  if (!emailVerificationEnabled && !(await trx.schema.hasTable('email_verification_tokens'))) return
   const verificationProofs = trx.from('email_verification_tokens').where('tokenable_id', user.id)
   if (address.kind === 'inactive_unclaimed' || address.kind === 'active_unconfirmed')
     verificationProofs.whereNot('purpose', 'activation')

@@ -517,4 +517,21 @@ test.group('email change across an access restriction', (group) => {
     const changed = await account.emailPasswordManagement.completeEmailChange({ token })
     assert.equal(changed.email, 'new@example.test')
   })
+
+  test('restricting access succeeds when email verification is disabled and its table is absent', async ({
+    assert,
+  }) => {
+    const user = await createUser()
+    await kit.db
+      .from('users')
+      .where('id', user.id)
+      .update({ unverified_email: 'pending@example.test' })
+    await kit.db.connection().schema.dropTable('email_verification_tokens')
+    const account = service({ authentication, enabled: [] })
+
+    await account.authentication.changeRestriction({ userId: user.id, change: restrict(user.id) })
+
+    const stored = await kit.db.from('users').where('id', user.id).first()
+    assert.isNull(stored.unverified_email)
+  })
 })

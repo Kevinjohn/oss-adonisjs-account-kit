@@ -508,7 +508,12 @@ export function createAuthentication(deps: ServiceDependencies) {
             userId: current.id,
           }
           await input.change(current, trx)
-          await cancelPendingAddressChange(trx, deps.config.users, current)
+          await cancelPendingAddressChange(
+            trx,
+            deps.config.users,
+            current,
+            deps.config.enabled.includes('emailVerification')
+          )
           await invalidateChangedCredentials(trx, deps.config, current, context)
           return { user: current, context }
         })
