@@ -27,6 +27,8 @@
 - Return `verification_required` when a social sign-in retry for an unactivated account hits the activation resend limit, instead of a committed follow-up failure.
 - Pass an `AggregateError` from activation after social signup on unchanged instead of wrapping it as `E_ACCOUNT_KIT_POST_COMMIT`. When activation's transaction work and its rollback both fail after the signup committed, the managed route answers 500 instead of 202 `{ committed: true }`; signing in again resends the activation.
 - Accept a social link callback whose current account ID is a numeric string for an integer user ID.
+- Roll back and throw `RuntimeException` when a callback inside an Account Kit transaction (an `admit` or `canAccess` callback, or `TransactionManager.run` work) throws `E_ACCOUNT_KIT_POST_COMMIT` or `E_ACCOUNT_KIT_DELIVERY` before commit. Managed routes used to answer 202 `{ committed: true }` for the rolled-back change. The original error is the `cause`; password registration keeps `E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED`.
+- Name the failure in the `account-kit:transaction` debug line when an after-commit callback on an application-owned Lucid transaction fails: the error's `code` or class name, never its message or stack.
 
 ## 0.16.0 - 2026-12-02
 
