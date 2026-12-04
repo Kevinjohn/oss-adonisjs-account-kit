@@ -11,6 +11,7 @@ import { useTestApp } from './helpers/app.ts'
 import { makeNotify, makeUsersAdapter, tokenFrom } from './helpers/fakes.ts'
 import { credentialsFixtures } from './helpers/credentials.ts'
 import { dbTime } from './helpers/db_time.ts'
+import type { AccountUser, Trx } from '../src/types.ts'
 test.group('emailPasswordManagement', (group) => {
   const kit = useTestApp(group)
   const { createUser, service, seedTokens, issueEmailChange } = credentialsFixtures(kit)
@@ -439,5 +440,81 @@ test.group('emailPasswordManagement', (group) => {
     }
     assert.lengthOf(recorder.calls, 1)
     assert.lengthOf(await kit.db.from('email_verification_tokens'), 1)
+  })
+})
+
+test.group('email change across an access restriction', (group) => {
+  const kit = useTestApp(group)
+  const { createUser, service, issueEmailChange } = credentialsFixtures(kit)
+  const authentication = { strategy: 'session', guard: 'web' } as const
+  const restrict = (userId: AccountUser['id']) => async (_user: AccountUser, trx: Trx) => {
+    await trx
+      .from('users')
+      .where('id', userId)
+      .update({ disabled_at: dbTime(kit) })
+  }
+
+  test('restricting access cancels the pending change and its proof', async ({ assert }) => {
+    const user = await createUser()
+    const recorder = makeNotify()
+    const account = service({ authentication, notify: recorder.notify })
+    const token = await issueEmailChange(account, user, recorder)
+
+    await account.authentication.changeRestriction({ userId: user.id, change: restrict(user.id) })
+
+    await assert.rejects(
+      () => account.emailPasswordManagement.completeEmailChange({ token }),
+      E_ACCOUNT_KIT_INVALID_TOKEN
+    )
+    const stored = await kit.db.from('users').where('id', user.id).first()
+    assert.equal(stored.email, user.email)
+    assert.isNull(stored.unverified_email)
+  })
+
+  test('an account that has not confirmed its address keeps its activation proof', async ({
+    assert,
+  }) => {
+    const user = await createUser(true)
+    await kit.db.table('email_verification_tokens').insert({
+      tokenable_id: user.id,
+      purpose: 'activation',
+      email: user.email,
+      current_email: user.email,
+      hash: hashToken('activation'),
+      expires_at: dbTime(kit, DateTime.utc().plus({ hours: 1 })),
+      created_at: dbTime(kit),
+    })
+    const account = service({ authentication })
+
+    await account.authentication.changeRestriction({ userId: user.id, change: restrict(user.id) })
+
+    const remaining = await kit.db.from('email_verification_tokens').where('tokenable_id', user.id)
+    assert.deepEqual(
+      remaining.map((row) => row.purpose),
+      ['activation']
+    )
+    const stored = await kit.db.from('users').where('id', user.id).first()
+    assert.equal(stored.unverified_email, user.email)
+  })
+
+  test('a failing restriction change keeps the pending change', async ({ assert }) => {
+    const user = await createUser()
+    const recorder = makeNotify()
+    const account = service({ authentication, notify: recorder.notify })
+    const token = await issueEmailChange(account, user, recorder)
+
+    await assert.rejects(
+      () =>
+        account.authentication.changeRestriction({
+          userId: user.id,
+          change: async () => {
+            throw new Error('restriction refused')
+          },
+        }),
+      /restriction refused/
+    )
+
+    const changed = await account.emailPasswordManagement.completeEmailChange({ token })
+    assert.equal(changed.email, 'new@example.test')
   })
 })

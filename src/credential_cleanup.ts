@@ -1,5 +1,6 @@
 // Deletes the recovery tokens and pending social state a credential change must invalidate.
-import type { Trx, UserId } from './types.ts'
+import { accountAddressState } from './account_projection.ts'
+import type { AccountUser, ResolvedConfig, Trx, UserId } from './types.ts'
 
 type RecoveryTokenTable = 'password_reset_tokens' | 'email_verification_tokens'
 
@@ -10,6 +11,24 @@ export async function clearRecoveryTokens(
   tables: RecoveryTokenTable[]
 ): Promise<void> {
   for (const table of tables) await trx.from(table).where('tokenable_id', userId).delete()
+}
+
+/**
+ * Cancel a pending address change: clear the unconfirmed address and delete the user's address
+ * proofs, keeping the activation proof of an account that has not confirmed its address.
+ */
+export async function cancelPendingAddressChange(
+  trx: Trx,
+  users: ResolvedConfig['users'],
+  user: AccountUser
+): Promise<void> {
+  const address = accountAddressState(user)
+  if (address.kind === 'active_pending_email_change')
+    await users.setUnverifiedEmail(user.id, null, trx)
+  const verificationProofs = trx.from('email_verification_tokens').where('tokenable_id', user.id)
+  if (address.kind === 'inactive_unclaimed' || address.kind === 'active_unconfirmed')
+    verificationProofs.whereNot('purpose', 'activation')
+  await verificationProofs.delete()
 }
 
 /** Delete the user's in-flight social callbacks. */

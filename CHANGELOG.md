@@ -5,6 +5,7 @@
 ### Fixed
 
 - Delete pending social identities on password reset whenever the `social_identities` table exists, so a provider sign-in kept while social sign-in was disabled no longer blocks that provider later.
+- Cancel a pending email change and delete its proof in `authentication.changeRestriction`, so a change requested before access was restricted can no longer complete. Restoring access cancels a pending change too.
 
 ## 0.16.0 - 2026-12-02
 

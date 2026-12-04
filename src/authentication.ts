@@ -11,6 +11,7 @@ import { lockUser, transaction } from './db.ts'
 import { normalizeEmail } from './email.ts'
 import { invalidateChangedCredentials, revision } from './credential_revision.ts'
 import { establishCredential } from './credential_issuance.ts'
+import { cancelPendingAddressChange } from './credential_cleanup.ts'
 import {
   requireLiveSession,
   isSessionTrackingEnabled,
@@ -440,7 +441,9 @@ export function createAuthentication(deps: ServiceDependencies) {
 
     /**
      * Runs `change` to update your restriction state under the account lock, then ends the user's
-     * sessions and tokens in the same transaction.
+     * sessions and tokens and cancels a pending address change in the same transaction. `change`
+     * is opaque to Account Kit, so restoring access cancels a pending change too; the user requests
+     * it again. An account that has not confirmed its address keeps its activation proof.
      *
      * @example
      * ```ts
@@ -471,6 +474,7 @@ export function createAuthentication(deps: ServiceDependencies) {
             userId: current.id,
           }
           await input.change(current, trx)
+          await cancelPendingAddressChange(trx, deps.config.users, current)
           await invalidateChangedCredentials(trx, deps.config, current, context)
           return { user: current, context }
         })
