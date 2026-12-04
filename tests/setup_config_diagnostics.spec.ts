@@ -231,6 +231,21 @@ test.group('setup config diagnostics', (group) => {
     )
   })
 
+  test('an unset selector names the store its literal fallback selects', async ({ assert }) => {
+    const { root } = await fixture()
+    const text =
+      "import env from '#start/env'\nexport default { store: env.get('SESSION_DRIVER', 'cookie'), stores: { cookie: stores.cookie(), database: stores.database() } }\n"
+    assert.deepEqual(await inspectSelectedSessionStore(text, root, {}), {
+      name: 'cookie',
+      kind: 'cookie',
+      configured: true,
+    })
+    assert.deepEqual(
+      await inspectSelectedSessionStore(text, root, { SESSION_DRIVER: 'database' }),
+      { name: 'database', kind: 'database', configured: true }
+    )
+  })
+
   test('planner checks installed versions, guard driver, and named default connection', async ({
     assert,
   }) => {
