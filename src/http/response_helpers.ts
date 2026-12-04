@@ -152,8 +152,9 @@ export function logRecoveryDiagnostic(
 }
 
 /**
- * Logs a failure that happened after the operation committed and returns `true`; returns `false`
- * for any other error, which the caller rethrows or maps.
+ * Logs a failure that happened after the operation committed, with the `failure` category of the
+ * follow-up that failed, and returns `true`; returns `false` for any other error, which the caller
+ * rethrows or maps.
  */
 export function reportCommittedFailure(
   context: HttpContext,
@@ -161,10 +162,12 @@ export function reportCommittedFailure(
   error: unknown
 ): boolean {
   if (!isCommittedFailure(error)) return false
+  const cause = error.cause
   logRecoveryDiagnostic(
     context,
     operation,
-    error instanceof E_ACCOUNT_KIT_DELIVERY ? 'delivery_failed' : 'followup_failed'
+    error instanceof E_ACCOUNT_KIT_DELIVERY ? 'delivery_failed' : 'followup_failed',
+    cause === undefined ? error : Array.isArray(cause) ? new AggregateError(cause) : cause
   )
   return true
 }

@@ -25,7 +25,13 @@ export const authenticationHandlers = {
       await rememberManagedMethod(context, route.name, 'password', options.extensions?.social)
     return response.ok(await renderIssuedAccountBody({ options, representIssued }, result))
   },
-  /** @throws {AggregateError} If tracked sign-in deletion and transaction cleanup fail before a commit is confirmed. */
+  /**
+   * A tracked sign-in whose row was deleted but whose browser session or token could not be ended
+   * answers 202 `{ committed: true }` (the dispatcher logs the failure category): the sign-in is
+   * revoked, and the leftover session no longer authenticates because its handle has no row.
+   *
+   * @throws {AggregateError} If tracked sign-in deletion and transaction cleanup fail before a commit is confirmed.
+   */
   'account.credential.revoke': async ({ context, kit, options, accountInput }) => {
     await kit.authentication.revokeCredential(
       options.guard.forRequest(context),

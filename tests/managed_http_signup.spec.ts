@@ -86,7 +86,7 @@ test.group('managed signup admission', (group) => {
     )
     assert.deepEqual(diagnostics, [
       { operation: 'auth.signup', outcome: 'already_registered' },
-      { operation: 'auth.signup', outcome: 'delivery_failed' },
+      { operation: 'auth.signup', outcome: 'delivery_failed', failure: 'Error' },
       { operation: 'auth.signup', outcome: 'already_registered' },
     ])
     await assert.rejects(
@@ -500,7 +500,7 @@ test.group('managed HTTP dispatch', () => {
       body: { registered: true, authenticated: false },
     })
     assert.deepEqual(diagnostics, [
-      { operation: 'auth.signup', outcome: 'delivery_failed' },
+      { operation: 'auth.signup', outcome: 'delivery_failed', failure: 'E_ACCOUNT_KIT_DELIVERY' },
       { operation: 'auth.signup', outcome: 'authentication_failed', failure: 'Error' },
     ])
   })

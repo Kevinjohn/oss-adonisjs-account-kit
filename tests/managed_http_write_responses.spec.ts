@@ -302,7 +302,11 @@ test.group('managed HTTP dispatch', () => {
     const committed: ManagedSuccessBody<'account.emailVerification.send'> = { committed: true }
     assert.deepEqual(output, { status: 202, body: committed })
     assert.deepEqual(diagnostics, [
-      { operation: 'account.emailVerification.send', outcome: 'delivery_failed' },
+      {
+        operation: 'account.emailVerification.send',
+        outcome: 'delivery_failed',
+        failure: 'E_ACCOUNT_KIT_DELIVERY',
+      },
     ])
   })
 
@@ -335,7 +339,11 @@ test.group('managed HTTP dispatch', () => {
       body: { message: 'If the account exists, instructions will be sent.' },
     })
     assert.deepEqual(diagnostics, [
-      { operation: 'auth.passwordReset.request', outcome: 'delivery_failed' },
+      {
+        operation: 'auth.passwordReset.request',
+        outcome: 'delivery_failed',
+        failure: 'E_ACCOUNT_KIT_DELIVERY',
+      },
     ])
   })
 
