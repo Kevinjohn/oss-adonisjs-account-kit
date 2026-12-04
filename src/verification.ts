@@ -15,6 +15,7 @@ import {
 import {
   E_ACCOUNT_KIT_INVALID_INPUT,
   E_ACCOUNT_KIT_INVALID_TOKEN,
+  E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED,
   E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
 } from './errors.ts'
 import { emitInvitationAccepted } from './invitation_match.ts'
@@ -145,10 +146,7 @@ export async function completeVerification(
           input.token,
           activationMatches
         )
-        if (!user.hasPassword)
-          throw new E_ACCOUNT_KIT_INVALID_INPUT(
-            'Account requires a password or provider confirmation to complete verification'
-          )
+        if (!user.hasPassword) throw new E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED()
         const invitationIds = await activateClaim(trx, deps.config, user)
         return { userId: user.id, invitationIds }
       })

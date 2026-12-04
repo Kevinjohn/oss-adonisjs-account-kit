@@ -12,7 +12,9 @@ import {
   requireMigrationTemplatePath,
   addChange,
   recordOwnedChange,
+  pendingSetupChoicesPath,
   savedSetupChoicesPath,
+  serializeSetupChoices,
 } from './changes.ts'
 import {
   readRetainedSetupChoices,
@@ -122,6 +124,16 @@ export async function planParsedSetup(
   )
   for (const [path, { message }] of Object.entries(state.inspectionErrors ?? {}))
     if (path !== savedSetupChoicesPath) addSetupDiagnostic(diagnostics, path, message)
+  // An interrupted apply left files for these choices; any other choices would misjudge them.
+  if (
+    state.pendingChoices &&
+    serializeSetupChoices(state.pendingChoices) !== serializeSetupChoices(choices)
+  )
+    addSetupDiagnostic(
+      diagnostics,
+      pendingSetupChoicesPath,
+      `An earlier setup apply was interrupted before it saved its choices. Finish it with node ace account-kit:setup --input=${pendingSetupChoicesPath} --apply, or restore the files it wrote and delete ${pendingSetupChoicesPath}`
+    )
   // Generators assume valid choices. When validation has already reported an error for the
   // choices a generator reads, its failure leaves the file out instead of hiding that report.
   // Any other failure is a setup bug and still throws.
@@ -332,6 +344,7 @@ export async function planParsedSetup(
       await migrationContent(template, schema),
       `Review schema change ${name}; run migrations separately`
     )
+    changes.at(-1)!.migration = { directory: migrationDirectory, name }
   }
   if (choices.managed.length && choices.authentication)
     await planRouteImport(changes, state, diagnostics)
@@ -342,7 +355,7 @@ export async function planParsedSetup(
     savedChoiceChanges,
     state,
     savedSetupChoicesPath,
-    `${JSON.stringify(choices, null, 2)}\n`,
+    serializeSetupChoices(choices),
     state.files[savedSetupChoicesPath] ?? null,
     'Persist six-pillar application choices without secrets'
   )

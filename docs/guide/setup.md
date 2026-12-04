@@ -139,6 +139,12 @@ precedence and does not start the interview; `--check` reads saved choices witho
 For an existing installation, setup checks the live login methods even when saved choices are
 missing or invalid. Reconfiguration is blocked if the inventory is unavailable.
 
+Setup leaves `policy.emailVerificationCompletionMode` out of `config/account_kit_setup.json` for the
+default `set-password` mode, so Account Kit 0.16.0 can still read the file after a downgrade.
+Choosing `confirm-only` records the field, which 0.16.0 rejects. A reader that finds an
+unsupported field or version reports that the file may come from a newer Account Kit; rerun setup
+to rewrite it.
+
 <AnimatedRecording
   recording="setup"
   description="Historical account-kit:setup recording showing the earlier 11-migration API inventory"

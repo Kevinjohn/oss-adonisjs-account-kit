@@ -606,7 +606,7 @@ test.group('setup prompt values', () => {
     assert.isUndefined(replayedLegacy.policy.emailVerificationCompletionMode)
     assert.deepEqual(replayedLegacy, legacy)
 
-    // Disabled emailVerification with set-password from --input stays unchanged on blank Enter.
+    // Disabled emailVerification with set-password from --input keeps only the runtime default.
     const disabledWithDefault = buildDefaultSetupChoices()
     disabledWithDefault.features = ['authentication']
     disabledWithDefault.managed = ['authentication']
@@ -619,7 +619,7 @@ test.group('setup prompt values', () => {
       () => {},
       disabledWithDefault
     )
-    assert.equal(replayedDisabled.policy.emailVerificationCompletionMode, 'set-password')
+    delete disabledWithDefault.policy.emailVerificationCompletionMode
     assert.deepEqual(replayedDisabled, disabledWithDefault)
   })
 })

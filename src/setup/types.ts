@@ -148,6 +148,8 @@ export interface SetupInspection {
   routePaths: string[]
   routeDefinitions: ExistingRoute[]
   existingChoices: SetupChoices | null
+  /** Target choices of an interrupted apply, from `config/account_kit_setup.pending.json`. */
+  pendingChoices?: SetupChoices | null
 }
 
 export interface SetupDiagnostic {
@@ -162,6 +164,8 @@ export interface SetupFileChange {
   content: string
   expected?: string
   reason: string
+  /** For a planned Account Kit migration: its migration directory and name. */
+  migration?: { directory: string; name: string }
 }
 
 export interface SetupPlan {
