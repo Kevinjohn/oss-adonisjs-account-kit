@@ -12,6 +12,14 @@
 
 ### Fixed
 
+- Delete pending social identities on password reset whenever the `social_identities` table exists, so a provider sign-in kept while social sign-in was disabled no longer blocks that provider later.
+- Cancel a pending email change and delete its proof in `authentication.changeRestriction`, so a change requested before access was restricted can no longer complete. Restoring access cancels a pending change too.
+- Delete the replaced sign-in row when a repeat sign-in in the same session is rejected after issuance, so it no longer stays in the sign-in list.
+- Treat the `sqlite3` client as SQLite everywhere: credential revisions keep milliseconds and `account-kit:doctor` requires `account_transaction_lock`. New installations get a users migration that checks the SQLite version on either client; existing migrations are unchanged.
+- Advance the stored credential revision on a `credentials_changed_at` column without fractional seconds, so a sign-in issued between two changes in the same second is no longer kept.
+- Keep the original login outcome and the `minRequestMs` floor when the limiter store fails during login bookkeeping. The failure is logged on `NODE_DEBUG=account-kit:login-throttle`.
+- Log why breached-password screening gave no answer on `NODE_DEBUG=account-kit:breached-password`, in both failure modes.
+- Throw `E_ACCOUNT_KIT_INVALID_CONFIGURATION` when an access-token id is not a positive safe integer, instead of listing or revoking sign-ins with `NaN` or rounded ids.
 - Record the target choices in `config/account_kit_setup.pending.json` while setup applies. After an interrupted apply, other choices and `--check` report a blocking diagnostic naming the command that finishes it, and interactive setup offers the recorded choices.
 - Check the migration directory again under the apply lock, so setup refuses to write a migration that a same-name file added after planning already provides.
 - Leave the default `set-password` email verification completion mode out of saved setup choices, so Account Kit 0.16.0 can still read them. Unsupported-field and version errors in saved or pending choices say the file may come from a newer Account Kit.
