@@ -244,8 +244,29 @@ test.group('accountKitSessionGuard', (group) => {
 
     let regenerated = 0
     Object.assign(stale.session, { regenerate: () => regenerated++ })
-    assert.deepEqual(await logout(ctx), { status: 204 })
-    assert.isTrue(stale.guard.isLoggedOut)
+    const emitter = (await kit.app.container.make('emitter')) as unknown as Pick<
+      Emitter<SessionGuardEvents<AccountUser>>,
+      'on' | 'off'
+    >
+    let failures = 0
+    const recordFailure = () => void failures++
+    emitter.on('session_auth:authentication_failed', recordFailure)
+    try {
+      assert.deepEqual(await logout(ctx), { status: 204 })
+      assert.isTrue(stale.guard.isLoggedOut)
+      const seen = failures
+      // The signed-out guard fails through `@adonisjs/auth` without a second failure event.
+      await assert.rejects(
+        () => stale.guard.authenticate(),
+        errors.E_UNAUTHORIZED_ACCESS,
+        'Invalid or expired user session'
+      )
+      assert.isFalse(await stale.guard.check())
+      assert.isTrue(stale.guard.isLoggedOut)
+      assert.equal(failures, seen)
+    } finally {
+      emitter.off('session_auth:authentication_failed', recordFailure)
+    }
     assert.equal(stale.values.size, 0)
     assert.equal(regenerated, 1)
 

@@ -142,11 +142,8 @@ export class AccountKitSessionGuard<
       case 'authenticated':
         return Promise.resolve(this.#state.user)
       case 'unauthenticated':
-        return Promise.reject(
-          new errors.E_UNAUTHORIZED_ACCESS('Invalid or expired user session', {
-            guardDriverName: this.driverName,
-          })
-        )
+        // Both routes here clear `this.user`, so the base guard raises its own error.
+        return Promise.resolve().then(() => this.getUserOrFail())
       case 'idle':
       case 'failed': {
         // Publish the attempt before the native guard emits its attempted event.
