@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { performance } from 'node:perf_hooks'
 import type { Database } from '@adonisjs/lucid/database'
 import { debugTransaction } from './debug.ts'
-import { E_ACCOUNT_KIT_POST_COMMIT } from './errors.ts'
+import { E_ACCOUNT_KIT_POST_COMMIT, isCommittedFailure } from './errors.ts'
 import type { Trx } from './types.ts'
 
 const SQLITE_RETRY_MS = 10
@@ -468,6 +468,15 @@ class TransactionEngine {
           scope.trx = trx
           try {
             return await callback(trx)
+          } catch (error) {
+            // Nothing has committed yet, so a committed-class error here would report rolled-back
+            // work as committed.
+            if (isCommittedFailure(error))
+              throw new RuntimeException(
+                'An Account Kit transaction callback threw a committed-failure error before commit',
+                { cause: error }
+              )
+            throw error
           } finally {
             scope.trx = undefined
           }
@@ -550,6 +559,7 @@ export function assertOutsideAccountKitTransaction(): void {
  * Run a database-only callback; callers perform notifications after this resolves.
  *
  * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+ * @throws {RuntimeException} If the callback throws a committed-class error; the work rolls back.
  */
 export function transaction<T>(db: Database, callback: (trx: Trx) => Promise<T>): Promise<T> {
   return engine.transaction(db, callback)

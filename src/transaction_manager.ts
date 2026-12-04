@@ -32,6 +32,8 @@ export class TransactionManager {
    *
    * @throws {E_ACCOUNT_KIT_POST_COMMIT} When the writes committed and a step after the commit failed.
    * @throws {AggregateError} When transaction work and cleanup both fail, or multiple cleanup steps fail.
+   * @throws {RuntimeException} When the callback throws `E_ACCOUNT_KIT_POST_COMMIT` or
+   *   `E_ACCOUNT_KIT_DELIVERY`. Nothing has committed, so the work rolls back; the original error is the `cause`.
    *
    * @example
    * ```ts
