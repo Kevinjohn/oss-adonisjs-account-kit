@@ -4,6 +4,8 @@ import { type AccountKit } from '../src/account_kit.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
 import { bootTestApp } from './helpers/app.ts'
 import { fakeManagedHttp } from './helpers/managed_http_fakes.ts'
+import type { ManagedCapability } from '../src/http/routes.ts'
+import type { SocialProviderName } from '../src/types.ts'
 
 test.group('managed HTTP dispatch', () => {
   test('excludes a named route and rejects a second registration before mutating router', ({
@@ -38,6 +40,67 @@ test.group('managed HTTP dispatch', () => {
     assert.throws(() => managedRoutes.register(router, options), /already registered/)
     assert.throws(() => new ManagedRoutes().register(router, options), /already registered/)
     assert.equal(pending.length, count)
+  })
+
+  test('changing returned routes or the caller options after registration changes no dispatch', async ({
+    assert,
+  }) => {
+    const { router, routes, context } = fakeManagedHttp()
+    const calls: string[] = []
+    const kit = {
+      managedHttp: {
+        assertGuard: () => {},
+        consume: async ({ endpoint }: { endpoint: string }) =>
+          void calls.push(`consume ${endpoint}`),
+      },
+      authentication: {
+        current: async () => {
+          calls.push('current')
+          return { id: 7, active: false }
+        },
+        requireActive: async () => {
+          calls.push('requireActive')
+          throw new Error('verification required')
+        },
+      },
+      passwordReset: { inspect: async () => true },
+    } as unknown as AccountKit
+    const options = {
+      prefix: '/api/v1',
+      kit: async () => kit,
+      guard: {
+        strategy: 'access_tokens' as const,
+        name: 'api',
+        forRequest: () => ({}) as never,
+        current: async () => ({ userId: 7, tokenId: 11 }),
+        publicCredential: () => 'opaque',
+      },
+      enabled: ['passwordReset', 'invitations', 'socialAuthentication'] as ManagedCapability[],
+      extensions: { social: { providers: ['google'] as SocialProviderName[] } },
+    }
+    const registered = new ManagedRoutes().register(router, options)
+    for (const route of registered) {
+      Object.assign(route, { access: 'public' })
+      delete (route as { proof?: true }).proof
+    }
+    Object.assign(options, { verificationRequired: false })
+    options.extensions.social.providers.push('github')
+
+    const inspect = context({ token: 'proof-token' })
+    assert.deepEqual(await routes.get('GET /api/v1/auth/password-reset/:token')!(inspect), {
+      status: 200,
+      body: { valid: true },
+    })
+    assert.equal(inspect.headers['Referrer-Policy'], 'no-referrer')
+    await assert.rejects(
+      () => routes.get('GET /api/v1/account/invitations')!(context()),
+      /verification required/
+    )
+    assert.deepEqual(calls, ['consume auth.passwordReset.inspect', 'requireActive'])
+    assert.deepEqual(await routes.get('GET /api/v1/auth/methods')!(context()), {
+      status: 200,
+      body: { providers: ['google'], lastUsedMethod: null },
+    })
   })
 
   test('a queued application collision aborts router commit before serving requests', ({

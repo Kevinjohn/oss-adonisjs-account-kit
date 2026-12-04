@@ -10,6 +10,7 @@
 - Add the failed follow-up's `failure` category to the `delivery_failed` and `followup_failed` diagnostics of managed writes that answer 202 `{ committed: true }`, such as a tracked logout whose session end fails after its sign-in row is deleted.
 - Log a provider failure behind the managed social callback's generic 400 `E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID` as a `provider_failed` warning with its `failure` category. The response stays generic.
 - End the caller's browser session after a managed social unlink commits, as account deletion and revoke-all do. A denial before the commit keeps the session.
+- Snapshot the managed route descriptors and options when `ManagedRoutes.register` runs. Changing a returned route or the options object afterwards no longer changes proof headers, throttling, access checks or extensions. Extension records that are class instances are kept as they are.
 
 ## 0.16.0 - 2026-12-02
 

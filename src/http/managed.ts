@@ -20,7 +20,7 @@ import {
   type ManagedRoute,
 } from './routes.ts'
 import { assertManagedRoutesOptions } from './managed_options.ts'
-import type { ManagedHandler, ManagedRoutesOptions } from './managed_types.ts'
+import type { ManagedExtensions, ManagedHandler, ManagedRoutesOptions } from './managed_types.ts'
 import type { ManagedRouteRegistration as ManagedRouteRecord } from './openapi_types.ts'
 import { executeManagedRequest } from './managed_execution.ts'
 
@@ -59,17 +59,51 @@ export const managedHandlers: Record<ManagedEndpointName, ManagedHandler> = {
   ...accountDataHandlers,
 }
 
+/**
+ * A shallow copy of a plain object record. A class instance is kept as it is: copying it would
+ * drop its private fields.
+ */
+function copyRecord<Value>(value: Value): Value {
+  if (!value || typeof value !== 'object') return value
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) return value
+  return Object.create(prototype, Object.getOwnPropertyDescriptors(value)) as Value
+}
+
+/**
+ * The options dispatch reads, copied at registration: a later change to the caller's options,
+ * extensions or plain extension records does not reach the mounted routes.
+ */
+function snapshotOptions<Credential>(
+  options: ManagedRoutesOptions<Credential>
+): ManagedRoutesOptions<Credential> {
+  const extensions = copyRecord(options.extensions)
+  if (extensions)
+    for (const key of Object.keys(extensions) as (keyof ManagedExtensions)[])
+      Object.assign(extensions, { [key]: copyRecord(extensions[key]) })
+  const social = extensions?.social
+  if (social && social !== options.extensions?.social)
+    social.providers = Object.freeze([...social.providers])
+  return Object.freeze({
+    ...options,
+    enabled: Object.freeze([...options.enabled]),
+    ...(options.except ? { except: Object.freeze([...options.except]) } : {}),
+    ...(extensions ? { extensions: Object.freeze(extensions) } : {}),
+  })
+}
+
 /** Mount one selected managed route group on the router; `ManagedRoutes.register` records it. */
 export function mountManagedRoutes<Credential>(
   router: Router,
-  options: ManagedRoutesOptions<Credential>,
+  callerOptions: ManagedRoutesOptions<Credential>,
   alreadyRegistered: boolean
 ): { routes: readonly ManagedRoute[]; registration: ManagedRouteRecord } {
+  const options = snapshotOptions(callerOptions)
   const routes = new ManagedRouteRegistration(router, options, alreadyRegistered)
   return {
     routes,
     registration: {
-      routes,
+      routes: routes.mounted,
       strategy: options.guard.strategy,
       prefix: options.prefix,
       socialProviders: options.enabled.includes('socialAuthentication')
@@ -92,6 +126,7 @@ export function mountManagedRoutes<Credential>(
 class ManagedRouteRegistration<Credential> extends Array<ManagedRoute> {
   #options: ManagedRoutesOptions<Credential>
   #methodsEnabled: boolean
+  #mounted: readonly ManagedRoute[]
 
   // Array methods such as map and slice return ordinary arrays of their results.
   static get [Symbol.species]() {
@@ -122,8 +157,9 @@ class ManagedRouteRegistration<Credential> extends Array<ManagedRoute> {
     super(...routes)
 
     this.#options = options
-    this.#methodsEnabled = this.some(({ name }) => name === 'auth.methods')
-    for (const route of this) {
+    this.#mounted = Object.freeze(routes.map((route) => Object.freeze({ ...route })))
+    this.#methodsEnabled = this.#mounted.some(({ name }) => name === 'auth.methods')
+    for (const route of this.#mounted) {
       router
         .route(route.path, [route.method], (context) => this.#dispatch(route, context))
         .as(`accountKit.${route.name}`)
@@ -138,7 +174,7 @@ class ManagedRouteRegistration<Credential> extends Array<ManagedRoute> {
       if (collision) throw collision
       return commit.apply(this, args)
     }
-    const registeredRoutes = this
+    const registeredRoutes = this.#mounted
     native.register = function (route) {
       if (route.domain === 'root') {
         try {
@@ -150,6 +186,11 @@ class ManagedRouteRegistration<Credential> extends Array<ManagedRoute> {
       }
       register.call(this, route)
     }
+  }
+
+  /** Frozen copies of the returned descriptors: what dispatch, collision checks and OpenAPI read. */
+  get mounted(): readonly ManagedRoute[] {
+    return this.#mounted
   }
 
   /** @throws {AggregateError} If work and its transaction or credential cleanup both fail, or multiple cleanup steps fail. */
