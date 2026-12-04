@@ -8,6 +8,8 @@ import {
   E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED,
 } from '../src/errors.ts'
 import { transaction } from '../src/db.ts'
+import { sqlTimestamp } from '../src/timestamps.ts'
+import { testEngine } from './helpers/dialect.ts'
 import type { Trx, UsersAdapter } from '../src/types.ts'
 import type { AdapterContractFixture } from '../src/testing/adapter_contract.ts'
 import { usersAdapterContract } from '../src/testing/adapter_contract.ts'
@@ -510,6 +512,30 @@ test.group('identity creation contract', (group) => {
     assert.equal(row.unverified_email, 'pending@example.test')
     assert.isNull(row.password)
   })
+
+  test('pins the SQLite email_verified_at encoding: Lucid local wall time, SQL adapter ISO UTC', async ({
+    assert,
+  }) => {
+    const previous = process.env.TZ
+    process.env.TZ = 'America/New_York'
+    try {
+      const adapter = createLucidAdapter(async () => LucidUser)
+      const user = await transaction(kit.db, (trx) =>
+        adapter.create(
+          { email: 'encoding@example.test', unverifiedEmail: null, password: null },
+          trx
+        )
+      )
+      const at = DateTime.utc(2026, 7, 1, 10, 0, 0)
+      await transaction(kit.db, (trx) => adapter.markEmailVerified(user.id, at, trx))
+      const row = await kit.db.from('users').where('id', user.id).firstOrFail()
+      assert.equal(row.email_verified_at, '2026-07-01 06:00:00')
+      assert.equal(sqlTimestamp(kit.db.connection(), at), '2026-07-01T10:00:00.000Z')
+    } finally {
+      if (previous === undefined) delete process.env.TZ
+      else process.env.TZ = previous
+    }
+  }).skip(testEngine !== 'sqlite', 'SQLite only')
 
   test('a verification time round-trips outside UTC', async ({ assert }) => {
     const previous = process.env.TZ
