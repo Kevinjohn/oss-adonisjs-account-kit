@@ -4,6 +4,7 @@ import { dbTime } from './helpers/db_time.ts'
 import { useTestApp } from './helpers/app.ts'
 import { insertUser, makeService } from './helpers/fakes.ts'
 import { clientChallenge, provider } from './helpers/social_identity.ts'
+import { makeUsersAdapter } from './helpers/users_adapter.ts'
 
 test.group('social identity services', (group) => {
   const kit = useTestApp(group)
@@ -171,5 +172,41 @@ test.group('social identity services', (group) => {
       service.recorder.calls.filter((call) => call.method === 'accountActivationProvision'),
       1
     )
+  })
+  test('passes an activation AggregateError after social signup on unchanged', async ({
+    assert,
+  }) => {
+    const base = makeUsersAdapter(kit.db, kit.hash)
+    const failure = new AggregateError([new Error('work'), new Error('rollback')], 'double fault')
+    const users = {
+      ...base,
+      // Only activation reads the user outside the signup transaction.
+      findById: async (...args: Parameters<typeof base.findById>) => {
+        if (args[1] === undefined) throw failure
+        return base.findById(...args)
+      },
+    }
+    const { account } = makeService(kit, {
+      users,
+      enabled: ['socialAuthentication', 'emailVerification'],
+      socialAuthentication: {
+        providers: { google: provider('subject-1', 'new@example.test', false) },
+      },
+      registration: { availability: 'open' },
+      authentication: { strategy: 'session', guard: 'web' },
+    })
+    const start = await account.socialAuthentication.begin({
+      provider: 'google',
+      intent: 'login',
+      clientChallenge,
+    })
+    const error = await account.socialAuthentication
+      .callback({ state: start.state, callback: {} })
+      .then(
+        () => undefined,
+        (rejection: unknown) => rejection
+      )
+    assert.strictEqual(error, failure)
+    assert.lengthOf(await kit.db.from('users'), 1)
   })
 })

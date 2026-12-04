@@ -103,7 +103,7 @@ export function isIdentityConflict(error: unknown): boolean {
 /**
  * Consumes the state once, resolves the provider profile and returns the outcome.
  *
- * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
+ * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed, including the activation sent after a committed signup.
  */
 export async function completeSocialCallback(
   deps: Dependencies,
