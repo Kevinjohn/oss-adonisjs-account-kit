@@ -8,7 +8,7 @@ import {
   invitationRoleLength,
   invitationScopeLength,
 } from '../invitation_input.ts'
-import { sensitivePurposes } from '../social_enums.ts'
+import { isSocialBeginIntent, sensitivePurposes, socialIntents } from '../social_enums.ts'
 
 // Permit surrounding whitespace while bounding the text from its first to last non-whitespace character.
 const invitationRolePattern = `^\\s*\\S(?:[\\s\\S]{0,${invitationRoleLength.maxLength - 2}}\\S)?\\s*$`
@@ -314,7 +314,7 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
     requestBody: (strategy) =>
       buildRequestBodySchema(
         {
-          intent: { enum: ['login', 'link', 'reauth'] },
+          intent: { enum: socialIntents.filter(isSocialBeginIntent) },
           purpose: { enum: [...sensitivePurposes] },
           proof: string(),
           clientChallenge: clientChallenge(strategy),
@@ -346,7 +346,7 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
         {
           code: nonEmpty(),
           state: nonEmpty(),
-          intent: { enum: ['login', 'link', 'reauth', 'confirm'] },
+          intent: { enum: [...socialIntents] },
         },
         ['code', 'state']
       ),
