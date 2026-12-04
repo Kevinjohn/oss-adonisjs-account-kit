@@ -1,7 +1,10 @@
 import { test } from '@japa/runner'
+import { MigrationRunner } from '@adonisjs/lucid/migration'
 import { useTestApp } from './helpers/app.ts'
 import { dbTime } from './helpers/db_time.ts'
 import { insertUser } from './helpers/fakes.ts'
+import { testEngine } from './helpers/dialect.ts'
+import { resetSchema } from './helpers/schema.ts'
 /** A unique violation, as SQLite, PostgreSQL and MySQL word it. */
 const unique = /unique|duplicate/i
 
@@ -253,4 +256,37 @@ test.group('published account kit migrations', (group) => {
     await kit.db.from('users').where('id', first.id).delete()
     assert.lengthOf(await kit.db.from('social_identities'), 0)
   })
+
+  test('a refused invitation-scope rollback keeps invitations unique per email and scope', async ({
+    assert,
+    cleanup,
+  }) => {
+    cleanup(() => resetSchema(kit))
+    const at = dbTime(kit)
+    const invitation = (scope: string, tokenHash: string) => ({
+      email: 'scoped@example.test',
+      scope,
+      role: 'member',
+      token_hash: tokenHash,
+      expires_at: at,
+      created_at: at,
+      updated_at: at,
+    })
+    await kit.db
+      .table('account_invitations')
+      .insert([invitation('team-a', 'scope-a'), invitation('team-b', 'scope-b')])
+
+    // The scope migration runs last, so one step rolls back only it.
+    const rollback = new MigrationRunner(kit.db, kit.app, { direction: 'down', step: 1 })
+    await rollback.run()
+    assert.exists(rollback.error)
+
+    await assert.rejects(
+      () => kit.db.table('account_invitations').insert(invitation('team-a', 'scope-a-again')),
+      unique
+    )
+  }).skip(
+    testEngine !== 'mysql',
+    'MySQL commits each DDL statement, so their order decides what survives'
+  )
 })
