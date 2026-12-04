@@ -120,7 +120,9 @@ pnpm exec node ace account-kit:prune
 The command captures one expiry cutoff for the run, selects IDs in bounded batches, and rechecks
 that each row is still expired at deletion time. Output shows rows deleted (or rows eligible in
 dry-run mode). It marks an unfinished scan as `partial` and a table it did not reach as
-`Not scanned`. A plain zero means the scan for that table completed without finding rows to count.
+`Not scanned`. It checks that every package table exists before deleting anything, marks a table
+that does not exist as `Table missing` and prunes the others. A plain zero means the scan for that
+table completed without finding rows to count.
 The `socialIdentities` count remains available in the service result and command output and is
 always zero. An unclaimed social account keeps its original provider association, including the
 provider subject and stored profile fields (email and verification flag, name, nickname and avatar
@@ -203,7 +205,9 @@ run after commit.
 Replace the `./commands` entry in the `commands` array of `adonisrc.ts`
 with `defineCommands`, which loads the same commands without the ones you name. It imports the
 commands only when Ace first needs them, and throws `E_ACCOUNT_KIT_INVALID_CONFIGURATION` (field
-`commands.exclude`) for an unknown or repeated name.
+`commands.exclude`) for an unknown or repeated name. `account-kit:setup` runs
+`account-kit:retirement-impact` to count the accounts a login retirement would affect; with that
+command excluded, setup reports the exclusion and keeps login retirement blocked.
 
 ```ts
 import { defineCommands } from '@kevinjohn/adonisjs-account-kit/define_commands'

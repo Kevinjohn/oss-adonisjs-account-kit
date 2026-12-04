@@ -173,6 +173,14 @@ export function resolveConfig(config: AccountKitConfig, deferCallbacks = true): 
           path,
           `account_kit: ${path} must be a function`
         )
+      if (
+        parts[0] === 'urls' &&
+        ActionUrls.lacksDestination(parent, parts[1] as keyof UrlCallbacks)
+      )
+        throw new E_ACCOUNT_KIT_INVALID_CONFIGURATION(
+          path,
+          `account_kit: ${path} needs a destination in createActionUrls for ${capability}`
+        )
     }
   }
   if (

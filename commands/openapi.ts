@@ -3,9 +3,8 @@ import { resolve } from 'node:path'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { configProvider } from '@adonisjs/core'
 import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
-import { emailVerificationCompletionModes } from '../src/config_email_verification.ts'
+import { resolveAccountKitConfig } from '../src/config_resolution.ts'
 import { generateManagedOpenApi } from '../src/http/openapi.ts'
-import type { ResolvedConfig } from '../src/types_configuration.ts'
 
 const openApiErrorCode = 'E_ACCOUNT_KIT_OPENAPI_COMMAND'
 
@@ -46,7 +45,7 @@ export default class ManagedOpenApi extends BaseCommand {
       )
     const host = await this.#readHostMetadata()
     const sessionCookieName = await this.#readSessionCookieName()
-    const config = await this.#readEmailVerificationConfig()
+    const config = await resolveAccountKitConfig(this.app)
     let document
     try {
       document = generateManagedOpenApi({
@@ -115,23 +114,5 @@ export default class ManagedOpenApi extends BaseCommand {
     const session = this.app.config.get<unknown>('session', undefined)
     const resolved = (await configProvider.resolve(this.app, session)) ?? session
     return (resolved as { cookieName?: string } | undefined)?.cookieName
-  }
-
-  /** `config/account_kit.ts` exports a lazy config provider, so resolve it for verification mode. */
-  async #readEmailVerificationConfig(): Promise<
-    Pick<ResolvedConfig, 'emailVerification'> | undefined
-  > {
-    const accountKit = this.app.config.get<unknown>('account_kit', undefined)
-    const resolved = (await configProvider.resolve(this.app, accountKit)) ?? accountKit
-    const mode = (resolved as { emailVerification?: { completionMode?: unknown } } | undefined)
-      ?.emailVerification?.completionMode
-    return typeof mode === 'string' &&
-      (emailVerificationCompletionModes as readonly string[]).includes(mode)
-      ? {
-          emailVerification: {
-            completionMode: mode as ResolvedConfig['emailVerification']['completionMode'],
-          },
-        }
-      : undefined
   }
 }

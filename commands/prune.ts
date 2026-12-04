@@ -1,5 +1,4 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
-import { RuntimeException } from '@adonisjs/core/exceptions'
 import { resolveAccountKitConfig } from '../src/config_resolution.ts'
 import { pruneExpiredWithScanStatus } from '../src/maintenance.ts'
 
@@ -38,7 +37,10 @@ export default class PruneAccountKit extends BaseCommand {
   }
 }
 
-function renderScanRows(status: string, count: number): string {
+type ScanStatus = Awaited<ReturnType<typeof pruneExpiredWithScanStatus>>['scans'][number]['status']
+
+// No default branch: a new scan status fails the typecheck until it gets a case here.
+function renderScanRows(status: ScanStatus, count: number): string {
   switch (status) {
     case 'complete':
       return String(count)
@@ -46,7 +48,7 @@ function renderScanRows(status: string, count: number): string {
       return `${count} (partial)`
     case 'unvisited':
       return 'Not scanned'
-    default:
-      throw new RuntimeException(`Unexpected prune scan status "${status}"`)
+    case 'missing':
+      return 'Table missing'
   }
 }

@@ -574,6 +574,56 @@ test.group('managed verified social signup policy', (group) => {
   })
 })
 
+test.group('managed social signup admission', (group) => {
+  const kit = useTestApp(group)
+  test('a committed-class error from admit rolls back signup instead of answering committed', async ({
+    assert,
+  }) => {
+    const email = 'bruce.wayne@example.test'
+    let admitted = false
+    const { account } = makeService(kit, {
+      enabled: ['socialAuthentication', 'emailVerification'],
+      authentication: { strategy: 'session', guard: 'web' },
+      socialAuthentication: { providers: { google: provider('batman', email, true) } },
+    })
+    const { router, routes, context: createContext } = fakeManagedHttp()
+    new ManagedRoutes().register(router, {
+      prefix: '/api/v1',
+      kit: async () => account,
+      enabled: ['socialAuthentication'],
+      guard: stubGuard(),
+      extensions: {
+        social: {
+          ...social,
+          admit: async () => {
+            admitted = true
+            throw new E_ACCOUNT_KIT_POST_COMMIT('Application admission failed')
+          },
+        },
+      },
+    })
+    const { state } = await account.socialAuthentication.begin({
+      intent: 'login',
+      provider: 'google',
+      clientChallenge,
+    })
+    const ctx = createContext({ provider: 'google' })
+    Object.assign(ctx, { session: sessionStore() })
+    seedSessionState(ctx, state, { verifier, provider: 'google', intent: 'login' })
+    const query: Record<string, string> = { code: 'provider-fixture', state }
+    Object.assign(ctx.request, { input: (field: string) => query[field] })
+    // Developer misuse reaches the application's exception handler instead of a committed 202.
+    await assert.rejects(
+      () => routes.get('GET /api/v1/auth/oauth/:provider/callback')!(ctx),
+      'An Account Kit transaction callback threw a committed-failure error before commit'
+    )
+
+    assert.isTrue(admitted)
+    for (const table of ['users', 'social_identities', 'social_handoff_codes'])
+      assert.isEmpty(await kit.db.from(table))
+  })
+})
+
 test.group('managed social account representation', (group) => {
   const kit = useTestApp(group)
   for (const strategy of ['session', 'access_tokens'] as const) {
