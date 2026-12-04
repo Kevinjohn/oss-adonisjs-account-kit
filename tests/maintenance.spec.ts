@@ -5,9 +5,10 @@ import type { Database } from '@adonisjs/lucid/database'
 import PruneAccountKit from '../commands/prune.ts'
 import { pruneExpired, pruneExpiredWithScanStatus } from '../src/maintenance.ts'
 import { aceKernel } from './helpers/ace_kernel.ts'
-import { useTestApp } from './helpers/app.ts'
+import { bootTestApp, useTestApp } from './helpers/app.ts'
 import { insertUser } from './helpers/fakes.ts'
 import { dbTime } from './helpers/db_time.ts'
+import { resetSchema } from './helpers/schema.ts'
 
 test.group('expired-token pruning', (group) => {
   const kit = useTestApp(group)
@@ -354,5 +355,57 @@ test.group('expired-token pruning', (group) => {
     for (const maxBatches of [0, -1, 1.5, 1001, Number.NaN])
       await assert.rejects(() => pruneExpired(untouched, { maxBatches }), InvalidArgumentsException)
     await assert.rejects(() => pruneExpired(untouched, {}), 'database used')
+  })
+})
+
+test.group('expired-token pruning on a partial schema', () => {
+  test('reports a missing table and prunes the others', async ({ assert }) => {
+    const kit = await bootTestApp()
+    try {
+      await resetSchema(kit)
+      const user = await insertUser(kit)
+      const expired = dbTime(kit, '2020-01-01T00:00:00.000Z')
+      await kit.db.table('password_reset_tokens').insert({
+        tokenable_id: user.id,
+        email: user.email,
+        hash: 'recovery',
+        expires_at: expired,
+        created_at: expired,
+      })
+      await kit.db.table('login_link_tokens').insert({
+        tokenable_id: user.id,
+        email: user.email,
+        hash: 'login-link',
+        client_challenge: 'c'.repeat(43),
+        expires_at: expired,
+        created_at: expired,
+      })
+      await kit.db.connection().schema.dropTable('social_transactions')
+
+      const { kernel } = aceKernel(kit, [PruneAccountKit])
+      const result = await kernel.exec('account-kit:prune', [])
+
+      assert.equal(result.exitCode, 0)
+      assert.deepEqual(
+        kernel.ui.logger.getLogs().map((log) => log.message),
+        [
+          '[ blue(info) ] Pruned rows',
+          'Table|Rows',
+          'recovery|1',
+          'invitations|0',
+          'emailVerifications|0',
+          'socialTransactions|Table missing',
+          'socialSensitiveProofs|0',
+          'socialHandoffCodes|0',
+          'loginLinks|1',
+          'sessions|0',
+          'socialIdentities|0',
+        ]
+      )
+      assert.lengthOf(await kit.db.from('password_reset_tokens'), 0)
+      assert.lengthOf(await kit.db.from('login_link_tokens'), 0)
+    } finally {
+      await kit.close()
+    }
   })
 })

@@ -60,9 +60,10 @@ test.group('accountKitSessionGuard', (group) => {
   async function request(
     data: Record<string, unknown>,
     http = fakeManagedHttp().context(),
-    name = 'web'
+    name = 'web',
+    app = kit.app
   ) {
-    const factory = await accountKitSessionGuard({ provider }).resolver(name, kit.app)
+    const factory = await accountKitSessionGuard({ provider }).resolver(name, app)
     const { context, config } = await protectedContext()
     const values = new Map(Object.entries(data))
     const session = {
@@ -278,6 +279,42 @@ test.group('accountKitSessionGuard', (group) => {
     const repeat = await logout(cleared.ctx)
     assert.propertyVal(repeat, 'status', 401)
     assert.equal(repeat.body?.errors[0].code, 'E_INVALID_CREDENTIALS')
+  })
+
+  test('with the capability turned off a revoked handle still fails and a live one passes', async ({
+    assert,
+  }) => {
+    const { user, session: kept } = await signedIn()
+    const second = await request({})
+    const { session: revoked } = await second.guard.authenticateAsClient(user)
+    const tracked = await kit.app.container.make('account_kit.manager')
+    const current = (session: Record<string, unknown>) => ({
+      userId: user.id,
+      revision: null,
+      sessionHandle: session.accountKitSession as string,
+    })
+    assert.deepEqual(
+      await tracked.authentication.sessions.revokeOthers({ current: current(kept) }),
+      {
+        count: 1,
+      }
+    )
+    const { account } = makeService(kit, { authentication: { strategy: 'session', guard: 'web' } })
+    const untracked = Object.create(kit.app, {
+      container: {
+        value: Object.create(kit.app.container, {
+          make: {
+            value: (key: unknown) =>
+              key === 'account_kit.manager' ? account : kit.app.container.make(key as never),
+          },
+        }),
+      },
+    }) as typeof kit.app
+    const stale = await request(revoked!, undefined, 'web', untracked)
+    await assert.rejects(() => stale.auth.authenticateUsing(['web']), errors.E_UNAUTHORIZED_ACCESS)
+    const live = await request(kept, undefined, 'web', untracked)
+    await live.auth.authenticateUsing(['web'])
+    assert.equal(live.auth.user?.id, user.id)
   })
 
   test('administrative revocation also ends an untracked browser session', async ({ assert }) => {
