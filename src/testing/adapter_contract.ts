@@ -379,28 +379,40 @@ async function assertContract(fixture: AdapterContractFixture): Promise<void> {
   assert.equal(activated?.unverifiedEmail, null, 'markEmailVerified must clear pending email')
   assert.equal(activated?.emailVerifiedAt?.toMillis(), verifiedAt.toMillis())
 
-  // `listVisibleIds` is optional; inventories page through every user with it.
+  // `listVisibleIds` is optional; inventories page through every user with it, 500 at a time.
   if (fixture.adapter.listVisibleIds) {
     const listVisibleIds = fixture.adapter.listVisibleIds.bind(fixture.adapter)
-    const limit = 2
-    const listed = new Set<string>()
-    let after: UserId | undefined
+    const listed: UserId[] = []
+    const seen = new Set<string>()
     for (let page = 1; ; page++) {
       assert.ok(page <= 10_000, 'listVisibleIds must reach the end of the users table')
-      const ids = await listVisibleIds(after, limit)
-      assert.ok(ids.length <= limit, `listVisibleIds returned more than ${limit} ids`)
+      const ids = await listVisibleIds(listed.at(-1), 500)
+      assert.ok(ids.length <= 500, 'listVisibleIds returned more than limit ids')
       if (ids.length === 0) break
       for (const id of ids) {
         assert.ok(
-          !listed.has(String(id)),
-          `listVisibleIds repeated user ${id} after ${after}; it must list ids strictly after \`after\``
+          !seen.has(String(id)),
+          `listVisibleIds repeated user ${id}; it must list ids strictly after \`after\``
         )
-        listed.add(String(id))
+        seen.add(String(id))
+        listed.push(id)
       }
-      after = ids.at(-1)
     }
-    for (const id of seededIds)
-      assert.ok(listed.has(String(id)), `listVisibleIds must list user ${id}`)
+    const positions = seededIds.map((id) =>
+      listed.findIndex((other) => String(other) === String(id))
+    )
+    for (const [index, position] of positions.entries())
+      assert.ok(position !== -1, `listVisibleIds must list user ${seededIds[index]}`)
+    // A short page after a listed user starts at the next listed user. With two seeded users, the
+    // later one has a predecessor.
+    const position = Math.max(...positions)
+    const next = await listVisibleIds(listed[position - 1], 2)
+    assert.ok(next.length <= 2, 'listVisibleIds returned more than limit ids')
+    assert.equal(
+      String(next[0]),
+      String(listed[position]),
+      'listVisibleIds must list ids strictly after `after`'
+    )
   }
 
   if (fixture.registrationUpdate) {
