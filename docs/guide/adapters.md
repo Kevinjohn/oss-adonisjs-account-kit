@@ -63,6 +63,14 @@ As a result, ORM runtime behaviour does not run for rows Account Kit writes:
 Use database defaults instead (`DEFAULT CURRENT_TIMESTAMP`, `gen_random_uuid()`), or pass
 `generateId` for string keys that have no database default.
 
+### Password verification under the account lock
+
+`verifyPassword(id, password, trx)` runs inside the write transaction while Account Kit holds the
+account lock, on purpose: login and sensitive-action confirmation read the hash, the credential
+revision and `canAccess` together, so a concurrent credential change cannot race them. On SQLite
+that lock is the application-wide writer lock, so each check blocks every other Account Kit write
+for the length of the hash. Size the login throttles for that, and keep one process per SQLite file.
+
 ### Hashing before the transaction
 
 A password hash takes 100 to 300 ms. Hashed inside the write transaction, it holds that
