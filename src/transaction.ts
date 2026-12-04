@@ -273,6 +273,14 @@ async function beginSQLiteTransaction(
   }
 }
 
+/** Name a failure by its `code` or class name for diagnostics. */
+function failureName(error: unknown): string {
+  if (typeof error !== 'object' || error === null) return typeof error
+  const code = (error as { code?: unknown }).code
+  if (typeof code === 'string' && /^[\w.-]{1,64}$/.test(code)) return code
+  return error.constructor?.name || 'Object'
+}
+
 type CommitFollowUp = () => Promise<void>
 interface TransactionScope {
   trx?: Trx
@@ -438,8 +446,12 @@ class TransactionEngine {
 
       try {
         await followUp()
-      } catch {
-        debugTransaction('Account change committed but an application transaction hook failed')
+      } catch (error) {
+        // The code or class name only: a message or stack can carry account data.
+        debugTransaction(
+          'Account change committed but an application transaction hook failed: %s',
+          failureName(error)
+        )
       }
     })
   }
