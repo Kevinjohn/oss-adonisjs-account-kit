@@ -46,6 +46,8 @@ function renderScanRows(status: string, count: number): string {
       return `${count} (partial)`
     case 'unvisited':
       return 'Not scanned'
+    case 'missing':
+      return 'Table missing'
     default:
       throw new RuntimeException(`Unexpected prune scan status "${status}"`)
   }

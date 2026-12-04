@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Check every package table before pruning. `account-kit:prune` reports a missing table as `Table missing` and `maintenance.prune` counts it as zero; both prune the other tables instead of failing partway through the run.
+
 ## 0.16.0 - 2026-12-02
 
 ### Added
