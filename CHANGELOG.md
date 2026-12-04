@@ -7,6 +7,10 @@
 - `account-kit:setup` reports an origin variable with the same reason the application gives when it rejects that origin at boot.
 - A rejected configured origin now names the reason (not an absolute URL, not HTTP(S), credentials, a query, a fragment or a missing host name) without repeating the configured value. Boot, `account-kit:doctor`, notification readiness and `account-kit:setup` share these messages.
 
+### Fixed
+
+- `account-kit:setup` reports a social credential variable whose environment-file assignment is duplicated or malformed as a blocking error, and one that refers to other values as an action to verify at runtime, instead of asking for the variable to be set.
+
 ## 0.16.0 - 2026-12-02
 
 ### Added

@@ -134,14 +134,26 @@ export function addSocialDiagnostics(
         )
         continue
       }
-      for (const [key, variable] of Object.entries(refs))
-        if (!(selectedOrigins ? selectedOrigins.values[variable] : env[variable]))
+      for (const [key, variable] of Object.entries(refs)) {
+        const field = `social.credentials.${provider}.${key}`
+        const error = selectedOrigins?.errors[variable]
+        if (error)
           addSetupDiagnostic(
             diagnostics,
-            `social.credentials.${provider}.${key}`,
+            field,
+            error.indirect
+              ? `${variable} refers to other values; verify the selected credential at runtime`
+              : `${variable}: ${error.message}`,
+            error.indirect ? 'action' : 'error'
+          )
+        else if (!(selectedOrigins ? selectedOrigins.values[variable] : env[variable]))
+          addSetupDiagnostic(
+            diagnostics,
+            field,
             `${variable} must be set before readiness can pass`,
             'action'
           )
+      }
     }
     for (const name of Object.keys(choices.social.credentials))
       if (!choices.social.providers.includes(name as SocialProviderName))
