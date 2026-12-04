@@ -530,7 +530,12 @@ for (const environment of ['development', 'production'] as const) {
       const options = {
         backendOrigin: 'https://api.example.test/v1',
         appFrontendUrl: 'https://web.example.test',
-        destinations: { passwordReset: 'reset-password' },
+        destinations: {
+          passwordReset: 'reset-password',
+          emailVerification: 'verify-email',
+          emailChange: 'confirm-email',
+          invitation: 'invitation',
+        },
         environment: 'development',
       } as const
       try {
@@ -636,10 +641,16 @@ for (const environment of ['development', 'production'] as const) {
           ],
           [
             'https://person:private-secret@accounts.example.test/portal',
-            'invalid configured origin',
+            'invalid configured origin: it must not include credentials',
           ],
-          ['https://accounts.example.test/portal?mode=private-query', 'invalid configured origin'],
-          ['https://accounts.example.test/portal#private-fragment', 'invalid configured origin'],
+          [
+            'https://accounts.example.test/portal?mode=private-query',
+            'invalid configured origin: it must not include a query',
+          ],
+          [
+            'https://accounts.example.test/portal#private-fragment',
+            'invalid configured origin: it must not include a fragment',
+          ],
         ] as const) {
           successes.length = 0
           errors.length = 0

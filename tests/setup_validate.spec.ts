@@ -339,6 +339,37 @@ test.group('setup choice validation', (group) => {
     )
   })
 
+  test('reports ambiguous and indirect social credential assignments', async ({ assert }) => {
+    const { root, choices } = await fixture()
+    choices.features.push('socialAuthentication', 'registration', 'emailVerification')
+    choices.policy.registration = 'open'
+    choices.social = {
+      status: 'enabled',
+      providers: ['google'],
+      callbackOriginEnv: 'APP_URL',
+      callbackPath: '/account-kit/auth/oauth/{provider}/callback',
+      credentials: {
+        google: { clientIdEnv: 'GOOGLE_CLIENT_ID', clientSecretEnv: 'GOOGLE_CLIENT_SECRET' },
+      },
+    }
+    await writeFile(
+      join(root, '.env'),
+      'APP_URL=https://accounts.example.test\nACCOUNT_KIT_FRONTEND_URL=https://app.example.test\nGOOGLE_CLIENT_ID=${SHARED_ID}\nGOOGLE_CLIENT_SECRET=first-private-secret\nGOOGLE_CLIENT_SECRET=second-private-secret\n'
+    )
+    const plan = await planSetup(choices, await inspectSetup(root), { env: {} })
+    const secret = plan.diagnostics.find(
+      ({ field }) => field === 'social.credentials.google.clientSecretEnv'
+    )
+    assert.equal(secret?.severity, 'error')
+    assert.match(secret!.message, /^GOOGLE_CLIENT_SECRET: .*ambiguous/i)
+    const id = plan.diagnostics.find(
+      ({ field }) => field === 'social.credentials.google.clientIdEnv'
+    )
+    assert.equal(id?.severity, 'action')
+    assert.match(id!.message, /GOOGLE_CLIENT_ID refers to other values/)
+    assert.notMatch(JSON.stringify(plan.diagnostics), /private-secret|SHARED_ID/)
+  })
+
   test('stops on an existing managed prefix and rejects hidden JSON fields', async ({ assert }) => {
     const { root, choices } = await fixture()
     await writeFile(
@@ -564,6 +595,40 @@ test.group('setup choice validation', (group) => {
           ({ field }) => field === 'policy.emailVerificationCompletionMode'
         )
       )
+    })
+  })
+  test('confirm-only verification with reachable registration advises passwordReset', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      choices.features = ['authentication', 'registration', 'emailVerification']
+      choices.managed = []
+      choices.policy.registration = 'open'
+      choices.policy.emailVerificationCompletionMode = 'confirm-only'
+      const advice = async () => {
+        const { diagnostics } = await planSetup(choices, state)
+        return diagnostics.filter(({ message }) =>
+          message.startsWith('Confirm-only verification keeps the password set at signup')
+        )
+      }
+      const [diagnostic, ...rest] = await advice()
+      assert.deepEqual(rest, [])
+      assert.equal(diagnostic?.field, 'features')
+      assert.equal(diagnostic?.severity, 'action')
+
+      choices.policy.registration = 'application'
+      assert.lengthOf(await advice(), 1)
+
+      choices.policy.registration = 'closed'
+      assert.deepEqual(await advice(), [])
+
+      choices.policy.registration = 'open'
+      choices.features.push('passwordReset')
+      assert.deepEqual(await advice(), [])
+
+      choices.features.pop()
+      choices.policy.emailVerificationCompletionMode = 'set-password'
+      assert.deepEqual(await advice(), [])
     })
   })
 })

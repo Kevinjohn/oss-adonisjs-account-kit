@@ -25,7 +25,11 @@ interface ConfirmActorInput {
   purpose: SensitivePurpose
 }
 
-/** Lock the actor and consume the credential proof inside the same write transaction. */
+/**
+ * Lock the actor and consume the credential proof inside the same write transaction. The password
+ * is verified under the lock on purpose, so a concurrent credential change cannot race the check.
+ * On SQLite the lock is the application-wide writer lock, held for the length of the hash check.
+ */
 export async function confirmActor(
   config: ResolvedConfig,
   trx: Trx,

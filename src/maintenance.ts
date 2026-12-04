@@ -8,7 +8,10 @@ import { countDeletedRowsFromResult } from './consume_rows.ts'
 import { packageTables, type PackageTable } from './package_tables.ts'
 
 type ScanState =
-  { status: 'unvisited' } | { status: 'partial'; cursor: number } | { status: 'complete' }
+  | { status: 'unvisited' }
+  | { status: 'partial'; cursor: number }
+  | { status: 'complete' }
+  | { status: 'missing' }
 
 const TABLES: Array<[Exclude<keyof PruneCounts, 'socialIdentities'>, PackageTable]> = [
   ['recovery', packageTables.passwordResetTokens],
@@ -38,7 +41,10 @@ export async function pruneExpired(
   return counts
 }
 
-/** Track whether each table was fully scanned within the shared batch budget. */
+/**
+ * Track whether each table was fully scanned within the shared batch budget. Every table is
+ * probed before any deletion; a table that does not exist is reported as `missing` and skipped.
+ */
 export async function pruneExpiredWithScanStatus(
   db: Database,
   input: PruneInput,
@@ -75,18 +81,20 @@ export async function pruneExpiredWithScanStatus(
     sessions: 0,
     socialIdentities: 0,
   }
-  const tables = TABLES.map(([key, table]) => ({
-    key,
-    table,
-    scan: { status: 'unvisited' } as ScanState,
-  }))
-  for (
-    let batch = 0;
-    batch < maxBatches && tables.some(({ scan }) => scan.status !== 'complete');
-  ) {
+  const tables: Array<{ key: (typeof TABLES)[number][0]; table: PackageTable; scan: ScanState }> =
+    []
+  for (const [key, table] of TABLES) {
+    const scan: ScanState = (await db.connection().schema.hasTable(table))
+      ? { status: 'unvisited' }
+      : { status: 'missing' }
+    tables.push({ key, table, scan })
+  }
+  const pending = ({ scan }: { scan: ScanState }) =>
+    scan.status === 'unvisited' || scan.status === 'partial'
+  for (let batch = 0; batch < maxBatches && tables.some(pending);) {
     for (const entry of tables) {
       const { key, table, scan } = entry
-      if (scan.status === 'complete' || batch >= maxBatches) continue
+      if (!pending(entry) || batch >= maxBatches) continue
       const cursor = scan.status === 'partial' ? scan.cursor : 0
       // One extra row tells us whether a full batch exhausted the table.
       const selected = await selectExpiredRows(table)
