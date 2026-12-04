@@ -29,3 +29,8 @@ When changing an existing database, inspect foreign-key types and all migration 
 only the email column. PostgreSQL duplicate-email classification discovers the single-column email
 unique index from the catalogue. Set `emailConstraint` only when you need to select a particular
 constraint/index explicitly.
+
+Under the access-token strategy, sign-in management publishes token ids as numbers, so
+`authentication.tokenTable` must keep a positive integer `id` no larger than
+`Number.MAX_SAFE_INTEGER`. A UUID or larger key makes listing and revoking sign-ins throw
+`E_ACCOUNT_KIT_INVALID_CONFIGURATION`.

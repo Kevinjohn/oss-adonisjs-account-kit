@@ -2,14 +2,42 @@
 
 ## Unreleased
 
+### Added
+
+- Add `E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED`, a subclass of `E_ACCOUNT_KIT_INVALID_INPUT` thrown when confirm-only email verification reaches an account that needs joint provider confirmation. Its code, status and response are unchanged.
+- Add a `config` input to `generateManagedOpenApi` that reads the email verification completion mode from the resolved Account Kit config. `account-kit:openapi` passes it. Conflicting `config` and `emailVerificationCompletionMode` values throw `InvalidArgumentsException`.
+
 ### Changed
 
+- `account-kit:setup` reports an origin variable with the same reason the application gives when it rejects that origin at boot.
+- A rejected configured origin now names the reason (not an absolute URL, not HTTP(S), credentials, a query, a fragment or a missing host name) without repeating the configured value. Boot, `account-kit:doctor`, notification readiness and `account-kit:setup` share these messages.
+- `account-kit:setup` reports an action when `'confirm-only'` email verification is chosen with reachable registration and without `passwordReset`, the recovery the security guide relies on in that mode.
+- Declare the represented account in social OpenAPI bodies: `SocialFlowResult` and `auth.oauth.token` use `IssuedAccount`. OpenAPI generation for a social-only mount with `representAccount` now requires `openapi.accountSchema`.
 - Refuse to boot when `createActionUrls` lacks a destination that an enabled capability needs, naming the field (for example `urls.magicLink`). Such configurations previously loaded and failed each email after its change was committed.
 - Refuse to boot when `authentication.canAccess` is present but `undefined`, for example when a generated config reads `accountKitPolicy.canAccess` from a policy without that member. Omit the key to allow every account.
 - **Breaking:** `authentication.changeRestriction` throws `E_ACCOUNT_KIT_USER_NOT_FOUND` (404) for an unknown `userId` instead of `E_INVALID_CREDENTIALS` (401), as `sessions.revokeAllForUser` does.
 
+### Deprecated
+
+- `generateManagedOpenApi`'s `emailVerificationCompletionMode` option. Pass `config` instead; the option is removed in the next major release.
+
 ### Fixed
 
+- Delete pending social identities on password reset whenever the `social_identities` table exists, so a provider sign-in kept while social sign-in was disabled no longer blocks that provider later.
+- Cancel a pending email change and delete its proof in `authentication.changeRestriction`, so a change requested before access was restricted can no longer complete. Restoring access cancels a pending change too.
+- Delete the replaced sign-in row when a repeat sign-in in the same session is rejected after issuance, so it no longer stays in the sign-in list.
+- Treat the `sqlite3` client as SQLite everywhere: credential revisions keep milliseconds and `account-kit:doctor` requires `account_transaction_lock`. New installations get a users migration that checks the SQLite version on either client; existing migrations are unchanged.
+- Advance the stored credential revision on a `credentials_changed_at` column without fractional seconds, so a sign-in issued between two changes in the same second is no longer kept.
+- Keep the original login outcome and the `minRequestMs` floor when the limiter store fails during login bookkeeping. The failure is logged on `NODE_DEBUG=account-kit:login-throttle`.
+- Log why breached-password screening gave no answer on `NODE_DEBUG=account-kit:breached-password`, in both failure modes.
+- Throw `E_ACCOUNT_KIT_INVALID_CONFIGURATION` when an access-token id is not a positive safe integer, instead of listing or revoking sign-ins with `NaN` or rounded ids.
+- Record the target choices in `config/account_kit_setup.pending.json` while setup applies. After an interrupted apply, other choices and `--check` report a blocking diagnostic naming the command that finishes it, and interactive setup offers the recorded choices.
+- Check the migration directory again under the apply lock, so setup refuses to write a migration that a same-name file added after planning already provides.
+- Leave the default `set-password` email verification completion mode out of saved setup choices, so Account Kit 0.16.0 can still read them. Unsupported-field and version errors in saved or pending choices say the file may come from a newer Account Kit.
+- `account-kit:setup` reports a social credential variable whose environment-file assignment is duplicated or malformed as a blocking error, and one that refers to other values as an action to verify at runtime, instead of asking for the variable to be set.
+- `account-kit:setup` treats a blank Mail mailer selector as unset, an action to confirm, instead of reporting unsafe Mail module origins.
+- `account-kit:setup` names the session store an unset selector falls back to, such as `env.get('SESSION_DRIVER', 'cookie')`, instead of reporting an unresolved selection.
+- The `account-kit:setup` Shield CSRF diagnostic no longer names `ACCOUNT_KIT_AUTH_STRATEGY`, a variable only the examples define.
 - `account-kit:setup` reports when `defineCommands` excludes `account-kit:retirement-impact`, the command it needs to check login retirement, instead of a generic start failure.
 - `node ace configure` keeps an `adonisrc.ts` that registers the commands through `defineCommands`, including an import alias, instead of adding the plain commands loader beside it and undoing its exclusions.
 - `account-kit:setup` reports that its read-only account inventory could not complete and points at Account Kit configuration and database access, instead of always blaming the database.
@@ -21,8 +49,19 @@
 - Return `verification_required` when a social sign-in retry for an unactivated account hits the activation resend limit, instead of a committed follow-up failure.
 - Pass an `AggregateError` from activation after social signup on unchanged instead of wrapping it as `E_ACCOUNT_KIT_POST_COMMIT`. When activation's transaction work and its rollback both fail after the signup committed, the managed route answers 500 instead of 202 `{ committed: true }`; signing in again resends the activation.
 - Accept a social link callback whose current account ID is a numeric string for an integer user ID.
+- The invitation-scope migration template restores the email unique index before dropping the (email, scope) index on rollback, so a refused rollback on MySQL keeps invitations unique per scope. Its comment explains how to recover a migration generated earlier.
 - Roll back and throw `RuntimeException` when a callback inside an Account Kit transaction (an `admit` or `canAccess` callback, or `TransactionManager.run` work) throws `E_ACCOUNT_KIT_POST_COMMIT` or `E_ACCOUNT_KIT_DELIVERY` before commit. Managed routes used to answer 202 `{ committed: true }` for the rolled-back change. The original error is the `cause`; password registration keeps `E_ACCOUNT_KIT_REGISTRATION_ADMISSION_FAILED`.
 - Name the failure in the `account-kit:transaction` debug line when an after-commit callback on an application-owned Lucid transaction fails: the error's `code` or class name, never its message or stack.
+- Describe passwordless managed signup in the generated OpenAPI document: the password policy applies only to a supplied password, and `authenticated: false` covers a signup without one.
+- Document that the Lucid adapter stores `email_verified_at` on SQLite as process-zone wall time, the zone Lucid reads it back in, while the other adapters store ISO 8601 UTC; a SQLite-only test pins both encodings.
+- Reject a Lucid `mapRegistrationData` that writes the `role` or `credentials_changed_at` column (or any other package-owned users column) through an attribute with another name.
+- Keep the managed last-used-method hint when a managed route logs the browser out, so the signed-out visitor still sees how they last signed in. Only an allowlisted value is carried over, and a session that cannot be read or written does not fail the logout.
+- Log a failed last-used-method hint write as a `hint_write_failed` recovery diagnostic. The session and extension writers now run independently, so one failing does not skip the other.
+- Add a `failure` category to the `authentication_failed` diagnostic when signup's automatic sign-in fails: the error's `code`, or its class name when it has none. The message is never logged, and the 201 response is unchanged.
+- Add the failed follow-up's `failure` category to the `delivery_failed` and `followup_failed` diagnostics of managed writes that answer 202 `{ committed: true }`, such as a tracked logout whose session end fails after its sign-in row is deleted.
+- Log a provider failure behind the managed social callback's generic 400 `E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID` as a `provider_failed` warning with its `failure` category. The response stays generic.
+- End the caller's browser session after a managed social unlink commits, as account deletion and revoke-all do. A denial before the commit keeps the session.
+- Snapshot the managed route descriptors and options when `ManagedRoutes.register` runs. Changing a returned route or the options object afterwards no longer changes proof headers, throttling, access checks or extensions. Extension records that are class instances are kept as they are.
 
 ## 0.16.0 - 2026-12-02
 

@@ -11,7 +11,10 @@ import {
   hasSafeEnvironmentGetter,
   unwrapStaticExpression,
 } from './ts_source.ts'
-import { resolveEnvironmentNameFromGetter } from './selected_environment.ts'
+import {
+  resolveEnvironmentNameFromGetter,
+  resolveSelectedEnvironmentValue,
+} from './selected_environment.ts'
 import { nativeMailTransports } from './shared.ts'
 
 export async function classifyMailerSelection(
@@ -87,7 +90,9 @@ export async function classifyMailerSelection(
       selected = resolved
     } catch (error) {
       if (error instanceof E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE) return 'unresolved'
-      return 'unsafe'
+      // A blank selector is unset at runtime, not an unsafe module; duplicates stay blocking.
+      const value = await resolveSelectedEnvironmentValue(root, transportEnv, env).catch(() => null)
+      return value?.trim() === '' ? 'unresolved' : 'unsafe'
     }
   } else return 'unsafe'
   if (!selected) return 'unsafe'

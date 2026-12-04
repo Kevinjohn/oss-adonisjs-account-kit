@@ -18,6 +18,7 @@ import {
   socialTokenValidator,
   socialUnlinkValidator,
 } from '../src/http/validators.ts'
+import { isSocialBeginIntent, isSocialIntent, socialIntents } from '../src/social_enums.ts'
 import { compileEmbedded, documentFor, requestSchema } from './helpers/openapi.ts'
 
 test.group('managed request schemas match the validators', () => {
@@ -230,6 +231,13 @@ test.group('managed request schemas match the validators', () => {
     const begin = compileEmbedded(session, requestSchema(session, 'auth.oauth.redirect'))
     assert.isTrue(await socialBeginValidator.validate({ intent: 'confirm' }).then(() => true))
     assert.isFalse(begin({ intent: 'confirm' }))
+  })
+
+  test('documented social intents are the intents the handlers accept', ({ assert }) => {
+    const begin = requestSchema(tokens, 'auth.oauth.redirect') as any
+    const complete = requestSchema(tokens, 'auth.oauth.complete') as any
+    assert.deepEqual(begin.properties.intent.enum, socialIntents.filter(isSocialBeginIntent))
+    assert.deepEqual(complete.properties.intent.enum, socialIntents.filter(isSocialIntent))
   })
 
   test('a 129-character verifier is a field error on verifier', async ({ assert }) => {

@@ -116,7 +116,9 @@ The users table must have these physical columns:
 | `email_verified_at` | Nullable timestamp; text on SQLite, `TIMESTAMP(3)` on MySQL |
 
 When authentication is configured, the users table also needs a nullable `credentials_changed_at`
-timestamp for credential revocation. Without authentication, this column is optional, including
+timestamp for credential revocation, preferably with millisecond precision (`TIMESTAMP(3)` on
+MySQL). A column without fractional seconds still works: a second change within the same second
+moves the stored value one second forward. Without authentication, this column is optional, including
 when correcting the initial address of an inactive account through `updateProfile` or
 `requestEmailChange`.
 
@@ -126,6 +128,12 @@ names the property.
 
 Timestamps are written as ISO 8601 UTC strings and read back as UTC Luxon `DateTime`s. On SQLite,
 store `email_verified_at` as text; Drizzle integer-mode timestamps are rejected.
+
+The Lucid adapter is the exception on SQLite: it writes `email_verified_at` as process-zone wall
+time without an offset, because Lucid reads SQLite datetimes back in the process zone, as it does
+for its own `autoCreate` and `autoUpdate` timestamps. Moving one SQLite users table between the
+Lucid adapter and another adapter needs a conversion of the stored values. The hour that repeats
+when clocks go back is ambiguous in this encoding.
 
 ## Drizzle
 

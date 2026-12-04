@@ -31,7 +31,10 @@ authentication: {
   as `this`, including access to private fields.
 - Use `kit.authentication.changeRestriction({ userId, change })` for package-managed restriction
   changes. Its callback writes through the supplied transaction; the package then advances the
-  credential revision and applies the selected revocation policy in that transaction. After commit,
+  credential revision and applies the selected revocation policy in that transaction. It also
+  cancels a pending email change and deletes its proof; an account that has not confirmed its
+  address keeps its activation proof. The package cannot tell a restriction from a restore, so
+  restoring access cancels a pending change too and the user requests it again. After commit,
   `onCredentialsChanged` receives the `access_restriction` context when that observer is configured.
   An observer failure reports `E_ACCOUNT_KIT_POST_COMMIT`; the restriction and revocation remain committed.
   A transaction failure leaves both unchanged and skips the observer. An unknown `userId` throws

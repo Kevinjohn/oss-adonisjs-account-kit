@@ -24,6 +24,7 @@ import {
   socialTokenValidator,
 } from './validators.ts'
 import { rememberManagedMethod } from './last_used_method.ts'
+import { describeFailure } from './response_helpers.ts'
 import {
   forgetSessionState,
   rememberSessionState,
@@ -85,6 +86,7 @@ function resolveClientChallenge<Credential>(
  * @throws {AggregateError} If work and its transaction or credential cleanup both fail, or multiple cleanup steps fail.
  */
 async function finishHandoff<Credential>({
+  name,
   context,
   social,
   guard,
@@ -93,7 +95,7 @@ async function finishHandoff<Credential>({
   representIssued,
   result,
   saved,
-}: Omit<SocialRequest<Credential>, 'name'> & {
+}: SocialRequest<Credential> & {
   result: SocialCallbackResult
   saved: SessionSocialState | null
 }): Promise<unknown> {
@@ -105,7 +107,7 @@ async function finishHandoff<Credential>({
         verifier: saved.verifier,
         guard: guard.forRequest(context),
       })
-      if (methodsEnabled) await rememberManagedMethod(context, saved.provider, extension)
+      if (methodsEnabled) await rememberManagedMethod(context, name, saved.provider, extension)
       return response.ok({
         status: result.status,
         account: representIssued ? await representIssued(established.account) : established.account,
@@ -187,6 +189,7 @@ const completeOAuthCallback: SocialHandler = async ({
       provider: saved.provider,
     })
   return finishHandoff({
+    name,
     context,
     social,
     guard,
@@ -257,6 +260,7 @@ const socialHandlers = {
   'auth.oauth.complete': completeOAuthCallback,
   /** @throws {AggregateError} If work and its transaction or credential cleanup both fail, or multiple cleanup steps fail. */
   'auth.oauth.registration': async ({
+    name,
     context,
     social,
     guard,
@@ -278,6 +282,7 @@ const socialHandlers = {
       })
     )
     return finishHandoff({
+      name,
       context,
       social,
       guard,
@@ -290,6 +295,7 @@ const socialHandlers = {
   },
   /** @throws {AggregateError} If work and its transaction or credential cleanup both fail, or multiple cleanup steps fail. */
   'auth.oauth.token': async ({
+    name,
     context,
     social,
     guard,
@@ -309,7 +315,7 @@ const socialHandlers = {
       isSocialProviderName(result.provider) &&
       extension.providers.includes(result.provider)
     )
-      await rememberManagedMethod(context, result.provider, extension)
+      await rememberManagedMethod(context, name, result.provider, extension)
     return context.response.ok({
       account: representIssued ? await representIssued(result.account) : result.account,
       token: guard.publicCredential!(result.credential),
@@ -332,7 +338,17 @@ export async function executeManagedSocial<Credential>({
   name: ManagedSocialEndpointName
   methodsEnabled?: boolean
 }): Promise<unknown> {
-  return socialHandlers[name]({ ...request, name, methodsEnabled })
+  try {
+    return await socialHandlers[name]({ ...request, name, methodsEnabled })
+  } catch (error) {
+    // The client gets the generic 400; the provider's failure is logged by category only.
+    if (error instanceof E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID && error.cause !== undefined)
+      request.context.logger?.warn(
+        { operation: name, outcome: 'provider_failed', failure: describeFailure(error.cause) },
+        'Managed social provider failed'
+      )
+    throw error
+  }
 }
 
 /** @throws {AggregateError} If work and its transaction or credential cleanup both fail, or multiple cleanup steps fail. */

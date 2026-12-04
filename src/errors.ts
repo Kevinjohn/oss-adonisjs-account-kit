@@ -109,6 +109,20 @@ class InvalidInputException extends AccountKitException {
 export const E_ACCOUNT_KIT_INVALID_INPUT = InvalidInputException
 
 /**
+ * Confirm-only email verification reached an account with no local password, which only joint
+ * provider confirmation may activate. Keeps the parent's `E_ACCOUNT_KIT_INVALID_INPUT` code and 422
+ * status, so responses do not change; catch this class to send the person to
+ * `socialAuthentication.beginConfirmation` (managed route `auth.oauth.confirmation`). The token
+ * stays usable.
+ */
+class ProviderConfirmationRequiredException extends InvalidInputException {
+  static message = 'Account requires a password or provider confirmation to complete verification'
+}
+
+/** @reexport */
+export const E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED = ProviderConfirmationRequiredException
+
+/**
  * The new password matches the bundled list of common passwords.
  *
  * @example
@@ -659,7 +673,7 @@ class SetupApplyInterruptedException extends Exception {
   constructor(written: string[], cause: unknown) {
     const reason = cause instanceof Error ? cause.message : String(cause)
     super(
-      `Setup failed after writing ${written.length} file(s): ${reason}. Already written: ${written.join(', ')}. Fix the cause and rerun setup; it continues from there.`,
+      `Setup failed after writing ${written.length} file(s): ${reason}. Already written: ${written.join(', ')}. Fix the cause and rerun setup with the choices in config/account_kit_setup.pending.json; it continues from there.`,
       { cause }
     )
     this.written = written

@@ -1,7 +1,7 @@
 import { sqlTimestamp } from './timestamps.ts'
 import {
-  clearPendingSocialIdentities,
   clearRecoveryTokens,
+  clearRetainedPendingSocialIdentities,
   clearSocialTransactions,
 } from './credential_cleanup.ts'
 import { DateTime } from 'luxon'
@@ -37,17 +37,20 @@ export async function activateClaim(
   const invitationIds = await matchInvitation(config, trx, user, now)
   await clearRecoveryTokens(trx, userId, ['password_reset_tokens'])
   const socialEnabled = config.enabled.includes('socialAuthentication')
-  if (socialEnabled || (await trx.schema.hasTable('social_identities'))) {
-    await clearPendingSocialIdentities(trx, userId, confirmedSocialIdentityId)
-    if (confirmedSocialIdentityId !== undefined) {
-      const confirmedAt = sqlTimestamp(trx, now)
-      await trx
-        .from('social_identities')
-        .where('user_id', userId)
-        .where('id', confirmedSocialIdentityId)
-        .whereNull('confirmed_at')
-        .update({ confirmed_at: confirmedAt, updated_at: confirmedAt })
-    }
+  const identitiesInUse = await clearRetainedPendingSocialIdentities(
+    trx,
+    userId,
+    socialEnabled,
+    confirmedSocialIdentityId
+  )
+  if (identitiesInUse && confirmedSocialIdentityId !== undefined) {
+    const confirmedAt = sqlTimestamp(trx, now)
+    await trx
+      .from('social_identities')
+      .where('user_id', userId)
+      .where('id', confirmedSocialIdentityId)
+      .whereNull('confirmed_at')
+      .update({ confirmed_at: confirmedAt, updated_at: confirmedAt })
   }
   if (socialEnabled || (await trx.schema.hasTable('social_transactions')))
     await clearSocialTransactions(trx, userId)

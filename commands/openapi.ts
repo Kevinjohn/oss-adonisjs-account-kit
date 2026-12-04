@@ -45,8 +45,7 @@ export default class ManagedOpenApi extends BaseCommand {
       )
     const host = await this.#readHostMetadata()
     const sessionCookieName = await this.#readSessionCookieName()
-    const accountKitConfig = await resolveAccountKitConfig(this.app)
-    const emailVerificationCompletionMode = accountKitConfig?.emailVerification.completionMode
+    const config = await resolveAccountKitConfig(this.app)
     let document
     try {
       document = generateManagedOpenApi({
@@ -56,7 +55,7 @@ export default class ManagedOpenApi extends BaseCommand {
           version: this.apiVersion ?? host.version ?? '0.0.0',
         },
         sessionCookieName,
-        emailVerificationCompletionMode,
+        config,
       })
     } catch (cause) {
       if (!(cause instanceof InvalidArgumentsException)) throw cause

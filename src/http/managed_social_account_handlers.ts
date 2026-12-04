@@ -1,6 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { AccountKit } from '../account_kit.ts'
-import { E_ACCOUNT_KIT_INVALID_INPUT } from '../errors.ts'
+import { E_ACCOUNT_KIT_INVALID_INPUT, isCommittedFailure } from '../errors.ts'
 import { isSensitivePurpose } from '../social_enums.ts'
 import type { SensitivePurpose, SocialProviderName } from '../types.ts'
 import type { ManagedGuard, ManagedRequest } from './managed_types.ts'
@@ -9,6 +9,7 @@ import type { ManagedSocialExtension } from './social.ts'
 import { socialPasswordProofValidator, socialUnlinkValidator } from './validators.ts'
 import { requirePositiveId } from './positive_id.ts'
 import { readManagedMethod } from './last_used_method.ts'
+import { endSessionAfterCommit } from './session_end.ts'
 
 export interface SocialRequest<Credential> {
   name: ManagedEndpointName
@@ -61,13 +62,21 @@ export const managedSocialAccountHandlers = {
     return context.response.ok({ identities: identities.map(projectSocialIdentity) })
   },
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
-  'account.socialIdentities.unlink': async ({ context, social, guard }) => {
+  'account.socialIdentities.unlink': async ({ name, context, social, guard }) => {
     const input = await context.request.validateUsing(socialUnlinkValidator)
-    await social.unlink({
-      current: await guard.current(context),
-      identityId: requirePositiveId(context.params.id, 'identity'),
-      proof: input.proof,
-    })
+    try {
+      await social.unlink({
+        current: await guard.current(context),
+        identityId: requirePositiveId(context.params.id, 'identity'),
+        proof: input.proof,
+      })
+    } catch (error) {
+      // The unlink committed even though a follow-up failed; end the session too.
+      if (isCommittedFailure(error)) await endSessionAfterCommit(guard, context, name)
+      throw error
+    }
+    // The unlink advanced the credential revision, so the caller's session ends with it.
+    await endSessionAfterCommit(guard, context, name)
     return context.response.noContent()
   },
 } satisfies Partial<Record<ManagedEndpointName, SocialHandler>>
