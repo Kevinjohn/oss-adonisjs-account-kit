@@ -1151,6 +1151,22 @@ test.group('setup apply', (group) => {
       resumed.diagnostics.filter(({ severity }) => severity === 'error'),
       []
     )
+    // A retry that fails again before writing any new file must keep the pending record on disk.
+    await assert.rejects(
+      () =>
+        applySetup(root, resumed, {
+          beforePublish: async (_temporary, destination) => {
+            if (destination === join(root, 'config/account_kit_setup.json'))
+              throw new Error('process stopped again')
+          },
+        }),
+      /process stopped again/
+    )
+    assert.deepEqual(
+      JSON.parse(await readFile(join(root, 'config/account_kit_setup.pending.json'), 'utf8')),
+      target
+    )
+
     await applySetup(root, resumed)
     assert.deepEqual(
       JSON.parse(await readFile(join(root, 'config/account_kit_setup.json'), 'utf8')),

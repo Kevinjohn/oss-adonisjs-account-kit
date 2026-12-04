@@ -104,6 +104,7 @@ export async function applySetup(
   const failures: unknown[] = []
   let publication: 'interrupted' | 'complete' = 'complete'
   let pending: string | null = null
+  let hadPending = false
   try {
     await lock.writeFile(`${process.pid} ${new Date().toISOString()}\n`)
     for (const change of changes) await assertNoConflict(root, change)
@@ -112,6 +113,7 @@ export async function applySetup(
     await mkdir(dirname(await requireSafeSetupPath(root, pendingSetupChoicesPath)), {
       recursive: true,
     })
+    hadPending = (await readRegularFile(root, pendingSetupChoicesPath)) !== null
     pending = await requireSafeSetupPath(root, pendingSetupChoicesPath)
     // Exclusive creation never follows a planted link; a stale record from the same choices goes.
     await fsPromises.rm(pending, { force: true })
@@ -157,8 +159,9 @@ export async function applySetup(
     failures.unshift(error)
     publication = 'interrupted'
   }
-  // The saved choices are published, or nothing was, so the pending record has served its purpose.
-  if (pending !== null && (publication === 'complete' || !written.length)) {
+  // The saved choices are published, or nothing was (and no earlier interrupted run left a pending
+  // record), so the pending record has served its purpose.
+  if (pending !== null && (publication === 'complete' || (!written.length && !hadPending))) {
     try {
       await fsPromises.rm(pending, { force: true })
     } catch (error) {
