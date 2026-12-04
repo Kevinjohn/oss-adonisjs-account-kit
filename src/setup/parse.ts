@@ -9,8 +9,13 @@ import { DateTime } from 'luxon'
 import { expiresAt } from '../ttl.ts'
 import { socialProviderNames } from '../social_providers.ts'
 
-/** Unknown fields and versions are what an older reader sees in a file a newer release wrote. */
-const newerFileHint = 'the file may come from a newer Account Kit; rerun setup'
+/**
+ * An unknown field or version: what an older reader sees in a file a newer release wrote. Only the
+ * saved and pending choices files say so; a hand-written `--input` file more likely has a typo.
+ */
+export class UnsupportedSetupChoice extends InvalidArgumentsException {}
+
+export const newerFileHint = 'the file may come from a newer Account Kit; rerun setup'
 
 function record(
   input: unknown,
@@ -23,7 +28,7 @@ function record(
   const value = input as Record<string, unknown>
   for (const key of Object.keys(value)) {
     if (!keys.includes(key) && !optional.includes(key))
-      throw new InvalidArgumentsException(`${path}.${key}: unsupported field; ${newerFileHint}`)
+      throw new UnsupportedSetupChoice(`${path}.${key}: unsupported field`)
   }
   for (const key of keys) {
     if (!(key in value))
@@ -155,9 +160,7 @@ function assertMailChoices(input: unknown): void {
         key
       )
     )
-      throw new InvalidArgumentsException(
-        `mail.destinations.${key}: unsupported field; ${newerFileHint}`
-      )
+      throw new UnsupportedSetupChoice(`mail.destinations.${key}: unsupported field`)
     assertString(value, `mail.destinations.${key}`)
   }
 }
@@ -292,8 +295,7 @@ export function parseSetupChoices(input: unknown): ParsedSetupChoices {
   assertString(root.mode, 'mode')
   if (!(setupModes as readonly string[]).includes(root.mode as string))
     throw new InvalidArgumentsException('mode: choose services or managed')
-  if (root.version !== 1)
-    throw new InvalidArgumentsException(`version: expected 1; ${newerFileHint}`)
+  if (root.version !== 1) throw new UnsupportedSetupChoice('version: expected 1')
   assertString(root.routePrefix, 'routePrefix')
   const { user, fields } = parseUser(root.user)
   assertAuthenticationChoices(root.authentication)

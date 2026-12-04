@@ -150,13 +150,15 @@ test.group('setup choice parsing', () => {
 
     delete choices.policy.emailVerificationCompletionMode
     assert.deepEqual(requireSetupChoices(choices), choices)
-    assert.throws(
-      () => requireSetupChoices({ ...choices, version: 2 }),
-      'version: expected 1; the file may come from a newer Account Kit; rerun setup'
-    )
+    assert.throws(() => requireSetupChoices({ ...choices, version: 2 }), 'version: expected 1')
     assert.throws(
       () => requireSetupChoices({ ...choices, policy: { ...choices.policy, futureField: true } }),
-      'policy.futureField: unsupported field; the file may come from a newer Account Kit; rerun setup'
+      'policy.futureField: unsupported field'
+    )
+    // A hand-written `--input` file with a typo is not told it may come from a newer release.
+    assert.throws(
+      () => requireSetupChoices({ ...choices, policy: { ...choices.policy, registraton: 'open' } }),
+      /^policy\.registraton: unsupported field$/
     )
 
     const invalidMode = buildDefaultSetupChoices()

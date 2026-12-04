@@ -3,7 +3,7 @@ import { pendingSetupChoicesPath, savedSetupChoicesPath } from './changes.ts'
 import { realpath } from 'node:fs/promises'
 import { readRegularFile } from './safe_path.ts'
 import type { SetupChoices, SetupInspection } from './types.ts'
-import { requireSetupChoices } from './parse.ts'
+import { newerFileHint, requireSetupChoices, UnsupportedSetupChoice } from './parse.ts'
 import { inspectGuards } from './guard_inspection.ts'
 import { inspectDatabaseKind } from './database_inspection.ts'
 import { readStaticRouteDefinitions } from './route_inspection.ts'
@@ -130,7 +130,7 @@ export async function inspectSetup(
       if (error instanceof InvalidArgumentsException) {
         inspectionErrors[path] = {
           kind: 'invalid-choices',
-          message: `Invalid ${label} in ${path}: ${error.message}`,
+          message: `Invalid ${label} in ${path}: ${error.message}${error instanceof UnsupportedSetupChoice ? `; ${newerFileHint}` : ''}`,
         }
       } else if (error instanceof SyntaxError) {
         inspectionErrors[path] = {
