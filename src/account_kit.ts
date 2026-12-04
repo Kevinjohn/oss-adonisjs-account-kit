@@ -335,6 +335,10 @@ export class AccountKit {
      * inside the one-minute resend cooldown reuses the link without delivering another message.
      * An unconfirmed address with a pending change throws `E_ACCOUNT_KIT_UNVERIFIED_EMAIL`.
      *
+     * `sent` means a current link exists, not that a message was delivered: a request made while
+     * another request's delivery is still running also returns `sent`. If that delivery fails, the
+     * cooldown is lifted so the next request replaces the link and delivers again.
+     *
      * @example
      * ```ts
      * await kit.emailVerification.send({ userId })
@@ -499,6 +503,11 @@ export class AccountKit {
      * Emails a confirmation link to the new address. For an inactive account, corrects the
      * stored address immediately and sends an activation link.
      *
+     * A repeat request for the same pending address inside the one-minute cooldown resolves
+     * without sending, because a current link exists; that does not prove a message was delivered,
+     * since the earlier request's delivery may still be running. If it fails, the cooldown is
+     * lifted so the next request replaces the link and delivers again.
+     *
      * @example
      * ```ts
      * await kit.emailPasswordManagement.requestEmailChange({ actorId, currentPassword, newEmail: 'new-address@example.test' })
@@ -513,6 +522,8 @@ export class AccountKit {
     /**
      * Updates profile fields and handles address changes. When an inactive account's address is
      * corrected with `keepCurrent`, the result and any committed failure carry its new revision.
+     * A repeat address change inside the one-minute cooldown reuses the current link without
+     * sending, as `requestEmailChange` does; a failed delivery lifts the cooldown.
      *
      * @example
      * ```ts
