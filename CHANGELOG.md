@@ -16,6 +16,7 @@
 - Refuse to boot when `createActionUrls` lacks a destination that an enabled capability needs, naming the field (for example `urls.magicLink`). Such configurations previously loaded and failed each email after its change was committed.
 - Refuse to boot when `authentication.canAccess` is present but `undefined`, for example when a generated config reads `accountKitPolicy.canAccess` from a policy without that member. Omit the key to allow every account.
 - **Breaking:** `authentication.changeRestriction` throws `E_ACCOUNT_KIT_USER_NOT_FOUND` (404) for an unknown `userId` instead of `E_INVALID_CREDENTIALS` (401), as `sessions.revokeAllForUser` does.
+- The users adapter contract (`testing/adapter_contract`) is stricter: when an adapter has `listVisibleIds`, it pages through every user with `after` and fails on a repeated id, an oversized page or a missing seeded user; when it has `resolveMetadata`, it reads the user row from the named table under the package lock.
 
 ### Deprecated
 

@@ -2,7 +2,7 @@ import type { AdapterContractFixture } from '../types_testing.ts'
 import assert from 'node:assert/strict'
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import { DateTime } from 'luxon'
-import type { UsersAdapter } from '../types.ts'
+import type { UserId, UsersAdapter } from '../types.ts'
 
 function assertSameUser(
   actual: Awaited<ReturnType<UsersAdapter['findById']>>,
@@ -30,7 +30,9 @@ function assertSameUser(
 
 /**
  * Reusable conformance checks for a UsersAdapter. This helper depends only on Node, Luxon,
- * and adapter types; consumers provide transaction, model-hook, and package-lock fixtures.
+ * and adapter types; consumers provide transaction, model-hook, and package-lock fixtures. When
+ * the adapter has `resolveMetadata`, the user row is read from the table it names under the
+ * package lock; when it has `listVisibleIds`, every user is paged through with `after`.
  *
  * @example
  * ```ts
@@ -79,6 +81,7 @@ async function assertContract(fixture: AdapterContractFixture): Promise<void> {
   })
 
   if (fixture.stringIds) assert.equal(typeof created.id, 'string', 'string ids should round-trip')
+  const seededIds: UserId[] = [created.id]
   assert.equal(created.email, email, 'created addresses should be normalized')
   assert.equal(created.hasPassword, true)
   assert.equal(created.emailVerifiedAt?.toMillis(), verifiedAt.toMillis())
@@ -188,6 +191,31 @@ async function assertContract(fixture: AdapterContractFixture): Promise<void> {
     fixture.acquireAccountLock(afterVerification.id, trx)
   )
 
+  // The package locks and reads users through `resolveMetadata`, so it must name the table and
+  // row the adapter writes.
+  if (fixture.adapter.resolveMetadata) {
+    const metadata = await fixture.adapter.resolveMetadata()
+    assert.equal(metadata.primaryKey, 'id', 'resolveMetadata must name the id primary key')
+    const locked = await fixture.transaction(async (trx) => {
+      await fixture.acquireAccountLock(afterVerification.id, trx)
+      return trx
+        .from(metadata.table)
+        .select('id', 'email')
+        .where('id', afterVerification.id)
+        .first()
+        .catch((error: unknown) =>
+          assert.fail(
+            `resolveMetadata names table ${metadata.table}, which cannot be read: ${error}`
+          )
+        )
+    })
+    assert.equal(
+      locked?.email,
+      afterVerification.email,
+      'resolveMetadata must name the table the adapter writes'
+    )
+  }
+
   const nextPassword = 'contract-password-two'
   await assert.rejects(
     fixture.transaction(async (trx) => {
@@ -240,6 +268,7 @@ async function assertContract(fixture: AdapterContractFixture): Promise<void> {
       )
     )
     assert.equal(prepared.hasPassword, true)
+    seededIds.push(prepared.id)
     assert.equal(
       await fixture.storedPassword(prepared.id),
       preparedHash,
@@ -283,6 +312,7 @@ async function assertContract(fixture: AdapterContractFixture): Promise<void> {
       trx
     )
   )
+  seededIds.push(inactive.id)
   assert.equal(inactive.email, inactiveEmail)
   assert.equal(inactive.unverifiedEmail, inactiveEmail)
   assert.equal(inactive.hasPassword, false)
@@ -348,6 +378,42 @@ async function assertContract(fixture: AdapterContractFixture): Promise<void> {
   const activated = await fixture.adapter.findById(inactive.id)
   assert.equal(activated?.unverifiedEmail, null, 'markEmailVerified must clear pending email')
   assert.equal(activated?.emailVerifiedAt?.toMillis(), verifiedAt.toMillis())
+
+  // `listVisibleIds` is optional; inventories page through every user with it, 500 at a time.
+  if (fixture.adapter.listVisibleIds) {
+    const listVisibleIds = fixture.adapter.listVisibleIds.bind(fixture.adapter)
+    const listed: UserId[] = []
+    const seen = new Set<string>()
+    for (let page = 1; ; page++) {
+      assert.ok(page <= 10_000, 'listVisibleIds must reach the end of the users table')
+      const ids = await listVisibleIds(listed.at(-1), 500)
+      assert.ok(ids.length <= 500, 'listVisibleIds returned more than limit ids')
+      if (ids.length === 0) break
+      for (const id of ids) {
+        assert.ok(
+          !seen.has(String(id)),
+          `listVisibleIds repeated user ${id}; it must list ids strictly after \`after\``
+        )
+        seen.add(String(id))
+        listed.push(id)
+      }
+    }
+    const positions = seededIds.map((id) =>
+      listed.findIndex((other) => String(other) === String(id))
+    )
+    for (const [index, position] of positions.entries())
+      assert.ok(position !== -1, `listVisibleIds must list user ${seededIds[index]}`)
+    // A short page after a listed user starts at the next listed user. With two seeded users, the
+    // later one has a predecessor.
+    const position = Math.max(...positions)
+    const next = await listVisibleIds(listed[position - 1], 2)
+    assert.ok(next.length <= 2, 'listVisibleIds returned more than limit ids')
+    assert.equal(
+      String(next[0]),
+      String(listed[position]),
+      'listVisibleIds must list ids strictly after `after`'
+    )
+  }
 
   if (fixture.registrationUpdate) {
     const update = fixture.registrationUpdate
