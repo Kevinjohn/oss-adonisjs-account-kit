@@ -37,6 +37,46 @@ test.group('setup mail prerequisites', () => {
     })
   })
 
+  test('a blank Mail selector is unresolved, a duplicate one stays blocking', async ({ assert }) => {
+    await withFixture(async (choices, state, root) => {
+      choices.mail.integration = 'adonisjs-mail'
+      choices.mail.transportEnv = 'MAIL_MAILER'
+      state.files['config/mail.ts'] = [
+        "import env from '#start/env'",
+        "import { defineConfig, transports } from '@adonisjs/mail'",
+        "export default defineConfig({ default: env.get('MAIL_MAILER', 'smtp'), mailers: { smtp: transports.smtp({}) } })",
+      ].join('\n')
+      const selectorDiagnostics = async (line: string) => {
+        await writeFile(join(root, '.env'), `ACCOUNT_KIT_MAIL_FROM=person@example.test\n${line}`)
+        const plan = await planSetup(choices, state, { env: {} })
+        return plan.diagnostics
+          .filter(({ field }) => ['mail.transportEnv', 'config/mail.ts'].includes(field))
+          .map(({ field, severity, message }) => [field, severity, message])
+      }
+      const unresolved = [
+        'config/mail.ts',
+        'action',
+        'Confirm the selected Mail mailer and its transport configuration manually before readiness',
+      ]
+      assert.deepEqual(await selectorDiagnostics('MAIL_MAILER=\n'), [
+        ['mail.transportEnv', 'action', 'MAIL_MAILER must be set before readiness can pass'],
+        unresolved,
+      ])
+      assert.deepEqual(await selectorDiagnostics('MAIL_MAILER=smtp\nMAIL_MAILER=ses\n'), [
+        ['mail.transportEnv', 'error', 'MAIL_MAILER: Selected environment assignment is ambiguous'],
+        ['config/mail.ts', 'error', 'Resolve runtime Mail and environment module origins before setup'],
+      ])
+      assert.deepEqual(await selectorDiagnostics('MAIL_MAILER=$APPLICATION_MAILER\n'), [
+        [
+          'mail.transportEnv',
+          'action',
+          'MAIL_MAILER refers to other values; verify the selected Mail setting at runtime',
+        ],
+        unresolved,
+      ])
+    })
+  })
+
   test('maintained Mail validates brand and sender without leaking values', async ({ assert }) => {
     await withFixture(async (choices, state) => {
       choices.mail.integration = 'adonisjs-mail'
