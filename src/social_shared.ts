@@ -23,6 +23,8 @@ import type { ServiceDependencies } from './service_dependencies.ts'
 export interface SocialTransactionResult {
   result: SocialCallbackResult
   unverified?: UserId
+  /** The sign-in retry for an account its social signup created and never activated. */
+  activationRetry?: true
   accepted?: { invitationIds: number[]; userId: UserId }
   linkedNotice?: { user: AccountUser; relation: SocialIdentity }
 }

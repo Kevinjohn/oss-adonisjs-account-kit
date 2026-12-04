@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Return `verification_required` when a social sign-in retry for an unactivated account hits the activation resend limit, instead of a committed follow-up failure.
+
 ## 0.16.0 - 2026-12-02
 
 ### Added

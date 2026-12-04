@@ -139,4 +139,37 @@ test.group('social identity services', (group) => {
     assert.equal(activations(), 2)
     assert.lengthOf(await kit.db.from('users'), 1)
   })
+  test('signing in again before activation keeps verification_required when the resend is throttled', async ({
+    assert,
+  }) => {
+    const service = makeService(kit, {
+      enabled: ['socialAuthentication', 'emailVerification'],
+      socialAuthentication: {
+        providers: { google: provider('subject-1', 'new@example.test', false) },
+      },
+      registration: { availability: 'open' },
+      authentication: { strategy: 'session', guard: 'web' },
+      throttle: { requests: 1, duration: '1h' },
+    })
+    const signIn = async () => {
+      const start = await service.account.socialAuthentication.begin({
+        provider: 'google',
+        intent: 'login',
+        clientChallenge,
+      })
+      return service.account.socialAuthentication.callback({ state: start.state, callback: {} })
+    }
+    const expected = {
+      kind: 'verification_required',
+      status: 'new',
+      emailVerificationRequired: true,
+    }
+    assert.deepEqual(await signIn(), expected)
+    // The first activation spent the whole verification budget.
+    assert.deepEqual(await signIn(), expected)
+    assert.lengthOf(
+      service.recorder.calls.filter((call) => call.method === 'accountActivationProvision'),
+      1
+    )
+  })
 })
