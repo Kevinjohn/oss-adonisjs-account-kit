@@ -337,4 +337,34 @@ test.group('managed OpenAPI document', () => {
     assert.property(complete.responses, '400')
     assert.property(complete.responses, '422')
   })
+
+  test('the completion mode comes from the resolved config', ({ assert }) => {
+    const registration = registered('session', { enabled: ['emailVerification'], extensions: {} })
+    const info = { title: 'Confirm Only', version: '1.0.0' }
+    const confirmOnly = { emailVerification: { completionMode: 'confirm-only' as const } }
+    const document = generateManagedOpenApi({ registration, info, config: confirmOnly })
+    const complete = document.paths['/api/v1/auth/email-verification/{token}'].post as any
+    assert.equal(complete.summary, 'Verify the email address')
+    assert.isUndefined(complete.requestBody)
+    assert.notProperty(complete.responses, '503')
+
+    assert.doesNotThrow(() =>
+      generateManagedOpenApi({
+        registration,
+        info,
+        config: confirmOnly,
+        emailVerificationCompletionMode: 'confirm-only',
+      })
+    )
+    assert.throws(
+      () =>
+        generateManagedOpenApi({
+          registration,
+          info,
+          config: confirmOnly,
+          emailVerificationCompletionMode: 'set-password',
+        }),
+      /config.emailVerification.completionMode is 'confirm-only'/
+    )
+  })
 })

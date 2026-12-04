@@ -2,9 +2,17 @@
 
 ## Unreleased
 
+### Added
+
+- Add a `config` input to `generateManagedOpenApi` that reads the email verification completion mode from the resolved Account Kit config. `account-kit:openapi` passes it. Conflicting `config` and `emailVerificationCompletionMode` values throw `InvalidArgumentsException`.
+
 ### Changed
 
 - Declare the represented account in social OpenAPI bodies: `SocialFlowResult` and `auth.oauth.token` use `IssuedAccount`. OpenAPI generation for a social-only mount with `representAccount` now requires `openapi.accountSchema`.
+
+### Deprecated
+
+- `generateManagedOpenApi`'s `emailVerificationCompletionMode` option. Pass `config` instead; the option is removed in the next major release.
 
 ### Fixed
 

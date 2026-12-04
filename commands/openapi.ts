@@ -5,7 +5,7 @@ import { configProvider } from '@adonisjs/core'
 import { InvalidArgumentsException, RuntimeException } from '@adonisjs/core/exceptions'
 import { emailVerificationCompletionModes } from '../src/config_email_verification.ts'
 import { generateManagedOpenApi } from '../src/http/openapi.ts'
-import type { EmailVerificationCompletionMode } from '../src/types_configuration.ts'
+import type { ResolvedConfig } from '../src/types_configuration.ts'
 
 const openApiErrorCode = 'E_ACCOUNT_KIT_OPENAPI_COMMAND'
 
@@ -46,7 +46,7 @@ export default class ManagedOpenApi extends BaseCommand {
       )
     const host = await this.#readHostMetadata()
     const sessionCookieName = await this.#readSessionCookieName()
-    const emailVerificationCompletionMode = await this.#readEmailVerificationCompletionMode()
+    const config = await this.#readEmailVerificationConfig()
     let document
     try {
       document = generateManagedOpenApi({
@@ -56,7 +56,7 @@ export default class ManagedOpenApi extends BaseCommand {
           version: this.apiVersion ?? host.version ?? '0.0.0',
         },
         sessionCookieName,
-        emailVerificationCompletionMode,
+        config,
       })
     } catch (cause) {
       if (!(cause instanceof InvalidArgumentsException)) throw cause
@@ -118,8 +118,8 @@ export default class ManagedOpenApi extends BaseCommand {
   }
 
   /** `config/account_kit.ts` exports a lazy config provider, so resolve it for verification mode. */
-  async #readEmailVerificationCompletionMode(): Promise<
-    EmailVerificationCompletionMode | undefined
+  async #readEmailVerificationConfig(): Promise<
+    Pick<ResolvedConfig, 'emailVerification'> | undefined
   > {
     const accountKit = this.app.config.get<unknown>('account_kit', undefined)
     const resolved = (await configProvider.resolve(this.app, accountKit)) ?? accountKit
@@ -127,7 +127,11 @@ export default class ManagedOpenApi extends BaseCommand {
       ?.emailVerification?.completionMode
     return typeof mode === 'string' &&
       (emailVerificationCompletionModes as readonly string[]).includes(mode)
-      ? (mode as EmailVerificationCompletionMode)
+      ? {
+          emailVerification: {
+            completionMode: mode as ResolvedConfig['emailVerification']['completionMode'],
+          },
+        }
       : undefined
   }
 }

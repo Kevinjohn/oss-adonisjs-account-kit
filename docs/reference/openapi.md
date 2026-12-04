@@ -75,6 +75,7 @@ or the output file cannot be written.
 From code, after the routes are registered:
 
 ```ts
+import { configProvider } from '@adonisjs/core'
 import app from '@adonisjs/core/services/app'
 import router from '@adonisjs/core/services/router'
 import { generateManagedOpenApi } from '@kevinjohn/adonisjs-account-kit/http'
@@ -84,14 +85,15 @@ const document = generateManagedOpenApi({
   registration: managedRoutes.registration(router)!,
   info: { title: 'Accounts API', version: '1.0.0' },
   sessionCookieName: 'adonis-session',
-  emailVerificationCompletionMode: 'set-password', // or 'confirm-only'
+  config: await configProvider.resolve(app, app.config.get('account_kit')),
 })
 ```
 
 `accountSchema` and `requestBodies` passed here override those given to `managedRoutes.register`.
-Pass `emailVerificationCompletionMode: 'confirm-only'` when `config/account_kit.ts` uses
-confirm-only verification so `auth.emailVerification.complete` omits its request body and `503`
-password-screening response.
+`config` is the resolved Account Kit config. With `emailVerification.completionMode: 'confirm-only'`,
+`auth.emailVerification.complete` omits its request body and `503` password-screening response.
+The `emailVerificationCompletionMode` option is deprecated: without `config` it still selects the
+mode, and generation throws when it differs from `config`.
 
 ## How it works
 
