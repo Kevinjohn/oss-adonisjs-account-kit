@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import type { SetupFileChange, SetupPlan } from './types.ts'
 import { E_ACCOUNT_KIT_SETUP_APPLY_INTERRUPTED } from '../errors.ts'
 import { readRegularFile, requireSafeSetupPath } from './safe_path.ts'
-import { savedSetupChoicesPath } from './changes.ts'
+import { pendingSetupChoicesPath, savedSetupChoicesPath, serializeSetupChoices } from './changes.ts'
 
 type FilePublication = { kind: 'published' } | { kind: 'failed'; error: unknown }
 
@@ -80,9 +80,18 @@ export async function applySetup(
   const written: string[] = []
   const failures: unknown[] = []
   let publication: 'interrupted' | 'complete' = 'complete'
+  let pending: string | null = null
   try {
     await lock.writeFile(`${process.pid} ${new Date().toISOString()}\n`)
     for (const change of changes) await assertNoConflict(root, change)
+    // Record the target before the first publish so an interrupted run can be finished, not misread.
+    await mkdir(dirname(await requireSafeSetupPath(root, pendingSetupChoicesPath)), {
+      recursive: true,
+    })
+    pending = await requireSafeSetupPath(root, pendingSetupChoicesPath)
+    // Exclusive creation never follows a planted link; a stale record from the same choices goes.
+    await fsPromises.rm(pending, { force: true })
+    await writeFile(pending, serializeSetupChoices(plan.choices), { flag: 'wx', mode: 0o644 })
     for (const change of changes) {
       const path = await requireSafeSetupPath(root, change.path)
       const action = await assertNoConflict(root, change)
@@ -123,6 +132,14 @@ export async function applySetup(
   } catch (error) {
     failures.unshift(error)
     publication = 'interrupted'
+  }
+  // The saved choices are published, or nothing was, so the pending record has served its purpose.
+  if (pending !== null && (publication === 'complete' || !written.length)) {
+    try {
+      await fsPromises.rm(pending, { force: true })
+    } catch (error) {
+      failures.push(error)
+    }
   }
 
   try {

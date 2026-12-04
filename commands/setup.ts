@@ -90,8 +90,12 @@ export default class SetupAccountKit extends BaseCommand {
       case 'input':
         return parseSetupChoices(JSON.parse(await readFile(resolve(root, mode.path), 'utf8')))
       case 'interactive':
+        // An interrupted apply's target is the only answer its half-written files allow.
         return parseSetupChoices(
-          await this.interactiveChoices(undefined, state.existingChoices ?? undefined)
+          await this.interactiveChoices(
+            undefined,
+            state.pendingChoices ?? state.existingChoices ?? undefined
+          )
         )
     }
   }

@@ -65,11 +65,12 @@ Social creation uses the selected `open`, `closed`, or trusted `application` reg
 
 ### Flags and state
 
-Setup flags control the operation, committed choices control runtime settings, and environment references supply deployment values. There is no remembered wizard state. Noninteractive setup requires `--input`; missing or unsupported fields produce a nonzero result with the field name. Unknown JSON fields are rejected so a secret cannot be silently persisted. `--retirement-maintenance-window` applies to password-login or provider retirement and records the operator's assertion that credential changes are stopped during the transition.
+Setup flags control the operation, committed choices control runtime settings, and environment references supply deployment values. There is no remembered wizard state apart from the target choices of an interrupted apply (below). Noninteractive setup requires `--input`; missing or unsupported fields produce a nonzero result with the field name. Unknown JSON fields are rejected so a secret cannot be silently persisted. `--retirement-maintenance-window` applies to password-login or provider retirement and records the operator's assertion that credential changes are stopped during the transition.
 
 ## Generated files
 
 - `config/account_kit_setup.json`: versioned six-pillar application choices.
+- `config/account_kit_setup.pending.json`: the choices an apply is writing. Setup deletes it once the saved choices are written, so it remains only after an interrupted apply; finish that run before committing, and do not commit this file. See [how setup works](../guide/how-setup-works.md).
 - `config/account_kit.ts`: selected service capabilities, password and registration policy, trusted action URLs, selected request-scoped Ally adapters, and maintained Mail or explicit application notification callbacks. A differing existing config stops setup before any write.
 - `config/ally.ts`: generated only when selected social providers have no existing Ally config. It references deployment variables and exact provider callbacks. Existing Ally config requires a reviewed manual merge and is never replaced.
 - `start/account_kit_routes.ts`: explicit package-maintained route mount using the selected existing guard adapter and named exclusions. Setup adds one import to `start/routes.ts` without replacing its routes. Disabling the last managed group changes this owned file to an inert marker, so the retained import registers no endpoints.

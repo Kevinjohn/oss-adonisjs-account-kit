@@ -1,9 +1,17 @@
-import type { SetupFileChange, SetupInspection } from './types.ts'
+import type { SetupChoices, SetupFileChange, SetupInspection } from './types.ts'
 
 export { generateEnvironmentTemplate } from './generated_sources.ts'
 export { migrationContent, requireMigrationTemplatePath } from './migration_source.ts'
 
 export const savedSetupChoicesPath = 'config/account_kit_setup.json'
+
+/** The choices an unfinished apply is publishing; setup deletes it once the saved choices are written. */
+export const pendingSetupChoicesPath = 'config/account_kit_setup.pending.json'
+
+/** The persisted form of the saved and pending choices files. */
+export function serializeSetupChoices(choices: SetupChoices): string {
+  return `${JSON.stringify(choices, null, 2)}\n`
+}
 
 export function addChange(
   changes: SetupFileChange[],

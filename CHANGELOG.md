@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Record the target choices in `config/account_kit_setup.pending.json` while setup applies. After an interrupted apply, other choices and `--check` report a blocking diagnostic naming the command that finishes it, and interactive setup offers the recorded choices.
+
 ## 0.16.0 - 2026-12-02
 
 ### Added

@@ -190,6 +190,47 @@ test.group('setup Ace command', (group) => {
     )
   })
 
+  test('interactive Ace seeds prompts from the choices an interrupted apply was writing', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    await writeFile(join(root, 'config/account_kit_setup.json'), `${JSON.stringify(choices)}\n`)
+    const pending = structuredClone(choices)
+    pending.policy.password.minLength = 12
+    await writeFile(
+      join(root, 'config/account_kit_setup.pending.json'),
+      `${JSON.stringify(pending)}\n`
+    )
+    let receivedSeed: SetupChoices | undefined
+    class ScriptedSetup extends SetupAccountKit {
+      override async interactiveChoices(
+        _askOverride?: (question: string) => Promise<string>,
+        initialChoices?: SetupChoices
+      ) {
+        receivedSeed = initialChoices
+        return collectSetupChoices(
+          async () => '',
+          () => {},
+          initialChoices
+        )
+      }
+    }
+    const ignitor = new IgnitorFactory()
+      .withCoreProviders()
+      .withCoreConfig()
+      .merge({
+        rcFileContents: { providers: [], commands: [async () => new ListLoader([ScriptedSetup])] },
+      })
+      .create(pathToFileURL(`${root}/`))
+    const previousExitCode = process.exitCode
+    try {
+      await ignitor.ace().handle(['account-kit:setup'])
+    } finally {
+      process.exitCode = previousExitCode
+    }
+    assert.deepEqual(receivedSeed, pending)
+  })
+
   test('--check reads saved choices without prompting or writing', async ({ assert }) => {
     const { root, choices } = await fixture()
     choices.routePrefix = '/saved-account'
