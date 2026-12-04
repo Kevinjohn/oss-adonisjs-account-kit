@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Refuse to boot when `createActionUrls` lacks a destination that an enabled capability needs, naming the field (for example `urls.magicLink`). Such configurations previously loaded and failed each email after its change was committed.
+
 ## 0.16.0 - 2026-12-02
 
 ### Added
