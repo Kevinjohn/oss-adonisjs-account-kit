@@ -12,6 +12,9 @@
 
 ### Fixed
 
+- Record the target choices in `config/account_kit_setup.pending.json` while setup applies. After an interrupted apply, other choices and `--check` report a blocking diagnostic naming the command that finishes it, and interactive setup offers the recorded choices.
+- Check the migration directory again under the apply lock, so setup refuses to write a migration that a same-name file added after planning already provides.
+- Leave the default `set-password` email verification completion mode out of saved setup choices, so Account Kit 0.16.0 can still read them. Unsupported-field and version errors in saved or pending choices say the file may come from a newer Account Kit.
 - `account-kit:setup` reports a social credential variable whose environment-file assignment is duplicated or malformed as a blocking error, and one that refers to other values as an action to verify at runtime, instead of asking for the variable to be set.
 - `account-kit:setup` treats a blank Mail mailer selector as unset, an action to confirm, instead of reporting unsafe Mail module origins.
 - `account-kit:setup` names the session store an unset selector falls back to, such as `env.get('SESSION_DRIVER', 'cookie')`, instead of reporting an unresolved selection.
