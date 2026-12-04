@@ -413,7 +413,7 @@ export function createAuthentication(deps: ServiceDependencies) {
      * await kit.authentication.revokeCredential(requestGuard, undefined, current)
      * ```
      *
-     * @throws {AggregateError} If tracked sign-in deletion and transaction cleanup fail before a commit is confirmed.
+     * @throws {AggregateError} If sign-in deletion and transaction cleanup fail before a commit is confirmed.
      */
     async revokeCredential<Credential>(
       guard: Pick<AuthenticationGuard<Credential>, 'terminate'>,
@@ -422,13 +422,17 @@ export function createAuthentication(deps: ServiceDependencies) {
     ): Promise<void> {
       requireAuthentication(deps.config)
       const handle = current?.sessionHandle
-      if (!current || !handle || !isSessionTrackingEnabled(deps.config)) {
+      if (!current || !handle) {
         await guard.terminate(credential)
         return
       }
+      const tracked = isSessionTrackingEnabled(deps.config)
       const { fault } = await settleCommitted(
         transaction(deps.db, async (trx) => {
           await lockUser(trx, deps.config, current.userId)
+          // A handle issued while tracking was on is still checked after it is turned off, so its
+          // row is deleted too; without the registry table there is nothing to delete.
+          if (!tracked && !(await trx.schema.hasTable(sessionTable))) return
           await trx
             .from(sessionTable)
             .where('handle_hash', hashToken(handle))

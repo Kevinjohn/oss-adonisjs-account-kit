@@ -29,7 +29,7 @@ Run `node ace configure @kevinjohn/adonisjs-account-kit` and `node ace migration
   once: those sessions have no sign-in record, and `current` rejects them.
 - Turning the capability off signs no one out. Sessions signed in while it was on still carry
   their handle, and `current` keeps checking it against `account_sessions`: a revoked or expired
-  sign-in stays out, a live one keeps working. New sign-ins carry no handle. Keep the table
+  sign-in stays out, a live one keeps working, and signing out still deletes its row. New sign-ins carry no handle. Keep the table
   while such sessions may exist; if it is dropped, those sessions are rejected and sign in again.
 
 ## Service API

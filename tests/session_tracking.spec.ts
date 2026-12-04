@@ -135,6 +135,17 @@ test.group('session registry', (group) => {
       E_ACCOUNT_KIT_INVALID_SESSION
     )
     assert.propertyVal(await account.authentication.current(kept.input(user.id)), 'id', user.id)
+    // Signing out deletes the row, so a copy of the session that still carries the handle is out.
+    const signedOut = await login(tracked)
+    await account.authentication.revokeCredential(
+      signedOut.guard,
+      undefined,
+      signedOut.input(user.id)
+    )
+    await assert.rejects(
+      () => account.authentication.current(signedOut.input(user.id)),
+      E_ACCOUNT_KIT_INVALID_SESSION
+    )
     const fresh = await login(account)
     assert.deepEqual(fresh.input(user.id), { userId: user.id, revision: null })
     assert.propertyVal(await account.authentication.current(fresh.input(user.id)), 'id', user.id)
@@ -184,6 +195,7 @@ test.group('session registry', (group) => {
       E_ACCOUNT_KIT_INVALID_SESSION
     )
     assert.propertyVal(await account.authentication.current(fresh.input(user.id)), 'id', user.id)
+    await account.authentication.revokeCredential(kept.guard, undefined, kept.input(user.id))
   })
 
   test('missing, foreign and expired handles are rejected without deleting rows', async ({

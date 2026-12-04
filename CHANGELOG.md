@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Keep revoked and expired browser sign-ins out after `sessionManagement` is turned off. A session that carries a sign-in handle is still checked against its sign-in record; sessions without one are unaffected.
+- Keep revoked and expired browser sign-ins out after `sessionManagement` is turned off. A session that carries a sign-in handle is still checked against its sign-in record, and signing out still deletes that record; sessions without one are unaffected.
 
 ## 0.16.0 - 2026-12-02
 
