@@ -5,6 +5,7 @@
 ### Fixed
 
 - Keep the managed last-used-method hint after a package sign-out, so the signed-out visitor still sees how they last signed in. Only an allowlisted value is carried over, and a session that cannot be read or written does not fail the sign-out.
+- Log a failed last-used-method hint write as a `hint_write_failed` recovery diagnostic. The session and extension writers now run independently, so one failing does not skip the other.
 
 ## 0.16.0 - 2026-12-02
 

@@ -312,7 +312,60 @@ test.group('managed HTTP dispatch', () => {
       }
       const result = await routes.get('POST /api/v1/auth/login')!(ctx)
       assert.equal((result as { status: number }).status, 200)
-      assert.equal(hintWrites, selection === 'methods-enabled' ? 1 : 0)
+      assert.equal(hintWrites, selection === 'methods-enabled' ? 2 : 0)
+    }
+  })
+
+  test('a failed last-method write is logged once per writer and login still succeeds', async ({
+    assert,
+  }) => {
+    for (const failing of ['session', 'extension'] as const) {
+      const { router, routes, context } = fakeManagedHttp()
+      const account = {
+        id: 7,
+        email: 'a@example.test',
+        unverifiedEmail: null,
+        hasPassword: true,
+        active: true,
+      }
+      const written: string[] = []
+      new ManagedRoutes().register(router, {
+        prefix: '/api/v1',
+        kit: async () =>
+          ({
+            managedHttp: { assertGuard: () => {} },
+            authentication: { login: async () => ({ account, credential: {} }) },
+          }) as unknown as AccountKit,
+        guard: stubGuard({ current: async () => ({ userId: 7, revision: null }) }),
+        enabled: ['authentication', 'socialAuthentication'],
+        extensions: {
+          social: {
+            providers: ['google'],
+            rememberLastUsedMethod: async () => {
+              if (failing === 'extension') throw new Error('cookie write failed')
+              written.push('extension')
+            },
+          },
+        },
+      })
+      const ctx = context()
+      const logged: unknown[] = []
+      ;(ctx.request as typeof ctx.request & { csrfToken: string }).csrfToken = 'trusted-csrf'
+      Object.assign(ctx, {
+        logger: { warn: (data: unknown) => logged.push(data) },
+        session: {
+          get: () => undefined,
+          put: () => {
+            if (failing === 'session') throw new Error('session write failed')
+            written.push('session')
+          },
+          forget: () => {},
+        },
+      })
+      const result = await routes.get('POST /api/v1/auth/login')!(ctx)
+      assert.propertyVal(result, 'status', 200)
+      assert.deepEqual(logged, [{ operation: 'auth.login', outcome: 'hint_write_failed' }])
+      assert.deepEqual(written, [failing === 'session' ? 'extension' : 'session'])
     }
   })
 

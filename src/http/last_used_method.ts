@@ -3,6 +3,8 @@ import type { SocialProviderName } from '../types.ts'
 import type { ManagedSocialExtension } from './social.ts'
 import { getOptionalSession } from './session_access.ts'
 import { isSocialProviderName } from '../social_providers.ts'
+import type { ManagedEndpointName } from './routes.ts'
+import { logRecoveryDiagnostic } from './response_helpers.ts'
 
 const methodKey = 'accountKit.social.lastUsedMethod'
 
@@ -38,16 +40,25 @@ export function carryManagedMethodAcross(
   }
 }
 
-/** A server-held visitor preference, never an account lookup or authentication signal. */
+/**
+ * A server-held visitor preference, never an account lookup or authentication signal. A failed
+ * write is logged as `hint_write_failed` and cannot turn an established credential into a failed
+ * login.
+ */
 export async function rememberManagedMethod(
   context: HttpContext,
+  operation: ManagedEndpointName,
   method: 'password' | SocialProviderName,
   extension?: ManagedSocialExtension
 ): Promise<void> {
   try {
     getOptionalSession(context)?.put(methodKey, method)
+  } catch {
+    logRecoveryDiagnostic(context, operation, 'hint_write_failed')
+  }
+  try {
     await extension?.rememberLastUsedMethod?.(context, method)
   } catch {
-    // A visitor preference cannot turn an established credential into a failed login.
+    logRecoveryDiagnostic(context, operation, 'hint_write_failed')
   }
 }

@@ -124,6 +124,7 @@ export function logRecoveryDiagnostic(
     | 'representation_failed'
     | 'session_end_failed'
     | 'session_refresh_failed'
+    | 'hint_write_failed'
 ): void {
   context.logger?.warn({ operation, outcome }, 'Managed account operation needs reconciliation')
 }

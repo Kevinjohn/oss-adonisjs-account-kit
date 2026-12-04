@@ -88,7 +88,8 @@ async function signUp<Credential>({
     logRecoveryDiagnostic(context, route.name, 'authentication_failed')
     return response.created({ registered: true, authenticated: false })
   }
-  if (methodsEnabled) await rememberManagedMethod(context, 'password', options.extensions?.social)
+  if (methodsEnabled)
+    await rememberManagedMethod(context, route.name, 'password', options.extensions?.social)
   return response.created(await renderIssuedAccountBody({ options, representIssued }, result))
 }
 

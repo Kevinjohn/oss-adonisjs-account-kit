@@ -71,7 +71,7 @@ test.group('managed social HTTP', () => {
   }) => {
     const ctx = context()
     await assert.doesNotReject(() =>
-      rememberManagedMethod(ctx, 'google', {
+      rememberManagedMethod(ctx, 'auth.oauth.callback', 'google', {
         providers: ['google'],
         rememberLastUsedMethod: async () => {
           throw new Error('signed cookie write failed')
