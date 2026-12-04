@@ -19,7 +19,7 @@ export interface AccountUser {
   email: string
   /** An address waiting for confirmation, or null. */
   unverifiedEmail: string | null
-  /** False for an account that signs in only through a social provider. */
+  /** False when the account has no local password (social-only, or email-first before it sets one). */
   hasPassword: boolean
   /** When the address was confirmed; null for an account that has not confirmed it. */
   emailVerifiedAt: DateTime | null
