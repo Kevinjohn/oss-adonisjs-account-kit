@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { requireTrustedOrigin } from '../src/action_urls.ts'
 import { addOriginDiagnostics } from '../src/setup/diagnostics.ts'
 import type { SetupDiagnostic } from '../src/setup/types.ts'
 
@@ -29,33 +30,36 @@ test.group('setup origin validation', () => {
   test('rejects HTTP on a non-loopback host outside production', ({ assert }) => {
     const diagnostics = check('APP_URL', 'http://app.example.test')
     assert.lengthOf(diagnostics, 1)
-    assert.match(diagnostics[0].message, /APP_URL may use HTTP only for loopback development/)
+    assert.match(diagnostics[0].message, /APP_URL: HTTP is restricted to loopback development origins/)
   })
 
   test('rejects HTTP in production even on loopback', ({ assert }) => {
     const diagnostics = check('APP_URL', 'http://localhost', true)
     assert.lengthOf(diagnostics, 1)
-    assert.match(diagnostics[0].message, /APP_URL must use HTTPS in production/)
+    assert.match(diagnostics[0].message, /APP_URL: public production origins require HTTPS/)
   })
 
-  test('rejects credentials, query, fragment, other schemes and unparseable values', ({
-    assert,
-  }) => {
-    for (const value of [
-      'https://user:secret@app.example.test',
-      'https://app.example.test/?next=1',
-      'https://app.example.test/#top',
-      'ftp://app.example.test',
-      'not a url',
-    ]) {
-      const diagnostics = check('APP_URL', value)
+  test('reports the message the runtime origin check throws', ({ assert }) => {
+    for (const [value, production] of [
+      ['https://user:secret@app.example.test', false],
+      ['https://app.example.test/?next=1', false],
+      ['https://app.example.test/#top', false],
+      ['ftp://app.example.test', false],
+      ['not a url', false],
+      ['http://app.example.test', false],
+      ['http://localhost', true],
+    ] as const) {
+      let expected = ''
+      try {
+        requireTrustedOrigin(value, production ? 'production' : 'development')
+      } catch (error) {
+        expected = (error as Error).message.replace('account_kit: ', '')
+      }
+      assert.isNotEmpty(expected, value)
+      const diagnostics = check('APP_URL', value, production)
       assert.lengthOf(diagnostics, 1, value)
       assert.equal(diagnostics[0].severity, 'error', value)
-      assert.match(
-        diagnostics[0].message,
-        /APP_URL must be a valid trusted HTTP\(S\) origin/,
-        value
-      )
+      assert.equal(diagnostics[0].message, `APP_URL: ${expected}`, value)
       assert.notInclude(diagnostics[0].message, 'secret', value)
     }
   })
@@ -68,7 +72,7 @@ test.group('setup origin validation', () => {
       resolvedValue: 'http://from-file.example.test',
     })
     assert.lengthOf(diagnostics, 1)
-    assert.match(diagnostics[0].message, /must use HTTPS in production/)
+    assert.match(diagnostics[0].message, /public production origins require HTTPS/)
     addOriginDiagnostics(diagnostics, 'field', 'APP_URL', {
       production: true,
       env: { APP_URL: 'http://x.test' },

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- `account-kit:setup` reports an origin variable with the same reason the application gives when it rejects that origin at boot.
+
 ## 0.16.0 - 2026-12-02
 
 ### Added

@@ -1,4 +1,4 @@
-import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
+import { requireTrustedOrigin } from '../action_urls.ts'
 import type { SetupDiagnostic } from './types.ts'
 
 /** Selected environment values read from the process or the application's `.env` files. */
@@ -71,24 +71,12 @@ export function addOriginDiagnostics(
     return
   }
   try {
-    const parsed = new URL(value)
-    if (parsed.username || parsed.password || parsed.search || parsed.hash)
-      throw new InvalidArgumentsException('origin must not include credentials, query or fragment')
-    if (!['https:', 'http:'].includes(parsed.protocol))
-      throw new InvalidArgumentsException('HTTP(S) is required')
-    if (production && parsed.protocol !== 'https:') {
-      addSetupDiagnostic(diagnostics, field, `${variable} must use HTTPS in production`)
-    } else if (
-      parsed.protocol !== 'https:' &&
-      !['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)
-    ) {
-      addSetupDiagnostic(
-        diagnostics,
-        field,
-        `${variable} may use HTTP only for loopback development`
-      )
-    }
-  } catch {
-    addSetupDiagnostic(diagnostics, field, `${variable} must be a valid trusted HTTP(S) origin`)
+    requireTrustedOrigin(value, production ? 'production' : 'development')
+  } catch (error) {
+    addSetupDiagnostic(
+      diagnostics,
+      field,
+      `${variable}: ${(error as Error).message.replace('account_kit: ', '')}`
+    )
   }
 }
