@@ -9,7 +9,7 @@ import {
 } from './password_reset.ts'
 import { createAuthentication } from './authentication.ts'
 import { completeMagicLink, inspectMagicLink, requestMagicLink } from './magic_link.ts'
-import { createSignInRegistry } from './session_management.ts'
+import { createSignInManagement } from './session_management.ts'
 import { register } from './registration.ts'
 import { completeVerification, inspectVerification, sendVerification } from './verification.ts'
 import {
@@ -208,11 +208,11 @@ export class AccountKit {
    */
   get authentication(): ReturnType<typeof createAuthentication> & {
     /** Where the user is signed in; requires `sessionManagement`. */
-    sessions: ReturnType<typeof createSignInRegistry>
+    sessions: ReturnType<typeof createSignInManagement>
   } {
     return {
       ...createAuthentication(this.#deps),
-      sessions: createSignInRegistry(this.#deps),
+      sessions: createSignInManagement(this.#deps),
     }
   }
 

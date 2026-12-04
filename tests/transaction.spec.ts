@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { test } from '@japa/runner'
 import { transaction } from '../src/db.ts'
 import { resolveConfig as defineConfig } from '../src/config.ts'
@@ -109,5 +110,59 @@ test.group('managed transaction wrapper', (group) => {
     }
     assert.equal(attempts, 1)
     assert.isNull(await kit.db.from('users').where('email', 'error@example.test').first())
+  })
+})
+
+test.group('application transaction commit hooks', () => {
+  test('a failing hook is named in the debug line without its message and siblings still run', async ({
+    assert,
+  }) => {
+    const secret = 'Diana Prince private note'
+    // debuglog reads NODE_DEBUG once at load, so the engine runs in a child process.
+    const program = `
+      import assert from 'node:assert/strict'
+      import { afterTransactionCommit } from './src/transaction.ts'
+
+      class HookFailure extends Error {}
+      const hooks = []
+      const trx = {
+        after: (_event, hook) => hooks.push(hook),
+        getWriteClient: () => ({ executionPromise: Promise.resolve() }),
+      }
+      const ran = []
+      afterTransactionCommit(trx, async () => {
+        ran.push('coded')
+        throw Object.assign(new Error('${secret}'), { code: 'E_HOOK_FAILED' })
+      })
+      afterTransactionCommit(trx, async () => {
+        ran.push('classed')
+        throw new HookFailure('${secret}')
+      })
+      afterTransactionCommit(trx, async () => {
+        ran.push('sibling')
+      })
+      for (const hook of hooks) await hook()
+      assert.deepEqual(ran, ['coded', 'classed', 'sibling'])
+    `
+    const child = spawnSync(
+      process.execPath,
+      ['--import=@poppinss/ts-exec', '--input-type=module', '--eval', program],
+      {
+        cwd: new URL('../', import.meta.url),
+        env: { ...process.env, NODE_DEBUG: 'account-kit:transaction' },
+        encoding: 'utf8',
+        timeout: 30_000,
+      }
+    )
+    assert.equal(child.status, 0, child.stderr)
+    assert.include(
+      child.stderr,
+      'Account change committed but an application transaction hook failed: E_HOOK_FAILED'
+    )
+    assert.include(
+      child.stderr,
+      'Account change committed but an application transaction hook failed: HookFailure'
+    )
+    assert.notInclude(child.stderr, secret)
   })
 })

@@ -13,7 +13,10 @@ export type AccountKitCommandName =
 
 /** Selects which package commands an application registers. */
 export interface AccountKitCommandsOptions {
-  /** Commands to leave out. */
+  /**
+   * Commands to leave out. `account-kit:setup` runs `account-kit:retirement-impact` to check login
+   * retirement, so excluding that command leaves login retirement blocked in setup.
+   */
   exclude?: readonly AccountKitCommandName[]
 }
 

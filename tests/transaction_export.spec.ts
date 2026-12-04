@@ -35,6 +35,16 @@ test.group('transaction subpath', (group) => {
     })
   }).skip(locksRows, 'PostgreSQL and MySQL lock the row in the supplied transaction')
 
+  test('separate managers share the nesting and SQLite writer-lock state', async ({ assert }) => {
+    const person = await insertUser(kit)
+    const outer = new TransactionManager(kit.db)
+    const inner = new TransactionManager(kit.db)
+    await outer.run(async (trx) => {
+      await inner.lockRow(trx, 'users', person.id)
+      await assert.rejects(() => inner.run(async () => 'inner'), /cannot be nested/)
+    })
+  })
+
   test('runs a package transaction that locks a row and round-trips a timestamp', async ({
     assert,
   }) => {

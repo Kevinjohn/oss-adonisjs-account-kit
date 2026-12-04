@@ -15,6 +15,7 @@ import { testEngine } from './helpers/dialect.ts'
 import { insertUser, makeService } from './helpers/fakes.ts'
 import { issueRecentProof, past, seedAccountRows, soon } from './helpers/account_rows.ts'
 import { provider } from './helpers/social_identity.ts'
+import { exportedUserColumns } from './helpers/account_export_coverage.ts'
 
 const socialConfig: Partial<AccountKitConfig> = {
   enabled: ['dataExport', 'socialAuthentication', 'emailVerification'],
@@ -176,6 +177,40 @@ test.group('account data export', (group) => {
       authentication: { strategy: 'session', guard: 'web' },
     }).account.accountData.export(input)
     assert.notProperty(sessions, 'accessTokens')
+  })
+
+  test('each column listed as exported fills its export field', async ({ assert }) => {
+    timeTravel(new Date('2026-11-15T12:00:00Z'))
+    const user = await insertUser(kit, { email: 'bruce@example.test' })
+    const other = await insertUser(kit, { email: 'clark@example.test' })
+    await seedAccountRows(kit, user.id, 'bruce')
+    // The seeded email-change proof is pending only while the account waits for that address.
+    await kit.db
+      .from('users')
+      .where('id', user.id)
+      .update({ unverified_email: 'bruce-new@example.test' })
+    const { account } = service({
+      enabled: ['dataExport', 'sessionManagement'],
+      authentication: { strategy: 'session', guard: 'web' },
+      throttle: { requests: 20, duration: '1m' },
+    })
+    const exportOf = () =>
+      account.accountData.export({ actorId: user.id, currentPassword: 'password123' })
+    const seeded = await exportOf()
+    for (const { column, exported } of exportedUserColumns) {
+      assert.isTrue(exported(seeded), `${column} fills its field`)
+      // Hand the rows to another user: the field must empty, so the entry names the right table.
+      const [table, key] = column.split('.')
+      await kit.db
+        .from(table)
+        .where(key, user.id)
+        .update({ [key]: other.id })
+      assert.isFalse(exported(await exportOf()), `${column} is the source of its field`)
+      await kit.db
+        .from(table)
+        .where(key, other.id)
+        .update({ [key]: user.id })
+    }
   })
 
   test('signed-in devices are listed only for the session strategy with sessionManagement', async ({
