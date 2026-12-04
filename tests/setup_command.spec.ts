@@ -498,7 +498,7 @@ test.group('setup Ace command', (group) => {
     assert.isNull(outcome.reports[0].retirementImpact)
     assert.include(
       outcome.warnings,
-      'Read-only account inventory could not query the application database'
+      'Read-only account inventory could not complete; verify Account Kit configuration and database access'
     )
     assert.deepEqual(
       outcome.reports[0].diagnostics.filter(
@@ -603,7 +603,7 @@ test.group('setup Ace command', (group) => {
     assert.isNull(outcome.reports[0].retirementImpact)
     assert.include(
       outcome.warnings,
-      'Read-only account inventory could not query the application database'
+      'Read-only account inventory could not complete; verify Account Kit configuration and database access'
     )
     assert.deepEqual(
       outcome.reports[0].diagnostics

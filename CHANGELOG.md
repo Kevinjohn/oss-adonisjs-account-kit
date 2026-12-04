@@ -6,6 +6,7 @@
 
 - `account-kit:setup` reports when `defineCommands` excludes `account-kit:retirement-impact`, the command it needs to check login retirement, instead of a generic start failure.
 - `node ace configure` keeps an `adonisrc.ts` that registers the commands through `defineCommands`, including an import alias, instead of adding the plain commands loader beside it and undoing its exclusions.
+- `account-kit:setup` reports that its read-only account inventory could not complete and points at Account Kit configuration and database access, instead of always blaming the database.
 
 ## 0.16.0 - 2026-12-02
 

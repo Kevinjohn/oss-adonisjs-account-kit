@@ -110,7 +110,10 @@ export default class SetupAccountKit extends BaseCommand {
         ]
       )
       if (inventory.failure || !inventory.impact) {
-        writeWarning(this, 'Read-only account inventory could not query the application database')
+        writeWarning(
+          this,
+          'Read-only account inventory could not complete; verify Account Kit configuration and database access'
+        )
         return { retirementImpact: null, runtimeInventoryUnavailable: true }
       }
       return { retirementImpact: inventory.impact, runtimeInventoryUnavailable: false }
