@@ -11,6 +11,7 @@ import { lockUser, transaction } from './db.ts'
 import { normalizeEmail } from './email.ts'
 import { invalidateChangedCredentials, revision } from './credential_revision.ts'
 import { establishCredential } from './credential_issuance.ts'
+import { cancelPendingAddressChange } from './credential_cleanup.ts'
 import {
   requireLiveSession,
   isSessionTrackingEnabled,
@@ -18,6 +19,7 @@ import {
   touchSession,
   type LiveSession,
 } from './session_tracking.ts'
+import { debugLoginThrottle } from './debug.ts'
 import { waitForFloor } from './timing.ts'
 import { hashToken } from './tokens.ts'
 import { ensureSQLiteWriterLock, isSQLiteDialect } from './transaction.ts'
@@ -26,6 +28,7 @@ import { finishCommitted, postCommit, settleCommitted } from './effects.ts'
 import {
   E_INVALID_CREDENTIALS,
   E_ACCOUNT_KIT_INVALID_SESSION,
+  E_ACCOUNT_KIT_USER_NOT_FOUND,
   E_ACCOUNT_KIT_THROTTLED,
   E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
 } from './errors.ts'
@@ -139,6 +142,18 @@ async function lockSignIn(
 }
 
 /** Atomically take one attempt from a budget, or throw `E_ACCOUNT_KIT_THROTTLED` when none is left. */
+/**
+ * Limiter bookkeeping must not replace the outcome it follows or skip the timing floor, so a store
+ * failure here is logged on `NODE_DEBUG=account-kit:login-throttle` and otherwise ignored.
+ */
+async function bookkeep(step: string, work: () => Promise<unknown>): Promise<void> {
+  try {
+    await work()
+  } catch (error) {
+    debugLoginThrottle('%s failed: %s', step, error instanceof Error ? error.name : typeof error)
+  }
+}
+
 async function reserveAttempt(
   limiter: ReturnType<ServiceDependencies['limiter']['use']>,
   key: string
@@ -149,7 +164,7 @@ async function reserveAttempt(
     if (error instanceof errors.E_TOO_MANY_REQUESTS) {
       // A store that refuses still counts the attempt; give it back so only failures stay counted.
       // An in-memory block refuses without touching the store and reports nothing consumed.
-      if (error.response.consumed > 0) await limiter.decrement(key)
+      if (error.response.consumed > 0) await bookkeep('refund', () => limiter.decrement(key))
       throw new E_ACCOUNT_KIT_THROTTLED(error.response.availableIn, { cause: error })
     }
     throw error
@@ -236,7 +251,7 @@ export function createAuthentication(deps: ServiceDependencies) {
       try {
         await reserveAttempt(identityLimiter, identityKey)
       } catch (error) {
-        await clientLimiter.decrement(clientKey)
+        await bookkeep('client refund', () => clientLimiter.decrement(clientKey))
         throw error
       }
       let verified: { account: CurrentAccount; revision: string | null }
@@ -262,20 +277,22 @@ export function createAuthentication(deps: ServiceDependencies) {
         })
       } catch (error) {
         if (error instanceof E_INVALID_CREDENTIALS) {
-          const identity = await identityLimiter.get(identityKey)
-          if (identity && identity.consumed >= identity.limit)
-            await identityLimiter.block(identityKey, auth.identityLimit.blockDuration)
+          await bookkeep('identity block', async () => {
+            const identity = await identityLimiter.get(identityKey)
+            if (identity && identity.consumed >= identity.limit)
+              await identityLimiter.block(identityKey, auth.identityLimit.blockDuration)
+          })
           // Unknown and passwordless emails skip password hashing. Wait out the configured floor
           // so failure timing does not reveal which addresses have usable accounts.
           await waitForFloor(started, deps.config.minRequestMs)
         } else {
-          await clientLimiter.decrement(clientKey)
-          await identityLimiter.decrement(identityKey)
+          await bookkeep('client refund', () => clientLimiter.decrement(clientKey))
+          await bookkeep('identity refund', () => identityLimiter.decrement(identityKey))
         }
         throw error
       }
-      await clientLimiter.decrement(clientKey)
-      await identityLimiter.delete(identityKey)
+      await bookkeep('client refund', () => clientLimiter.decrement(clientKey))
+      await bookkeep('identity reset', () => identityLimiter.delete(identityKey))
 
       const credential = await establishCredential(deps, auth, guard, verified, {
         label: typeof input.sessionLabel === 'string' ? input.sessionLabel : undefined,
@@ -459,7 +476,9 @@ export function createAuthentication(deps: ServiceDependencies) {
 
     /**
      * Runs `change` to update your restriction state under the account lock, then ends the user's
-     * sessions and tokens in the same transaction.
+     * sessions and tokens and cancels a pending address change in the same transaction. `change`
+     * is opaque to Account Kit, so restoring access cancels a pending change too; the user requests
+     * it again. An account that has not confirmed its address keeps its activation proof.
      *
      * @example
      * ```ts
@@ -471,6 +490,7 @@ export function createAuthentication(deps: ServiceDependencies) {
      * })
      * ```
      *
+     * @throws {E_ACCOUNT_KIT_USER_NOT_FOUND} If the target account does not exist.
      * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
      */
     async changeRestriction(input: {
@@ -483,13 +503,19 @@ export function createAuthentication(deps: ServiceDependencies) {
         transaction(deps.db, async (trx) => {
           await lockUser(trx, deps.config, input.userId)
           const current = await deps.config.users.findById(input.userId, trx)
-          if (!current) throw new E_INVALID_CREDENTIALS()
+          if (!current) throw new E_ACCOUNT_KIT_USER_NOT_FOUND('No account uses that user ID')
           const context = {
             operation: 'access_restriction' as const,
             operationId,
             userId: current.id,
           }
           await input.change(current, trx)
+          await cancelPendingAddressChange(
+            trx,
+            deps.config.users,
+            current,
+            deps.config.enabled.includes('emailVerification')
+          )
           await invalidateChangedCredentials(trx, deps.config, current, context)
           return { user: current, context }
         })

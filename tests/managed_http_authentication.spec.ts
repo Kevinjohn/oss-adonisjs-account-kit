@@ -4,7 +4,9 @@ import { AccountKit } from '../src/account_kit.ts'
 import { E_ACCOUNT_KIT_INVALID_SESSION } from '../src/errors.ts'
 import { type ManagedRoutesOptions } from '../src/http/managed.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
+import { createManagedGuard } from '../src/http/guard.ts'
 import { fakeManagedHttp, stubGuard } from './helpers/managed_http_fakes.ts'
+import { protectedContext } from './helpers/protected_context.ts'
 
 test.group('managed HTTP dispatch', () => {
   test('verification policy can allow inactive accounts while retaining current-account checks', async ({
@@ -310,7 +312,60 @@ test.group('managed HTTP dispatch', () => {
       }
       const result = await routes.get('POST /api/v1/auth/login')!(ctx)
       assert.equal((result as { status: number }).status, 200)
-      assert.equal(hintWrites, selection === 'methods-enabled' ? 1 : 0)
+      assert.equal(hintWrites, selection === 'methods-enabled' ? 2 : 0)
+    }
+  })
+
+  test('a failed last-method write is logged once per writer and login still succeeds', async ({
+    assert,
+  }) => {
+    for (const failing of ['session', 'extension'] as const) {
+      const { router, routes, context } = fakeManagedHttp()
+      const account = {
+        id: 7,
+        email: 'a@example.test',
+        unverifiedEmail: null,
+        hasPassword: true,
+        active: true,
+      }
+      const written: string[] = []
+      new ManagedRoutes().register(router, {
+        prefix: '/api/v1',
+        kit: async () =>
+          ({
+            managedHttp: { assertGuard: () => {} },
+            authentication: { login: async () => ({ account, credential: {} }) },
+          }) as unknown as AccountKit,
+        guard: stubGuard({ current: async () => ({ userId: 7, revision: null }) }),
+        enabled: ['authentication', 'socialAuthentication'],
+        extensions: {
+          social: {
+            providers: ['google'],
+            rememberLastUsedMethod: async () => {
+              if (failing === 'extension') throw new Error('cookie write failed')
+              written.push('extension')
+            },
+          },
+        },
+      })
+      const ctx = context()
+      const logged: unknown[] = []
+      ;(ctx.request as typeof ctx.request & { csrfToken: string }).csrfToken = 'trusted-csrf'
+      Object.assign(ctx, {
+        logger: { warn: (data: unknown) => logged.push(data) },
+        session: {
+          get: () => undefined,
+          put: () => {
+            if (failing === 'session') throw new Error('session write failed')
+            written.push('session')
+          },
+          forget: () => {},
+        },
+      })
+      const result = await routes.get('POST /api/v1/auth/login')!(ctx)
+      assert.propertyVal(result, 'status', 200)
+      assert.deepEqual(logged, [{ operation: 'auth.login', outcome: 'hint_write_failed' }])
+      assert.deepEqual(written, [failing === 'session' ? 'extension' : 'session'])
     }
   })
 
@@ -335,5 +390,83 @@ test.group('managed HTTP dispatch', () => {
       /Shield CSRF middleware/
     )
     assert.isFalse(loggedIn)
+  })
+
+  test('a managed logout keeps the last-used-method hint for the signed-out visitor', async ({
+    assert,
+  }) => {
+    const { router, routes, context } = fakeManagedHttp()
+    const user = { id: 7 }
+    const account = {
+      id: 7,
+      email: 'jessica.drew@example.test',
+      unverifiedEmail: null,
+      hasPassword: true,
+      active: true,
+    }
+    type RequestGuard = {
+      establish(...args: unknown[]): Promise<unknown>
+      terminate(): Promise<void>
+    }
+    const kit = {
+      managedHttp: { assertGuard: () => {} },
+      authentication: {
+        login: async (_input: unknown, guard: RequestGuard) => {
+          await guard.establish(7, 'revision-1', 'handle-1')
+          return { account, credential: undefined }
+        },
+        current: async () => account,
+        revokeCredential: async (guard: RequestGuard) => guard.terminate(),
+      },
+    } as unknown as AccountKit
+    new ManagedRoutes().register(router, {
+      prefix: '/api/v1',
+      kit: async () => kit,
+      guard: createManagedGuard({
+        strategy: 'session',
+        name: 'web',
+        loadUser: async () => ({ findOrFail: async () => user }),
+      }),
+      enabled: ['authentication', 'socialAuthentication'],
+      extensions: { social: { providers: ['google'] } },
+    })
+    const { config } = await protectedContext()
+    const values = new Map<string, unknown>()
+    const session = {
+      config,
+      get: (key: string) => values.get(key),
+      put: (key: string, value: unknown) => void values.set(key, value),
+      forget: (key: string) => void values.delete(key),
+      clear: () => values.clear(),
+      regenerate: () => {},
+    }
+    const request = () => {
+      const ctx = context()
+      ;(ctx.request as typeof ctx.request & { csrfToken: string }).csrfToken = 'trusted-csrf'
+      Object.assign(ctx, {
+        session,
+        auth: {
+          use: () => ({
+            authenticate: async () => {
+              if (!values.has('auth_web'))
+                throw Object.assign(new Error('no'), { code: 'E_UNAUTHORIZED_ACCESS' })
+              return user
+            },
+            login: async () => void values.set('auth_web', user.id),
+            logout: async () => void values.delete('auth_web'),
+          }),
+        },
+      })
+      config.stores[config.store](ctx as never, config as never)
+      return ctx
+    }
+
+    assert.propertyVal(await routes.get('POST /api/v1/auth/login')!(request()), 'status', 200)
+    assert.propertyVal(await routes.get('POST /api/v1/account/logout')!(request()), 'status', 204)
+    assert.deepEqual([...values.keys()], ['accountKit.social.lastUsedMethod'])
+    assert.deepEqual(await routes.get('GET /api/v1/auth/methods')!(request()), {
+      status: 200,
+      body: { providers: ['google'], lastUsedMethod: 'password' },
+    })
   })
 })

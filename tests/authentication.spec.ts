@@ -3,6 +3,7 @@ import { DateTime } from 'luxon'
 import { transaction } from '../src/db.ts'
 import { E_ACCOUNT_KIT_INVALID_SESSION } from '../src/errors.ts'
 import { readIsoTimestamp } from '../src/timestamps.ts'
+import { hashToken } from '../src/tokens.ts'
 import type { CurrentAccountInput, UserId } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { accessTokenDefaults } from './helpers/access_tokens.ts'
@@ -321,6 +322,35 @@ test.group('authentication.withCurrent', (group) => {
     const rows = await account.authentication.sessions.list({ current: second! })
     assert.lengthOf(rows, 1)
     assert.isTrue(rows[0].current)
+  })
+
+  test('a rejected sign-in in the same session deletes the row it replaced', async ({ assert }) => {
+    await insertUser(kit)
+    const { account } = service()
+    const first = await signIn(account)
+    const unrelated = await signIn(account)
+    await assert.rejects(
+      () =>
+        account.authentication.login(
+          { email: 'person@example.test', password: 'password123', clientKey: 'client' },
+          {
+            strategy: 'session',
+            name: 'web',
+            previousHandle: () => first.sessionHandle,
+            establish: async (userId: UserId) => {
+              // The post-issuance check rejects a sign-in whose address changed meanwhile.
+              await kit.db.from('users').where('id', userId).update({ email: 'moved@example.test' })
+            },
+            terminate: async () => {},
+          }
+        ),
+      'Invalid email or password'
+    )
+    const rows = await kit.db.from('account_sessions').select('handle_hash')
+    assert.deepEqual(
+      rows.map((row) => row.handle_hash),
+      [hashToken(unrelated.sessionHandle!)]
+    )
   })
 
   test('passes current’s account and the caller’s sign-in id to run', async ({ assert }) => {

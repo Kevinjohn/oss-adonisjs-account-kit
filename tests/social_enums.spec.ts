@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { test } from '@japa/runner'
 import {
   isSensitivePurpose,
@@ -36,5 +37,27 @@ test.group('Social intents and purposes', () => {
     )
     for (const value of sensitivePurposes) assert.isTrue(isSensitivePurpose(value))
     for (const value of [...junk, 'login']) assert.isFalse(isSensitivePurpose(value))
+  })
+
+  test('migration templates restate exactly the purpose and intent lists', async ({ assert }) => {
+    const stub = (name: string) =>
+      readFile(new URL(`../stubs/make/migration/${name}.stub`, import.meta.url), 'utf8')
+    const checkedPurposes = (source: string, constraint: string) => {
+      const list = new RegExp(`checkIn\\(\\[([^\\]]*)\\],\\s*'${constraint}'`).exec(source)?.[1]
+      return [...(list ?? '').matchAll(/'([a-z_]+)'/g)].map(([, value]) => value)
+    }
+    const proofs = await stub('create_social_sensitive_proofs')
+    const transactions = await stub('create_social_transactions')
+    assert.deepEqual(checkedPurposes(proofs, 'social_sensitive_proofs_purpose_check'), [
+      ...sensitivePurposes,
+    ])
+    assert.deepEqual(checkedPurposes(transactions, 'social_transactions_purpose_check'), [
+      ...sensitivePurposes,
+    ])
+    // `registration` is stored only: a callback writes it and no client starts it.
+    const stateIntents = new Set(
+      [...transactions.matchAll(/intent = '([a-z]+)'/g)].map(([, value]) => value)
+    )
+    assert.sameMembers([...stateIntents], [...socialIntents, 'registration'])
   })
 })

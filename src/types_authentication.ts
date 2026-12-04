@@ -30,7 +30,11 @@ export interface AuthenticationConfig {
   tokenAbilities?: string[]
   /** Defaults to one hour. Use `'provider'` to delegate expiry to the host token provider. */
   tokenExpiresIn?: string | number
-  /** The access-token table. Default `auth_access_tokens`. */
+  /**
+   * The access-token table. Default `auth_access_tokens`. Its `id` must be a positive safe integer,
+   * since sign-in ids are published as numbers; listing or revoking sign-ins throws
+   * `E_ACCOUNT_KIT_INVALID_CONFIGURATION` for a UUID or larger key.
+   */
   tokenTable?: string
   /** The native token provider's storage type. Default `auth_token`. */
   tokenType?: string

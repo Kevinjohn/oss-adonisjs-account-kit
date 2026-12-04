@@ -329,6 +329,15 @@ const definitions: readonly (Omit<ManagedRoute, 'path'> & { suffix: string })[] 
 ]
 
 /**
+ * Whether a route answers 202 `{ committed: true }` when its operation committed and a follow-up
+ * failed: every write, and the provider callback GET that finishes a social flow. Dispatch and the
+ * OpenAPI generator both read this rule.
+ */
+export function answersCommittedFailure(route: Pick<ManagedRoute, 'method' | 'name'>): boolean {
+  return route.method !== 'GET' || route.name === 'auth.oauth.callback'
+}
+
+/**
  * Lists the routes `ManagedRoutes.register` would mount, and throws if one collides with an existing
  * route.
  *

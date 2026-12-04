@@ -421,6 +421,21 @@ test.group('setup database selection', (group) => {
       assert.isFalse(plan.readiness.configurationValid)
     })
 
+  test('saved and pending choices with an unsupported field may come from a newer release', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    const newer = JSON.stringify({ ...choices, policy: { ...choices.policy, futureField: true } })
+    await writeFile(join(root, 'config/account_kit_setup.json'), newer)
+    await writeFile(join(root, 'config/account_kit_setup.pending.json'), newer)
+    const state = await inspectSetup(root)
+    for (const path of ['config/account_kit_setup.json', 'config/account_kit_setup.pending.json'])
+      assert.include(
+        state.inspectionErrors?.[path]?.message,
+        'policy.futureField: unsupported field; the file may come from a newer Account Kit; rerun setup'
+      )
+  })
+
   test('unrelated properties and shadowed bindings do not invalidate exported configs', async ({
     assert,
   }) => {

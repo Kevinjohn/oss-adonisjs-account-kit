@@ -15,7 +15,7 @@ import {
   E_ACCOUNT_KIT_THROTTLED,
   E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
 } from '../src/errors.ts'
-import type { ManagedRoutesOptions } from '../src/http/managed.ts'
+import { managedHandlers, type ManagedRoutesOptions } from '../src/http/managed.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
 import { generateManagedOpenApi } from '../src/http/openapi.ts'
 import { mapManagedErrorResponse } from '../src/http/responses.ts'
@@ -82,7 +82,7 @@ function mount(
       Object.defineProperty(output, 'headers', { value: (ctx as { headers?: unknown }).headers })
     return output
   }
-  return { call, document }
+  return { call, document, routes: managedRoutes.registration(router)!.routes }
 }
 
 test.group('managed responses conform to the OpenAPI document', (group) => {
@@ -573,4 +573,46 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
     assert.equal(ok.status, 200)
     assert.deepEqual(conformance(document, 'auth.emailVerification.complete', ok), [])
   })
+})
+
+test.group('committed responses agree between dispatch and the OpenAPI document', () => {
+  for (const strategy of ['session', 'access_tokens'] as const) {
+    test(`${strategy}: a route answers 202 committed exactly where the document says it can`, async ({
+      assert,
+    }) => {
+      const account: CurrentAccount = {
+        id: 7,
+        email: 'a@example.test',
+        unverifiedEmail: null,
+        hasPassword: true,
+        active: true,
+      }
+      const kit = {
+        managedHttp: { assertGuard: () => {}, consume: async () => {} },
+        authentication: { current: async () => account, requireActive: async () => account },
+      } as unknown as AccountKit
+      const { call, document, routes } = mount(strategy, kit, account)
+      const originals = { ...managedHandlers }
+      try {
+        for (const name of Object.keys(managedHandlers) as (keyof typeof managedHandlers)[])
+          managedHandlers[name] = async () => {
+            throw new E_ACCOUNT_KIT_DELIVERY('follow-up failed after commit')
+          }
+        for (const route of routes) {
+          const operation = document.paths[route.path.replace(/:(\w+)/g, '{$1}')][
+            route.method.toLowerCase()
+          ] as { responses: Record<string, unknown> }
+          const documented = JSON.stringify(operation.responses['202'] ?? null).includes(
+            'ManagedCommittedSuccess'
+          )
+          const output = await call(`${route.method} ${route.path}`).catch(() => undefined)
+          const answered =
+            JSON.stringify(output) === JSON.stringify({ status: 202, body: { committed: true } })
+          assert.equal(answered, documented, route.name)
+        }
+      } finally {
+        Object.assign(managedHandlers, originals)
+      }
+    })
+  }
 })

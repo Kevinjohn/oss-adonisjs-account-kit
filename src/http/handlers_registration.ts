@@ -84,11 +84,12 @@ async function signUp<Credential>({
       },
       options.guard.forRequest(context)
     )
-  } catch {
-    logRecoveryDiagnostic(context, route.name, 'authentication_failed')
+  } catch (error) {
+    logRecoveryDiagnostic(context, route.name, 'authentication_failed', error)
     return response.created({ registered: true, authenticated: false })
   }
-  if (methodsEnabled) await rememberManagedMethod(context, 'password', options.extensions?.social)
+  if (methodsEnabled)
+    await rememberManagedMethod(context, route.name, 'password', options.extensions?.social)
   return response.created(await renderIssuedAccountBody({ options, representIssued }, result))
 }
 

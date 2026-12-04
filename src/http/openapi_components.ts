@@ -123,7 +123,7 @@ export function buildSharedSchemas(): Record<string, JsonSchema> {
     }),
     SocialFlowResult: {
       oneOf: [
-        closed({ status: socialStatus, account: ref('SafeAccount') }),
+        closed({ status: socialStatus, account: ref('IssuedAccount') }),
         closed({
           status: socialStatus,
           code: string({ description: 'Handoff code for `auth/oauth/token`.' }),
