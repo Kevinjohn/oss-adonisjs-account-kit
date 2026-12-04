@@ -7,6 +7,8 @@
 - `account-kit:setup` reports an origin variable with the same reason the application gives when it rejects that origin at boot.
 - A rejected configured origin now names the reason (not an absolute URL, not HTTP(S), credentials, a query, a fragment or a missing host name) without repeating the configured value. Boot, `account-kit:doctor`, notification readiness and `account-kit:setup` share these messages.
 - `account-kit:setup` reports an action when `'confirm-only'` email verification is chosen with reachable registration and without `passwordReset`, the recovery the security guide relies on in that mode.
+- Refuse to boot when `createActionUrls` lacks a destination that an enabled capability needs, naming the field (for example `urls.magicLink`). Such configurations previously loaded and failed each email after its change was committed.
+- Refuse to boot when `authentication.canAccess` is present but `undefined`, for example when a generated config reads `accountKitPolicy.canAccess` from a policy without that member. Omit the key to allow every account.
 
 ### Fixed
 
@@ -14,8 +16,6 @@
 - `account-kit:setup` treats a blank Mail mailer selector as unset, an action to confirm, instead of reporting unsafe Mail module origins.
 - `account-kit:setup` names the session store an unset selector falls back to, such as `env.get('SESSION_DRIVER', 'cookie')`, instead of reporting an unresolved selection.
 - The `account-kit:setup` Shield CSRF diagnostic no longer names `ACCOUNT_KIT_AUTH_STRATEGY`, a variable only the examples define.
-- Refuse to boot when `createActionUrls` lacks a destination that an enabled capability needs, naming the field (for example `urls.magicLink`). Such configurations previously loaded and failed each email after its change was committed.
-- Refuse to boot when `authentication.canAccess` is present but `undefined`, for example when a generated config reads `accountKitPolicy.canAccess` from a policy without that member. Omit the key to allow every account.
 - `account-kit:setup` reports when `defineCommands` excludes `account-kit:retirement-impact`, the command it needs to check login retirement, instead of a generic start failure.
 - `node ace configure` keeps an `adonisrc.ts` that registers the commands through `defineCommands`, including an import alias, instead of adding the plain commands loader beside it and undoing its exclusions.
 - `account-kit:setup` reports that its read-only account inventory could not complete and points at Account Kit configuration and database access, instead of always blaming the database.
