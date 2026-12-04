@@ -1,11 +1,11 @@
-import { mkdir, readdir, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
 import { test } from '@japa/runner'
 import { MigrationRunner } from '@adonisjs/lucid/migration'
 import { Env } from '@adonisjs/core/env'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import { createActionUrls } from '../src/action_urls.ts'
 import { createMailNotifications } from '../src/notifications.ts'
@@ -16,7 +16,7 @@ import { bootTestApp } from './helpers/app.ts'
 import { pruneExpired } from '../src/maintenance.ts'
 import { migrationNames } from '../configure.ts'
 import { socialRegistrationValidator } from '../src/http/validators.ts'
-import { E_ACCOUNT_KIT_INVALID_INPUT } from '../src/errors.ts'
+import { E_ACCOUNT_KIT_INVALID_INPUT, E_ACCOUNT_KIT_UNVERIFIED_EMAIL } from '../src/errors.ts'
 import { mapManagedErrorResponse } from '../src/http/responses.ts'
 import { fixture, registerSetupTeardown } from './helpers/setup_project_fixture.ts'
 import { withFixture } from './helpers/setup_prerequisites.ts'
@@ -422,6 +422,122 @@ test.group('setup generated sources', (group) => {
       'verificationRequired: true'
     )
   })
+
+  test('generated access wiring compiles against the real types and denies an unverified user', async ({
+    assert,
+    cleanup,
+  }) => {
+    const { root, choices } = await fixture()
+    choices.policy.verificationRequired = true
+    choices.features.push('emailVerification')
+    const plan = await planSetup(choices, await inspectSetup(root), {
+      apply: true,
+      timestamp: 1234,
+    })
+    const generated = (path: string) =>
+      plan.changes.find((change) => change.path === path)!.content!
+    const access = generated('app/middleware/account_kit_access_middleware.ts')
+    const guard = generated('app/services/account_kit_guard.ts')
+
+    // Inside the repository, so the generated imports resolve against this package's sources.
+    const repository = fileURLToPath(new URL('../', import.meta.url))
+    await mkdir(join(repository, 'tmp'), { recursive: true })
+    const directory = await mkdtemp(join(repository, 'tmp', 'generated-access-'))
+    cleanup(() => rm(directory, { recursive: true, force: true }))
+    const files = {
+      access: join(directory, 'account_kit_access_middleware.ts'),
+      guard: join(directory, 'account_kit_guard.ts'),
+      user: join(directory, 'user.ts'),
+    }
+    await writeFile(files.access, access)
+    await writeFile(files.guard, guard)
+    await writeFile(
+      files.user,
+      'export default class User {\n  declare id: number\n  static async findOrFail(_id: number | string): Promise<User> {\n    return new User()\n  }\n}\n'
+    )
+    const config = ts.parseJsonConfigFileContent(
+      ts.readConfigFile(join(repository, 'tsconfig.json'), ts.sys.readFile).config,
+      ts.sys,
+      repository
+    )
+    const program = ts.createProgram([files.access, files.guard], {
+      ...config.options,
+      noEmit: true,
+      paths: {
+        '@kevinjohn/adonisjs-account-kit': [join(repository, 'index.ts')],
+        '@kevinjohn/adonisjs-account-kit/http': [join(repository, 'src/http/main.ts')],
+        '@kevinjohn/adonisjs-account-kit/middleware/managed_account': [
+          join(repository, 'src/http/managed_account_middleware.ts'),
+        ],
+        '#services/account_kit_guard': [files.guard],
+        '#models/user': [files.user],
+      },
+    })
+    const diagnostics = [files.access, files.guard].flatMap((file) =>
+      ts
+        .getPreEmitDiagnostics(program, program.getSourceFile(file))
+        .map((issue) => ts.flattenDiagnosticMessageText(issue.messageText, '\n'))
+    )
+    assert.deepEqual(diagnostics, [])
+
+    // Run the generated class through the real ManagedAccountMiddleware.
+    const replacements: Array<[string, string]> = [
+      [
+        "import app from '@adonisjs/core/services/app'",
+        'const app = { container: { make: async () => globalThis.accountKitAccessUnderTest.kit } }',
+      ],
+      ["import { AccountKit } from '@kevinjohn/adonisjs-account-kit'", 'class AccountKit {}'],
+      [
+        "import ManagedAccountMiddleware from '@kevinjohn/adonisjs-account-kit/middleware/managed_account'",
+        `import ManagedAccountMiddleware from '${pathToFileURL(join(repository, 'src/http/managed_account_middleware.ts')).href}'`,
+      ],
+      [
+        "import { accountKitGuard } from '#services/account_kit_guard'",
+        'const accountKitGuard = globalThis.accountKitAccessUnderTest.guard',
+      ],
+    ]
+    let runnable = access
+    for (const [from, to] of replacements) {
+      assert.include(runnable, from)
+      runnable = runnable.replace(from, to)
+    }
+    const module = join(directory, 'access.mjs')
+    await writeFile(
+      module,
+      ts.transpileModule(runnable, {
+        compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+      }).outputText
+    )
+    const calls: string[] = []
+    const scope = globalThis as { accountKitAccessUnderTest?: unknown }
+    scope.accountKitAccessUnderTest = {
+      kit: {
+        managedHttp: { assertGuard: () => {} },
+        authentication: {
+          requireActive: async () => {
+            calls.push('requireActive')
+            throw new E_ACCOUNT_KIT_UNVERIFIED_EMAIL()
+          },
+          current: async () => {
+            calls.push('current')
+          },
+        },
+      },
+      guard: { current: async () => ({ userId: 1, revision: null }) },
+    }
+    cleanup(() => {
+      delete scope.accountKitAccessUnderTest
+    })
+    const { default: AccountKitAccessMiddleware } = await import(pathToFileURL(module).href)
+    await assert.rejects(
+      () =>
+        new AccountKitAccessMiddleware().handle({}, async () => {
+          calls.push('next')
+        }),
+      E_ACCOUNT_KIT_UNVERIFIED_EMAIL
+    )
+    assert.deepEqual(calls, ['requireActive'])
+  }).timeout(60_000)
 
   test('generated social registration mapper rejects malformed and blank required names after Vine', async ({
     assert,
