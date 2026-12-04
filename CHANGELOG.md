@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Add `E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED`, a subclass of `E_ACCOUNT_KIT_INVALID_INPUT` thrown when confirm-only email verification reaches an account that needs joint provider confirmation. Its code, status and response are unchanged.
+
 ### Changed
 
 - `account-kit:setup` reports an origin variable with the same reason the application gives when it rejects that origin at boot.
