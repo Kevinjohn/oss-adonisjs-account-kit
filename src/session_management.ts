@@ -11,6 +11,7 @@ import { lockUser, transaction } from './db.ts'
 import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } from './effects.ts'
 import {
   E_ACCOUNT_KIT_CAPABILITY_DISABLED,
+  E_ACCOUNT_KIT_INVALID_CONFIGURATION,
   E_ACCOUNT_KIT_INVALID_SESSION,
   E_ACCOUNT_KIT_SESSION_NOT_FOUND,
   E_ACCOUNT_KIT_USER_NOT_FOUND,
@@ -39,11 +40,16 @@ function requireSessionManagement(
   return requireAuthentication(deps.config)
 }
 
+/** A positive safe integer, or its decimal string, as a number; anything else is `undefined`. */
+function parseSignInId(value: unknown): number | undefined {
+  const id = typeof value === 'string' && /^[1-9]\d*$/.test(value) ? Number(value) : value
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : undefined
+}
+
 /** Row ids arrive from URLs; anything but a positive integer cannot name a sign-in. */
 function requireSignInId(value: unknown): number {
-  const id = typeof value === 'string' && /^[1-9]\d*$/.test(value) ? Number(value) : value
-  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0)
-    throw new E_ACCOUNT_KIT_SESSION_NOT_FOUND()
+  const id = parseSignInId(value)
+  if (id === undefined) throw new E_ACCOUNT_KIT_SESSION_NOT_FOUND()
   return id
 }
 
@@ -83,6 +89,20 @@ async function requireSignInStorage(
 const isSameId = (left: unknown, right: unknown) => String(left) === String(right)
 
 /**
+ * Sign-in ids are published as numbers, so a stored id must be a positive safe integer. A UUID or
+ * larger key in the access-token table would otherwise become `NaN` or a rounded, wrong id.
+ */
+function readStoredSignInId(value: unknown): number {
+  const id = parseSignInId(value)
+  if (id === undefined)
+    throw new E_ACCOUNT_KIT_INVALID_CONFIGURATION(
+      'authentication.tokenTable',
+      'account_kit: authentication.tokenTable ids must be positive safe integers'
+    )
+  return id
+}
+
+/**
  * Delete the user's sign-in rows, optionally selecting or excluding one id, and return the ids
  * actually deleted. PostgreSQL and SQLite use `delete ... returning`, so a row another statement
  * removed first is never reported. MySQL has no RETURNING; it locks the rows, then deletes them.
@@ -100,13 +120,16 @@ async function deleteSignIns(
       `delete from ?? where ${ownerCondition}${filter ? ` and id ${filter.operator} ?` : ''} returning id`,
       [target.table, ...ownerColumns.flat(), ...(filter ? [filter.id] : [])]
     )
-    return rows.map((row) => Number(row.id))
+    return rows.map((row) => readStoredSignInId(row.id))
   }
   const query = trx.from(target.table).select('id').where(target.owner)
   if (filter) query.where('id', filter.operator, filter.id)
   const rows: Array<{ id: unknown }> = await query.forUpdate()
-  const ids = rows.map((row) => Number(row.id))
-  if (ids.length > 0) await trx.from(target.table).where(target.owner).whereIn('id', ids).delete()
+  const ids = rows.map((row) => readStoredSignInId(row.id))
+  // Delete by the driver's own values, not the published numbers.
+  const stored = rows.map((row) => row.id as UserId)
+  if (stored.length > 0)
+    await trx.from(target.table).where(target.owner).whereIn('id', stored).delete()
   return ids
 }
 
@@ -186,7 +209,7 @@ export function createSignInManagement(deps: Pick<ServiceDependencies, 'config' 
         const sessionStrategy = deps.config.authentication?.strategy === 'session'
         return rows
           .map((row) => ({
-            id: Number(row.id),
+            id: readStoredSignInId(row.id),
             label: (row.label as string | null) ?? null,
             createdAt: readIsoTimestamp(row.created_at),
             lastSeenAt: readIsoTimestamp(row.last_seen_at),

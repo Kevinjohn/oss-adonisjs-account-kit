@@ -138,6 +138,19 @@ export function addAccountSettingsDiagnostics(
       'Confirm-only verification completion requires email verification'
     )
   if (
+    choices.policy.emailVerificationCompletionMode === 'confirm-only' &&
+    choices.features.includes('emailVerification') &&
+    choices.features.includes('registration') &&
+    choices.policy.registration !== 'closed' &&
+    !choices.features.includes('passwordReset')
+  )
+    addSetupDiagnostic(
+      diagnostics,
+      'features',
+      'Confirm-only verification keeps the password set at signup; enable passwordReset so the mailbox owner can replace it and end other sessions, or provide that recovery yourself',
+      'action'
+    )
+  if (
     choices.features.includes('emailPasswordManagement') &&
     !choices.features.includes('emailVerification')
   )
