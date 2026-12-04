@@ -394,15 +394,15 @@ export function createAuthentication(deps: ServiceDependencies) {
     },
 
     /**
-     * Pass `current` to also remove this session from the sign-in list; the guard must then carry
-     * the configured `name` and `strategy`.
+     * Pass `current` to also remove this session from the sign-in list. A guard that carries `name`
+     * or `strategy` must then match the configured guard.
      *
      * @example
      * ```ts
      * await kit.authentication.revokeCredential(requestGuard, undefined, current)
      * ```
      *
-     * @throws {RuntimeException} If `current` is passed with a guard other than the configured one.
+     * @throws {RuntimeException} If `current` is passed with a guard that names another guard or strategy.
      * @throws {AggregateError} If tracked sign-in deletion and transaction cleanup fail before a commit is confirmed.
      */
     async revokeCredential<Credential>(
@@ -411,7 +411,9 @@ export function createAuthentication(deps: ServiceDependencies) {
       credential?: Credential,
       current?: CurrentAccountInput
     ): Promise<void> {
-      if (current) requireConfiguredGuard(deps.config, guard)
+      // A bare `{ terminate }` guard cannot be checked and stays accepted for compatibility.
+      if (current && (guard.name !== undefined || guard.strategy !== undefined))
+        requireConfiguredGuard(deps.config, guard)
       else requireAuthentication(deps.config)
       const handle = current?.sessionHandle
       if (!current || !handle || !isSessionTrackingEnabled(deps.config)) {

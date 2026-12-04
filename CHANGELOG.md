@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Check the configured guard name and strategy in `AccountKitSessionGuard.authenticateAsClient` (`loginAs`) and in `authentication.revokeCredential` when it is passed `current`, before any sign-in row is written or removed. A guard passed with `current` must now carry `name` and `strategy`.
+- Check the configured guard name and strategy in `AccountKitSessionGuard.authenticateAsClient` (`loginAs`) and in `authentication.revokeCredential` when it is passed `current`, before any sign-in row is written or removed. A bare `{ terminate }` guard is still accepted.
 
 ## 0.16.0 - 2026-12-02
 

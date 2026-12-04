@@ -532,8 +532,6 @@ test.group('authentication.withCurrent', (group) => {
       const revoker = startWithBackendId(kit, () =>
         account.authentication.revokeCredential(
           {
-            strategy: 'session',
-            name: 'web',
             async terminate() {
               assert.isNull(await kit.db.from('account_sessions').where('user_id', user.id).first())
             },

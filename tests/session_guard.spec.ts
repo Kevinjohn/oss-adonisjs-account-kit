@@ -344,17 +344,16 @@ test.group('accountKitSessionGuard', (group) => {
         ),
       expected
     )
-    await assert.rejects(
-      () =>
-        account.authentication.revokeCredential(
-          { terminate: async () => void terminated++ },
-          undefined,
-          current
-        ),
-      expected
-    )
     assert.equal(terminated, 0)
     assert.lengthOf(await kit.db.from('account_sessions').where('user_id', signedUser.id), 1)
+    // A bare guard carries nothing to check and still revokes, as before.
+    await account.authentication.revokeCredential(
+      { terminate: async () => void terminated++ },
+      undefined,
+      current
+    )
+    assert.equal(terminated, 1)
+    assert.lengthOf(await kit.db.from('account_sessions').where('user_id', signedUser.id), 0)
 
     const config = kit.app.config.get('account_kit')
     kit.app.config.set(
