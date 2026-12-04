@@ -29,12 +29,16 @@ function combineFailures(failures: unknown[], message: string): unknown {
 
 /** A same-name migration added after planning would be duplicated by the planned one. */
 async function assertMigrationsStillMissing(root: string, changes: SetupFileChange[]) {
-  const listings = new Map<string, Promise<string[]>>()
+  const listings = new Map<string, string[]>()
   for (const { path, action, migration } of changes) {
     if (!migration || action !== 'create') continue
     const { directory, name } = migration
-    if (!listings.has(directory)) listings.set(directory, readMigrationNames(root, directory))
-    const existing = (await listings.get(directory)!).find(
+    let files = listings.get(directory)
+    if (!files) {
+      files = await readMigrationNames(root, directory)
+      listings.set(directory, files)
+    }
+    const existing = files.find(
       (file) => matchesAccountKitMigration(file, name) && `${directory}/${file}` !== path
     )
     if (existing !== undefined)

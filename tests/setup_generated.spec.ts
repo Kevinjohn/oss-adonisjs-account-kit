@@ -670,10 +670,9 @@ test.group('setup generated sources', (group) => {
       assert.notInclude(defaultConfig, 'emailVerification:')
       assert.include(defaultPlan.pillars.policy, 'completion mode set-password')
       choices.policy.emailVerificationCompletionMode = 'set-password'
+      const explicitDefaultPlan = await planSetup(choices, state)
       assert.equal(
-        (await planSetup(choices, state)).changes.find(
-          ({ path }) => path === 'config/account_kit.ts'
-        )!.content,
+        explicitDefaultPlan.changes.find(({ path }) => path === 'config/account_kit.ts')!.content,
         defaultConfig
       )
 

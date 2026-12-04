@@ -1157,7 +1157,8 @@ test.group('setup apply', (group) => {
       target
     )
     assert.notInclude(await readdir(join(root, 'config')), 'account_kit_setup.pending.json')
-    assert.isTrue((await planSetup(target, await inspectSetup(root))).readiness.configurationValid)
+    const settled = await planSetup(target, await inspectSetup(root))
+    assert.isTrue(settled.readiness.configurationValid)
   })
 
   test('inspection refuses linked parent paths and reports a linked migration directory, and setup refuses an existing apply lock', async ({
