@@ -24,6 +24,7 @@ import {
   socialTokenValidator,
 } from './validators.ts'
 import { rememberManagedMethod } from './last_used_method.ts'
+import { describeFailure } from './response_helpers.ts'
 import {
   forgetSessionState,
   rememberSessionState,
@@ -337,7 +338,17 @@ export async function executeManagedSocial<Credential>({
   name: ManagedSocialEndpointName
   methodsEnabled?: boolean
 }): Promise<unknown> {
-  return socialHandlers[name]({ ...request, name, methodsEnabled })
+  try {
+    return await socialHandlers[name]({ ...request, name, methodsEnabled })
+  } catch (error) {
+    // The client gets the generic 400; the provider's failure is logged by category only.
+    if (error instanceof E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID && error.cause !== undefined)
+      request.context.logger?.warn(
+        { operation: name, outcome: 'provider_failed', failure: describeFailure(error.cause) },
+        'Managed social provider failed'
+      )
+    throw error
+  }
 }
 
 /** @throws {AggregateError} If work and its transaction or credential cleanup both fail, or multiple cleanup steps fail. */
