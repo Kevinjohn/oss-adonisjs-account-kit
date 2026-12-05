@@ -4,6 +4,8 @@
 
 ### Documentation
 
+- Updated the proof transport, OpenAPI and notification capture stories against the merged handlers and verified their links and changed diagrams.
+
 - Reconciled the Account Kit catalogue to source at `8b0bf003`, covering current tracked-session expiry, setup-owned file compatibility, and token-ID ownership; corrected setup environment-resolution guidance and verified affected references, flows and the documentation build.
 
 ### Added
