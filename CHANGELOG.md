@@ -22,6 +22,7 @@
 - **Breaking:** `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` now uses its parent's `code` (`'E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED'`) instead of `'E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED'`. The constructor export, HTTP status `422` and `field: 'email'` are unchanged.
 - **Breaking:** `E_ACCOUNT_KIT_CAPABILITY_DISABLED` now extends `@adonisjs/core/exceptions`'s `RuntimeException` instead of `E_ACCOUNT_KIT`, with its own `(message?, options?)` constructor, `identifier` and `handle`. `accountErrorResponse`, managed routes and operator commands still map and diagnose it; callers that caught it with `instanceof E_ACCOUNT_KIT` should catch `E_ACCOUNT_KIT_CAPABILITY_DISABLED` (or `RuntimeException`) instead.
 - The users adapter contract (`testing/adapter_contract`) is stricter: when an adapter has `listVisibleIds`, it pages through every user with `after` and fails on a repeated id, an oversized page or a missing seeded user; when it has `resolveMetadata`, it reads the user row from the named table under the package lock.
+- `trx.after('commit', ...)` hooks registered inside a package transaction (`TransactionManager.run` or an Account Kit transaction) now run after commit is confirmed, the connection is released and the nesting scope has cleared, so they may call Account Kit operations. Failing commit hooks now throw `E_ACCOUNT_KIT_POST_COMMIT` instead of being silently dropped by Lucid.
 
 ### Deprecated
 
