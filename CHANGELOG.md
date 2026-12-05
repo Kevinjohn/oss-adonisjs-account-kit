@@ -8,6 +8,8 @@
 
 ### Added
 
+- Add `maintenance.pruneWithStatus(input)` returning `{ counts, scans }` so scheduled jobs can detect capped (`partial` or `unvisited`) or `missing` table scans without going through the Ace command.
+- Add expired access-token pruning to `maintenance.prune`, `maintenance.pruneWithStatus` and `account-kit:prune` when `authentication.strategy` is `'access_tokens'`, scoped to `authentication.tokenTable` and `authentication.tokenType` and reported under `PruneCounts.accessTokens`.
 - Add tri-state `--keep-magic-link-login` / `--no-keep-magic-link-login` to `account-kit:retirement-impact` (defaults to the password-login policy when omitted). `account-kit:setup` now passes it from the selected features, exposes `currentMagicLinkLogin` on `SetupPlan['retirementImpact']`, and blocks magic-link retirement on `magicLinkLogin.retirement` when active passwordless accounts would lose their only sign-in method or without `--retirement-maintenance-window`.
 - Add `E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED`, a subclass of `E_ACCOUNT_KIT_INVALID_INPUT` thrown when confirm-only email verification reaches an account that needs joint provider confirmation. Its code, status and response are unchanged.
 - Add a `config` input to `generateManagedOpenApi` that reads the email verification completion mode from the resolved Account Kit config. `account-kit:openapi` passes it. Conflicting `config` and `emailVerificationCompletionMode` values throw `InvalidArgumentsException`.
@@ -35,6 +37,7 @@
 
 ### Fixed
 
+- Pre-filter expired sign-ins in SQL in `authentication.sessions.list` (`expires_at IS NULL OR expires_at > now`), binding a `Date` for the access-token table (matching `@adonisjs/auth`) and the driver timestamp string for `account_sessions`.
 - Delete pending social identities on password reset whenever the `social_identities` table exists, so a provider sign-in kept while social sign-in was disabled no longer blocks that provider later.
 - Cancel a pending email change and delete its proof in `authentication.changeRestriction`, so a change requested before access was restricted can no longer complete. Restoring access cancels a pending change too.
 - Delete the replaced sign-in row when a repeat sign-in in the same session is rejected after issuance, so it no longer stays in the sign-in list.

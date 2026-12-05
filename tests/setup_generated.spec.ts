@@ -193,6 +193,7 @@ test.group('setup generated sources', (group) => {
           socialIdentities: 0,
           loginLinks: 0,
           sessions: 0,
+          accessTokens: 0,
         })
       } finally {
         await kit.close()
