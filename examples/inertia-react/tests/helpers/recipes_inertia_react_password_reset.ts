@@ -1,9 +1,10 @@
 /* eslint-disable @unicorn/no-await-expression-member -- Keep browser assertions beside requests. */
 import User from '#models/user'
 import { MessageBuilder } from '@adonisjs/core/helpers'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import type { Assert } from '@japa/assert'
 import type { BasePage } from '@japa/browser-client'
+import type { TestContext } from '@japa/runner/core'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 
@@ -142,7 +143,7 @@ export async function recipeProof(expired = false) {
   const token = randomBytes(40).toString('base64url')
   const hash = createHash('sha256').update(token).digest('hex')
   const now = new Date()
-  await db.table('password_reset_tokens').insert({
+  await database.table('password_reset_tokens').insert({
     tokenable_id: owner.id,
     email,
     hash,
@@ -154,6 +155,7 @@ export async function recipeProof(expired = false) {
 
 export async function assertUnchanged(
   assert: Assert,
+  db: TestContext['db'],
   proof: Awaited<ReturnType<typeof recipeProof>>
 ) {
   await proof.owner.refresh()
@@ -162,12 +164,12 @@ export async function assertUnchanged(
     (await User.verifyCredentials(proof.owner.email, originalPassword)).id,
     proof.owner.id
   )
-  assert.exists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+  await db.assertHas('password_reset_tokens', { hash: proof.hash })
 }
 
 /** Verify committed database sessions before following consumes their flash messages. */
 export async function assertStoredFlash(assert: Assert, feedback: string, secrets: string[]) {
-  const rows = await db.from('sessions').select('id', 'data')
+  const rows = await database.from('sessions').select('id', 'data')
   assert.isAbove(rows.length, 0)
   const decoded = rows.map((row) => {
     const data = new MessageBuilder().verify(row.data, row.id)

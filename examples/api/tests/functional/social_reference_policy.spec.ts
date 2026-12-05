@@ -9,7 +9,7 @@ import { body, stateFrom } from '#tests/helpers/functional_social_reference_poli
 import { setSocialFixture } from '#tests/helpers/social_provider_fixture'
 import { ACCESS_TOKENS_ONLY, isSessionStrategy } from '#tests/helpers/strategy'
 import limiter from '@adonisjs/limiter/services/main'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { randomUUID } from 'node:crypto'
 
@@ -39,6 +39,7 @@ test.group('Social reference policy', (group) => {
   test('matching email requires linking proof and never signs into that account', async ({
     client,
     assert,
+    db,
   }) => {
     const user = await User.create({
       fullName: 'Existing Local User',
@@ -62,7 +63,7 @@ test.group('Social reference policy', (group) => {
     })
     assert.equal(callback.status(), 200, JSON.stringify(callback.body()))
     assert.deepEqual(body(callback), { kind: 'link_required', status: 'link_required' })
-    assert.lengthOf(await db.from('social_identities').where('user_id', user.id), 0)
+    await db.assertMissing('social_identities', { user_id: user.id })
   }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
 
   test('password signup records the visitor hint only after credential establishment', async ({
@@ -109,7 +110,7 @@ test.group('Social reference policy', (group) => {
     client,
     assert,
   }) => {
-    await db
+    await database
       .connection()
       .schema.renameTable('social_transactions', 'social_transactions_unavailable')
     try {
@@ -139,7 +140,7 @@ test.group('Social reference policy', (group) => {
         assert.equal(response.header('referrer-policy'), 'no-referrer')
       }
     } finally {
-      await db
+      await database
         .connection()
         .schema.renameTable('social_transactions_unavailable', 'social_transactions')
     }

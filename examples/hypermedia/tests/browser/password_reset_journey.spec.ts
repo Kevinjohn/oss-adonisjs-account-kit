@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import { createHash, randomBytes } from 'node:crypto'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import limiter from '@adonisjs/limiter/services/main'
 import User from '#models/user'
 import { accountKitNotifications } from '#services/account_kit_notifications'
@@ -20,6 +20,7 @@ test.group('native password reset journeys', (group) => {
     browser,
     visit,
     assert,
+    db,
   }) => {
     accountKitNotifications.clear()
     const user = await User.create({
@@ -83,7 +84,7 @@ test.group('native password reset journeys', (group) => {
       await requester.getByRole('button', { name: 'Reset password' }).click()
       await requester.getByRole('heading', { name: 'Sign in' }).waitFor()
 
-      const newPasswordHash = (await db
+      const newPasswordHash = (await database
         .from('users')
         .select('password')
         .where('id', user.id)
@@ -135,10 +136,7 @@ test.group('native password reset journeys', (group) => {
           .isVisible()
       )
       assert.isNotNull(await User.verifyCredentials(user.email, 'NewPassword123!'))
-      assert.equal(
-        (await db.from('users').select('password').where('id', user.id).first())!.password,
-        newPasswordHash
-      )
+      await db.assertHas('users', { id: user.id, password: newPasswordHash })
 
       await assertCurrentSession()
       await requester.goto(resetPath)
@@ -154,6 +152,7 @@ test.group('native password reset journeys', (group) => {
     visit,
     browserContext,
     assert,
+    db,
   }) => {
     accountKitNotifications.clear()
     const user = await User.create({
@@ -166,19 +165,19 @@ test.group('native password reset journeys', (group) => {
     const token = randomBytes(40).toString('base64url')
     const expiredHash = createHash('sha256').update(token).digest('hex')
     const now = new Date()
-    await db.table('password_reset_tokens').insert({
+    await database.table('password_reset_tokens').insert({
       tokenable_id: user.id,
       email: user.email,
       hash: expiredHash,
       expires_at: new Date(now.getTime() - 60_000).toISOString(),
       created_at: new Date(now.getTime() - 120_000).toISOString(),
     })
-    const expiredProof = await db
+    await db.assertHas('password_reset_tokens', { tokenable_id: user.id, hash: expiredHash })
+    const expiredProof = await database
       .from('password_reset_tokens')
       .where('tokenable_id', user.id)
       .where('hash', expiredHash)
-      .first()
-    assert.isNotNull(expiredProof)
+      .firstOrFail()
     const formOwner = await User.create({
       fullName: 'Reset Form Owner',
       email: 'reset-form-owner@example.test',
@@ -187,9 +186,12 @@ test.group('native password reset journeys', (group) => {
       unverifiedEmail: null,
     })
 
-    const originalHash = (await db.from('users').select('password').where('id', user.id).first())!
-      .password
-    const formOwnerHash = (await db
+    const originalHash = (await database
+      .from('users')
+      .select('password')
+      .where('id', user.id)
+      .first())!.password
+    const formOwnerHash = (await database
       .from('users')
       .select('password')
       .where('id', formOwner.id)
@@ -204,12 +206,12 @@ test.group('native password reset journeys', (group) => {
       .waitFor()
     const validToken = accountKitNotifications.tokenFor('passwordResetProvision', formOwner.email)
     const validHash = createHash('sha256').update(validToken).digest('hex')
-    const validProof = await db
+    await db.assertHas('password_reset_tokens', { tokenable_id: formOwner.id, hash: validHash })
+    const validProof = await database
       .from('password_reset_tokens')
       .where('tokenable_id', formOwner.id)
       .where('hash', validHash)
-      .first()
-    assert.isNotNull(validProof)
+      .firstOrFail()
 
     const activeSession = await browserContext.visit('/login')
     await activeSession.goto('/login')
@@ -235,18 +237,12 @@ test.group('native password reset journeys', (group) => {
       await page.getByLabel('New password').fill('ReplacementPass123!')
       await page.getByLabel('Confirm password').fill('ReplacementPass123!')
       await page.getByRole('button', { name: 'Reset password' }).click()
-      assert.equal(
-        (await db.from('users').select('password').where('id', user.id).first())!.password,
-        originalHash
-      )
-      assert.equal(
-        (await db.from('users').select('password').where('id', formOwner.id).first())!.password,
-        formOwnerHash
-      )
+      await db.assertHas('users', { id: user.id, password: originalHash })
+      await db.assertHas('users', { id: formOwner.id, password: formOwnerHash })
       await page.getByText(/This reset link is invalid, already used, or expired/).waitFor()
       assert.isNotNull(await User.verifyCredentials(user.email, 'OldPassword123!'))
       assert.deepEqual(
-        await db
+        await database
           .from('password_reset_tokens')
           .where('tokenable_id', user.id)
           .where('hash', expiredHash)
@@ -254,7 +250,7 @@ test.group('native password reset journeys', (group) => {
         expiredProof
       )
       assert.deepEqual(
-        await db
+        await database
           .from('password_reset_tokens')
           .where('tokenable_id', formOwner.id)
           .where('hash', validHash)
@@ -268,6 +264,7 @@ test.group('native password reset journeys', (group) => {
   test('a mismatched reset submission clears password fields and preserves the current password', async ({
     browser,
     assert,
+    db,
   }) => {
     accountKitNotifications.clear()
     const user = await User.create({
@@ -277,8 +274,11 @@ test.group('native password reset journeys', (group) => {
       emailVerifiedAt: DateTime.now(),
       unverifiedEmail: null,
     })
-    const originalHash = (await db.from('users').select('password').where('id', user.id).first())!
-      .password
+    const originalHash = (await database
+      .from('users')
+      .select('password')
+      .where('id', user.id)
+      .first())!.password
     const context = await browser.newContext({ baseURL: origin, javaScriptEnabled: false })
     try {
       const requester = await context.visit('/forgot-password')
@@ -291,12 +291,12 @@ test.group('native password reset journeys', (group) => {
         .waitFor()
       const token = accountKitNotifications.tokenFor('passwordResetProvision', user.email)
       const proofHash = createHash('sha256').update(token).digest('hex')
-      const expectedProof = await db
+      await db.assertHas('password_reset_tokens', { tokenable_id: user.id, hash: proofHash })
+      const expectedProof = await database
         .from('password_reset_tokens')
         .where('tokenable_id', user.id)
         .where('hash', proofHash)
-        .first()
-      assert.isNotNull(expectedProof)
+        .firstOrFail()
       await requester.goto('/login')
       await requester.getByLabel('Email').fill(user.email)
       await requester.getByLabel('Password').fill('OldPassword123!')
@@ -307,7 +307,7 @@ test.group('native password reset journeys', (group) => {
         assert.equal(response.status(), 200)
         assert.equal(new URL(response.url()).pathname, '/dashboard')
         assert.deepEqual(
-          await db
+          await database
             .from('password_reset_tokens')
             .where('tokenable_id', user.id)
             .where('hash', proofHash)
@@ -326,17 +326,14 @@ test.group('native password reset journeys', (group) => {
       assert.equal(await requester.getByLabel('New password').inputValue(), '')
       assert.equal(await requester.getByLabel('Confirm password').inputValue(), '')
       assert.isNotNull(await User.verifyCredentials(user.email, 'OldPassword123!'))
-      assert.equal(
-        (await db.from('users').select('password').where('id', user.id).first())!.password,
-        originalHash
-      )
+      await db.assertHas('users', { id: user.id, password: originalHash })
       await assertPreserved()
       await requester.getByLabel('New password').fill('ReplacementPass123!')
       await requester.getByLabel('Confirm password').fill('ReplacementPass123!')
       await requester.getByRole('button', { name: 'Reset password' }).click()
       await requester.getByRole('heading', { name: 'Sign in' }).waitFor()
       assert.isNotNull(await User.verifyCredentials(user.email, 'ReplacementPass123!'))
-      assert.notExists(await db.from('password_reset_tokens').where('hash', proofHash).first())
+      await db.assertMissing('password_reset_tokens', { hash: proofHash })
     } finally {
       await context.close()
     }
@@ -345,6 +342,7 @@ test.group('native password reset journeys', (group) => {
   test('requesting a replacement reset link invalidates the first without changing credentials', async ({
     visit,
     assert,
+    db,
   }) => {
     accountKitNotifications.clear()
     const user = await User.create({
@@ -354,8 +352,11 @@ test.group('native password reset journeys', (group) => {
       emailVerifiedAt: DateTime.now(),
       unverifiedEmail: null,
     })
-    const originalHash = (await db.from('users').select('password').where('id', user.id).first())!
-      .password
+    const originalHash = (await database
+      .from('users')
+      .select('password')
+      .where('id', user.id)
+      .first())!.password
     const page = await visit('/forgot-password')
     await page.getByLabel('Email').fill(user.email)
     await page.getByRole('button', { name: 'Send reset link' }).click()
@@ -384,12 +385,12 @@ test.group('native password reset journeys', (group) => {
     )
     const replacementToken = accountKitNotifications.tokenFor('passwordResetProvision', user.email)
     const proofHash = createHash('sha256').update(replacementToken).digest('hex')
-    const expectedProof = await db
+    await db.assertHas('password_reset_tokens', { tokenable_id: user.id, hash: proofHash })
+    const expectedProof = await database
       .from('password_reset_tokens')
       .where('tokenable_id', user.id)
       .where('hash', proofHash)
-      .first()
-    assert.isNotNull(expectedProof)
+      .firstOrFail()
     await page.goto('/login')
     await page.getByLabel('Email').fill(user.email)
     await page.getByLabel('Password').fill('OldPassword123!')
@@ -400,7 +401,7 @@ test.group('native password reset journeys', (group) => {
       assert.equal(response.status(), 200)
       assert.equal(new URL(response.url()).pathname, '/dashboard')
       assert.deepEqual(
-        await db
+        await database
           .from('password_reset_tokens')
           .where('tokenable_id', user.id)
           .where('hash', proofHash)
@@ -425,10 +426,7 @@ test.group('native password reset journeys', (group) => {
     await page.getByRole('button', { name: 'Reset password' }).click()
     await page.getByText(/This reset link is invalid, already used, or expired/).waitFor()
     assert.isNotNull(await User.verifyCredentials(user.email, 'OldPassword123!'))
-    assert.equal(
-      (await db.from('users').select('password').where('id', user.id).first())!.password,
-      originalHash
-    )
+    await db.assertHas('users', { id: user.id, password: originalHash })
     await assertPreserved()
   })
 })
