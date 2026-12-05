@@ -1,4 +1,15 @@
-import type { SetupChoices, SetupFileChange, SetupInspection } from './types.ts'
+import {
+  unverifiedActionNames,
+  type SetupChoices,
+  type SetupFileChange,
+  type SetupInspection,
+} from './types.ts'
+import {
+  hasValidOwnedFileMarker,
+  parseOwnedFileMarker,
+  stampOwnedFile,
+  stripOwnedFileMarker,
+} from './owned_file_marker.ts'
 
 export { generateEnvironmentTemplate } from './generated_sources.ts'
 export { migrationContent, requireMigrationTemplatePath } from './migration_source.ts'
@@ -9,14 +20,24 @@ export const savedSetupChoicesPath = 'config/account_kit_setup.json'
 export const pendingSetupChoicesPath = 'config/account_kit_setup.pending.json'
 
 /**
- * The persisted form of the saved and pending choices files. The default completion mode is
- * omitted so Account Kit 0.16.0, which rejects that field, can still read the file.
+ * The canonical form of setup choices used for persistence and equality checks. The default
+ * completion mode is omitted so Account Kit 0.16.0, which rejects that field, can still read the
+ * file, and `policy.unverifiedActions` always lists all three actions because 0.16.0 requires the
+ * key while newer versions no longer allow customizing a subset.
  */
-export function serializeSetupChoices(choices: SetupChoices): string {
-  const policy = { ...choices.policy }
+export function canonicalizeSetupChoices(choices: SetupChoices): SetupChoices {
+  const policy = {
+    ...choices.policy,
+    unverifiedActions: [...unverifiedActionNames],
+  }
   if (policy.emailVerificationCompletionMode === 'set-password')
     delete policy.emailVerificationCompletionMode
-  return `${JSON.stringify({ ...choices, policy }, null, 2)}\n`
+  return { ...choices, policy }
+}
+
+/** The persisted form of the saved and pending choices files. */
+export function serializeSetupChoices(choices: SetupChoices): string {
+  return `${JSON.stringify(canonicalizeSetupChoices(choices), null, 2)}\n`
 }
 
 export function addChange(
@@ -43,19 +64,30 @@ export function recordOwnedChange(
   oldGenerated: string | null,
   reason: string
 ) {
+  const stamped = stampOwnedFile(path, content)
   const existing = state.files[path]
+  let action: SetupFileChange['action']
+  if (existing === undefined) {
+    action = 'create'
+  } else if (existing === stamped) {
+    action = 'unchanged'
+  } else if (hasValidOwnedFileMarker(path, existing)) {
+    action = 'update'
+  } else if (parseOwnedFileMarker(path, existing) !== null) {
+    action = 'conflict'
+  } else if (
+    existing === stripOwnedFileMarker(path, stamped) ||
+    (oldGenerated !== null && existing === stripOwnedFileMarker(path, oldGenerated))
+  ) {
+    action = 'update'
+  } else {
+    action = 'conflict'
+  }
   changes.push({
     path,
-    action:
-      existing === undefined
-        ? 'create'
-        : existing === content
-          ? 'unchanged'
-          : oldGenerated !== null && existing === oldGenerated
-            ? 'update'
-            : 'conflict',
+    action,
     expected: existing,
-    content,
+    content: stamped,
     reason,
   })
 }

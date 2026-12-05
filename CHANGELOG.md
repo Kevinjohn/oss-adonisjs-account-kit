@@ -16,6 +16,10 @@
 
 ### Changed
 
+- Normalise `NODE_ENV` case-insensitively in the generated `config/session.ts` memory-store guard so `'prod'` and `'production'` (matching AdonisJS `app.nodeEnvironment`) both reject the memory store. Setup still recognises unedited, unmarked wrappers from 0.16.0 and earlier and updates them to the new guard with an ownership marker.
+- Stamp each setup-owned whole file and the marked `config/session.ts` block with a leading `account-kit:owned sha256=<digest>` comment covering its path and body, so setup recognises unedited files from earlier versions and updates them cleanly instead of reporting conflicts when templates change. Unmarked files from earlier versions fall back to matching the unmarked generator output and receive the marker on the next update.
+- Include private signup's `{ message }` body and `ManagedCommittedSuccess` (`{ committed: true }`) for every non-GET write and `auth.oauth.callback` in `ManagedSuccessBodies`, and include field rule-violation (`{ field, rule, message }`), JSON:API `source.pointer`, and `committed?: true` shapes in `ManagedErrorBody`.
+- Export `TokenId` for access-token row identifiers (`ManagedTokenCredential.identifier`, `CurrentAccountInput.tokenId`, and `keepCurrent.tokenId`) instead of reusing `UserId`.
 - Apply the configured `sessionManagement.idleExpiry` to existing browser sign-ins immediately. Access checks, `authentication.sessions.list`, `accountData.export`, `maintenance.prune`, `maintenance.pruneWithStatus` and `account-kit:prune` now use the earlier of the stored `expires_at` and `last_seen_at + idleExpiry`, then clamp by `absoluteExpiry`.
 - `account-kit:setup` reports `#database/schema` resolution and `BaseModel` origin or inheritance diagnostics under `user.model` instead of `user.connection`. Explicit model connection overrides and legacy `user.connection` fields still report `user.connection`.
 - `account-kit:doctor` now fails (exits 1) when `users.password` is `NOT NULL` and email-first signup (`registration` and `emailVerification` in `'set-password'` mode with registration not `'closed'`) is enabled, not only when social registration is enabled.

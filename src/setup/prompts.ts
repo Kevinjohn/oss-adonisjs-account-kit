@@ -126,10 +126,10 @@ export async function collectSetupChoices(
   const verificationEnabled = choices.features.includes('emailVerification')
   if (!verificationEnabled) {
     choices.policy.verificationRequired = false
-    choices.policy.unverifiedActions = []
     if (choices.policy.emailVerificationCompletionMode === 'confirm-only')
       delete choices.policy.emailVerificationCompletionMode
   }
+  choices.policy.unverifiedActions = [...unverifiedActionNames]
   let routes: RouteSelection
   if (choices.mode === 'services') {
     choices.managed = []
@@ -375,14 +375,6 @@ export async function collectSetupChoices(
     choices.policy.verificationRequired = await promptForConfirmation(
       'Require verified email for account access? (yes/no)',
       choices.policy.verificationRequired
-    )
-    const unverifiedActions = await ask(
-      `Allowed actions before verification (logout,verificationResend,passwordReset; current: ${choices.policy.unverifiedActions.join(', ')})`
-    )
-    choices.policy.unverifiedActions = requireSelectedOptions(
-      unverifiedActions.trim() || choices.policy.unverifiedActions.join(','),
-      'policy.unverifiedActions',
-      unverifiedActionNames
     )
     const currentCompletionMode = choices.policy.emailVerificationCompletionMode ?? 'set-password'
     const completionModeAnswer = await ask(

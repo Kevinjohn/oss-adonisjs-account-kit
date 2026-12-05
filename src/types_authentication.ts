@@ -1,4 +1,4 @@
-import type { Trx, UserId, AccountUser, ThrottleBudget } from './types.ts'
+import type { Trx, TokenId, UserId, AccountUser, ThrottleBudget } from './types.ts'
 
 /**
  * Signs people in through an existing AdonisJS Auth guard.
@@ -134,7 +134,7 @@ export interface CurrentAccountInput {
   /** Mandatory for session guards, even when the current database stamp is null. */
   revision?: string | null
   /** Trusted identifier from the authenticated access-token guard. Mandatory for token guards. */
-  tokenId?: UserId
+  tokenId?: TokenId
   /**
    * Session sign-in handle the guard stored at login. Mandatory for session guards with
    * `sessionManagement`; when present it is checked against its sign-in record even with the

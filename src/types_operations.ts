@@ -1,4 +1,4 @@
-import type { UserId, AccountUser, Invitation, Trx } from './types.ts'
+import type { TokenId, UserId, AccountUser, Invitation, Trx } from './types.ts'
 
 /**
  * Input for `registration.register`. `registrationData` is untrusted and goes through
@@ -238,9 +238,11 @@ export interface ChangePasswordInput {
   contextWords?: readonly string[]
   /**
    * The caller's own sign-in, from `authentication.current` input, to keep while every other one
-   * ends. A handle or id that matches nothing ends every sign-in.
+   * ends. Token deletion is scoped to `actorId` and the configured `authentication.tokenType`, so
+   * a `tokenId` belonging to another account or swapped with a `userId` cannot keep or affect
+   * another account's token. A handle or id that matches nothing ends every sign-in.
    */
-  keepCurrent?: { sessionHandle?: string; tokenId?: UserId }
+  keepCurrent?: { sessionHandle?: string; tokenId?: TokenId }
 }
 
 /**
@@ -275,9 +277,11 @@ export interface UpdateProfileInput {
   registrationData?: unknown
   /**
    * The caller's own sign-in, from `authentication.current` input. A new address on an account
-   * that is not yet active ends every other sign-in and keeps this one.
+   * that is not yet active ends every other sign-in and keeps this one. Token deletion is scoped
+   * to `actorId` and the configured `authentication.tokenType`, so a `tokenId` belonging to
+   * another account or swapped with a `userId` cannot keep or affect another account's token.
    */
-  keepCurrent?: { sessionHandle?: string; tokenId?: UserId }
+  keepCurrent?: { sessionHandle?: string; tokenId?: TokenId }
 }
 
 /** Updated account fields. A kept sign-in receives the revision committed by an address correction. */

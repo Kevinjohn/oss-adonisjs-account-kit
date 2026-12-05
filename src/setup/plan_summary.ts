@@ -8,6 +8,7 @@ import type {
   SetupDiagnostic,
 } from './types.ts'
 import { hasEmailFlow } from './shared.ts'
+import { canonicalizeSetupChoices } from './changes.ts'
 import { socialProviderLabels } from '../social_providers.ts'
 
 export function planSummary({
@@ -82,7 +83,12 @@ export function planSummary({
     preview: options.apply !== true,
     changes,
     diagnostics,
-    differences: state.existingChoices ? listChangedFields(state.existingChoices, choices) : [],
+    differences: state.existingChoices
+      ? listChangedFields(
+          canonicalizeSetupChoices(state.existingChoices),
+          canonicalizeSetupChoices(choices)
+        )
+      : [],
     retirementImpact: options.retirementImpact ?? null,
     prerequisites,
     endpoints: [...new Set(endpoints)],

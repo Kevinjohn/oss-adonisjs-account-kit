@@ -97,7 +97,6 @@ test.group('setup prompt values', () => {
     ['mail.integration', 'Delivery integration'],
     ['mail.delivery', 'Delivery guarantee'],
     ['policy.registration', 'Registration policy'],
-    ['policy.unverifiedActions', 'Allowed actions before verification'],
     ['policy.emailVerificationCompletionMode', 'Email verification completion mode'],
   ] as const) {
     test(`rejects an invalid nonempty ${field} answer`, async ({ assert }) => {
@@ -376,7 +375,11 @@ test.group('setup prompt values', () => {
     assert.equal(choices.policy.registration, 'closed')
     assert.deepEqual(choices.policy.registrationFields, [])
     assert.isFalse(choices.policy.verificationRequired)
-    assert.deepEqual(choices.policy.unverifiedActions, [])
+    assert.deepEqual(choices.policy.unverifiedActions, [
+      'logout',
+      'verificationResend',
+      'passwordReset',
+    ])
     assert.equal(choices.policy.invitationPermissionHook, false)
     assert.equal(choices.social.status, 'not-applicable')
     assert.isFalse(questions.some((question) => question.startsWith('Registration policy')))
@@ -620,6 +623,64 @@ test.group('setup prompt values', () => {
       disabledWithDefault
     )
     delete disabledWithDefault.policy.emailVerificationCompletionMode
+    disabledWithDefault.policy.unverifiedActions = ['logout', 'verificationResend', 'passwordReset']
     assert.deepEqual(replayedDisabled, disabledWithDefault)
+  })
+
+  test('interview omits unverifiedActions prompt and turning verification off to on completes', async ({
+    assert,
+  }) => {
+    const firstRunQuestions: string[] = []
+    const firstRun = await collectSetupChoices(
+      async (question) => {
+        firstRunQuestions.push(question)
+        return ''
+      },
+      () => {}
+    )
+    assert.isFalse(
+      firstRunQuestions.some((question) =>
+        question.startsWith('Allowed actions before verification')
+      )
+    )
+    assert.deepEqual(firstRun.policy.unverifiedActions, [
+      'logout',
+      'verificationResend',
+      'passwordReset',
+    ])
+
+    // Saved choices from an older run with verification disabled and empty unverifiedActions
+    // complete cleanly when re-enabling email verification without prompting for unverifiedActions.
+    const saved = buildDefaultSetupChoices()
+    saved.features = ['authentication']
+    saved.managed = ['authentication']
+    saved.policy.registration = 'closed'
+    saved.policy.verificationRequired = false
+    saved.policy.unverifiedActions = []
+
+    const questions: string[] = []
+    const answers: Record<string, string> = {
+      'Enabled services': 'authentication,emailVerification',
+      'Managed endpoint groups': 'authentication,emailVerification',
+      'Require verified email for account access?': 'yes',
+    }
+    const updated = await collectFromSavedChoices(
+      async (question) => {
+        questions.push(question)
+        return Object.entries(answers).find(([prefix]) => question.startsWith(prefix))?.[1] ?? ''
+      },
+      () => {},
+      saved
+    )
+    assert.isFalse(
+      questions.some((question) => question.startsWith('Allowed actions before verification'))
+    )
+    assert.isTrue(updated.policy.verificationRequired)
+    assert.deepEqual(updated.policy.unverifiedActions, [
+      'logout',
+      'verificationResend',
+      'passwordReset',
+    ])
+    assert.deepEqual(requireSetupChoices(updated), updated)
   })
 })
