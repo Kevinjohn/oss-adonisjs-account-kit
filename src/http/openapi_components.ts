@@ -68,7 +68,10 @@ export function buildSharedSchemas(): Record<string, JsonSchema> {
       errors: {
         type: 'array',
         minItems: 1,
-        items: closed({ code: string(), message: string(), field: string() }, ['code', 'message']),
+        items: closed(
+          { code: string(), message: string(), committed: constant(true), field: string() },
+          ['code', 'message']
+        ),
       },
     }),
     ValidationErrorBody: closed({
@@ -93,7 +96,10 @@ export function buildSharedSchemas(): Record<string, JsonSchema> {
         minItems: 1,
         items: {
           oneOf: [
-            closed({ code: string(), title: string() }),
+            closed({ code: string(), title: string(), committed: constant(true) }, [
+              'code',
+              'title',
+            ]),
             closed(
               {
                 code: string(),
