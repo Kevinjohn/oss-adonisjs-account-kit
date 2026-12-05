@@ -165,16 +165,6 @@ export function addAccountSettingsDiagnostics(
       'features',
       'Registration requires the email verification service'
     )
-  if (choices.policy.verificationRequired) {
-    for (const action of unverifiedActionNames) {
-      if (!choices.policy.unverifiedActions.includes(action))
-        addSetupDiagnostic(
-          diagnostics,
-          'policy.unverifiedActions',
-          `${action} must remain available to unverified accounts`
-        )
-    }
-  }
   if (choices.policy.unverifiedActions.some((action) => !unverifiedActionNames.includes(action)))
     addSetupDiagnostic(diagnostics, 'policy.unverifiedActions', 'Unsupported limited action')
 }

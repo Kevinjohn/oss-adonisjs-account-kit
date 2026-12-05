@@ -631,4 +631,30 @@ test.group('setup choice validation', (group) => {
       assert.deepEqual(await advice(), [])
     })
   })
+
+  test('accepts any valid unverifiedActions subset when verification is required and rejects unsupported entries', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      choices.policy.verificationRequired = true
+      choices.policy.unverifiedActions = ['logout']
+      const plan = await planSetup(choices, state)
+      assert.isFalse(plan.diagnostics.some(({ field }) => field === 'policy.unverifiedActions'))
+      const written = plan.changes.find(({ path }) => path === 'config/account_kit_setup.json')
+      assert.deepEqual(JSON.parse(written!.content).policy.unverifiedActions, [
+        'logout',
+        'verificationResend',
+        'passwordReset',
+      ])
+
+      choices.policy.unverifiedActions = ['unknownAction' as never]
+      const invalid = await planSetup(choices, state)
+      assert.isTrue(
+        invalid.diagnostics.some(
+          ({ field, message }) =>
+            field === 'policy.unverifiedActions' && message === 'Unsupported limited action'
+        )
+      )
+    })
+  })
 })
