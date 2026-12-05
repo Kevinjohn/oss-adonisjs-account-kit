@@ -9,8 +9,11 @@ import {
 } from '@kevinjohn/adonisjs-account-kit'
 
 const appUrl = env.get('APP_URL').endsWith('/') ? env.get('APP_URL') : env.get('APP_URL') + '/'
-const link = (path: string) => (token: string) =>
-  new URL(`api/auth/${path}/${encodeURIComponent(token)}`, appUrl).toString()
+const link = (path: string) => (token: string) => {
+  const url = new URL(`api/auth/${path}`, appUrl)
+  url.hash = new URLSearchParams({ token }).toString()
+  return url.toString()
+}
 
 export default defineConfig({
   users: createLucidAdapter(async () => (await import('#models/user')).default),

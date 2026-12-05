@@ -13,9 +13,18 @@ export interface ActionUrlOptions {
   /** The frontend URL the links point at, including any base path. */
   appFrontendUrl: string
   /**
-   * The relative page path for each kind of link, such as `reset-password`. The token is appended.
+   * The relative page path for each kind of link, such as `reset-password`.
+   * By default the token is placed in the URL fragment (`#token=...`) so browsers do not send it
+   * in the initial request URL. Set `tokenPlacement: 'path'` only for server-rendered pages that
+   * cannot read fragments and redact proof paths at every logging layer.
    */
   destinations: Partial<Record<keyof UrlCallbacks, string>>
+  /**
+   * Where to place the one-time proof token in generated action links. Defaults to `'fragment'`
+   * (`<destination>#token=<token>`), keeping the bearer out of HTTP request targets (ASVS V14.2.1).
+   * Use `'path'` (`<destination>/<token>`) only for server-rendered landing routes with log redaction.
+   */
+  tokenPlacement?: 'fragment' | 'path'
   /** In production, origins must be HTTPS; HTTP is allowed only for loopback in development. */
   environment: 'development' | 'test' | 'production'
 }

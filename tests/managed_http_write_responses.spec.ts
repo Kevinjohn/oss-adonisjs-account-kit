@@ -304,12 +304,12 @@ test.group('managed HTTP dispatch', () => {
       },
     })
     for (const [path, status] of [
-      ['POST /api/v1/auth/invitations/:token', 201],
-      ['POST /api/v1/auth/email-change/:token', 200],
+      ['POST /api/v1/auth/invitations/accept', 201],
+      ['POST /api/v1/auth/email-change/complete', 200],
       ['PATCH /api/v1/account/profile', 200],
     ] as const) {
       const diagnostics: unknown[] = []
-      const ctx = context({ token: 'secret-proof' })
+      const ctx = context()
       Object.assign(ctx, {
         logger: { warn: (data: unknown) => diagnostics.push(data) },
       })

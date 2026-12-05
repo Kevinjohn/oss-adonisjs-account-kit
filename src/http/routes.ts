@@ -47,8 +47,8 @@ const definitions: readonly (Omit<ManagedRoute, 'path'> & { suffix: string })[] 
   {
     name: 'auth.passwordReset.inspect',
     capability: 'passwordReset',
-    method: 'GET',
-    suffix: 'auth/password-reset/:token',
+    method: 'POST',
+    suffix: 'auth/password-reset/inspect',
     access: 'public',
     proof: true,
     proofKind: 'password',
@@ -57,7 +57,7 @@ const definitions: readonly (Omit<ManagedRoute, 'path'> & { suffix: string })[] 
     name: 'auth.passwordReset.complete',
     capability: 'passwordReset',
     method: 'POST',
-    suffix: 'auth/password-reset/:token',
+    suffix: 'auth/password-reset/complete',
     access: 'public',
     proof: true,
     proofKind: 'password',
@@ -72,8 +72,8 @@ const definitions: readonly (Omit<ManagedRoute, 'path'> & { suffix: string })[] 
   {
     name: 'auth.magicLink.inspect',
     capability: 'magicLinkLogin',
-    method: 'GET',
-    suffix: 'auth/magic-link/:token',
+    method: 'POST',
+    suffix: 'auth/magic-link/inspect',
     access: 'public',
     proof: true,
     proofKind: 'magicLink',
@@ -82,7 +82,7 @@ const definitions: readonly (Omit<ManagedRoute, 'path'> & { suffix: string })[] 
     name: 'auth.magicLink.complete',
     capability: 'magicLinkLogin',
     method: 'POST',
-    suffix: 'auth/magic-link/:token',
+    suffix: 'auth/magic-link/complete',
     access: 'public',
     proof: true,
     proofKind: 'magicLink',
@@ -90,8 +90,8 @@ const definitions: readonly (Omit<ManagedRoute, 'path'> & { suffix: string })[] 
   {
     name: 'auth.emailVerification.inspect',
     capability: 'emailVerification',
-    method: 'GET',
-    suffix: 'auth/email-verification/:token',
+    method: 'POST',
+    suffix: 'auth/email-verification/inspect',
     access: 'public',
     proof: true,
     proofKind: 'email',
@@ -100,7 +100,7 @@ const definitions: readonly (Omit<ManagedRoute, 'path'> & { suffix: string })[] 
     name: 'auth.emailVerification.complete',
     capability: 'emailVerification',
     method: 'POST',
-    suffix: 'auth/email-verification/:token',
+    suffix: 'auth/email-verification/complete',
     access: 'public',
     proof: true,
     proofKind: 'email',
@@ -108,8 +108,8 @@ const definitions: readonly (Omit<ManagedRoute, 'path'> & { suffix: string })[] 
   {
     name: 'auth.invitation.inspect',
     capability: 'invitations',
-    method: 'GET',
-    suffix: 'auth/invitations/:token',
+    method: 'POST',
+    suffix: 'auth/invitations/inspect',
     access: 'public',
     proof: true,
     proofKind: 'invitation',
@@ -118,7 +118,7 @@ const definitions: readonly (Omit<ManagedRoute, 'path'> & { suffix: string })[] 
     name: 'auth.invitation.accept',
     capability: 'invitations',
     method: 'POST',
-    suffix: 'auth/invitations/:token',
+    suffix: 'auth/invitations/accept',
     access: 'public',
     proof: true,
     proofKind: 'invitation',
@@ -126,8 +126,8 @@ const definitions: readonly (Omit<ManagedRoute, 'path'> & { suffix: string })[] 
   {
     name: 'auth.emailChange.inspect',
     capability: 'emailPasswordManagement',
-    method: 'GET',
-    suffix: 'auth/email-change/:token',
+    method: 'POST',
+    suffix: 'auth/email-change/inspect',
     access: 'public',
     proof: true,
     proofKind: 'email',
@@ -136,7 +136,7 @@ const definitions: readonly (Omit<ManagedRoute, 'path'> & { suffix: string })[] 
     name: 'auth.emailChange.complete',
     capability: 'emailPasswordManagement',
     method: 'POST',
-    suffix: 'auth/email-change/:token',
+    suffix: 'auth/email-change/complete',
     access: 'public',
     proof: true,
     proofKind: 'email',
@@ -334,6 +334,7 @@ const definitions: readonly (Omit<ManagedRoute, 'path'> & { suffix: string })[] 
  * OpenAPI generator both read this rule.
  */
 export function answersCommittedFailure(route: Pick<ManagedRoute, 'method' | 'name'>): boolean {
+  if (route.name.endsWith('.inspect')) return false
   return route.method !== 'GET' || route.name === 'auth.oauth.callback'
 }
 

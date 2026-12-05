@@ -29,8 +29,13 @@ test.group('captureNotifications', (group) => {
     assert.isUndefined(mail.messages[1].token)
   })
 
-  test('reads a token query value and reports a missing token', async ({ assert }) => {
+  test('reads a token fragment or query value and reports a missing token', async ({ assert }) => {
     const mail = captureNotifications()
+    await mail.notify.passwordResetProvision(
+      { email: 'frag@example.test' } as never,
+      'https://example.test/reset-password#token=frag%2Ftoken'
+    )
+    assert.equal(mail.tokenFor('passwordResetProvision', 'frag@example.test'), 'frag/token')
     await mail.notify.invitationProvision(
       { email: 'guest@example.test' } as never,
       'https://example.test/accept?token=abc%2Fdef'

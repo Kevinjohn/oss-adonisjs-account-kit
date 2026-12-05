@@ -118,8 +118,15 @@ export interface ManagedExtensions {
   }
   /** Replaces the invitation acceptance body validator. */
   invitationAcceptance?: {
-    /** HTTP schema for the acceptance body; the token comes from the path. */
-    validate(context: HttpContext): Promise<{ password: string; registrationData?: unknown }>
+    /**
+     * HTTP schema for the acceptance body. Validate against `request.body()` so the bearer token
+     * is never accepted from query parameters.
+     */
+    validate(context: HttpContext): Promise<{
+      token: string
+      password: string
+      registrationData?: unknown
+    }>
   }
   /** Replaces the profile update body validator. */
   profile?: {

@@ -97,10 +97,10 @@ test.group('early managed proof headers', () => {
     })
 
     for (const [method, url, protect] of [
-      ['POST', '/account/auth/password-reset/proof?ignored=true', true],
-      ['GET', '/account/auth/password-reset/proof', false],
-      ['HEAD', '/account/auth/password-reset/proof', false],
-      ['HEAD', '/account/auth/email-verification/proof', true],
+      ['POST', '/account/auth/password-reset/complete?ignored=true', true],
+      ['POST', '/account/auth/password-reset/inspect', false],
+      ['GET', '/account/auth/password-reset/inspect', false],
+      ['POST', '/account/auth/email-verification/inspect', true],
       ['POST', '/account/auth/login', false],
     ] as const) {
       const context = new HttpContextFactory().merge({ method, url }).create()
@@ -129,23 +129,30 @@ test.group('early managed proof headers', () => {
       strategy: 'session',
       enabled: ['passwordReset', 'emailVerification', 'emailPasswordManagement', 'invitations'],
     })
-    for (const suffix of ['password-reset', 'email-verification', 'email-change', 'invitations']) {
-      for (const method of ['GET', 'HEAD', 'POST']) {
-        const headers: Record<string, string> = {}
-        const context = {
-          request: { method: () => method, url: () => `/api/v1/auth/${suffix}/secret-proof` },
-          response: { header: (name: string, value: string) => (headers[name] = value) },
-        } as never
-        await assert.rejects(() =>
-          early.handle(context, async () => {
-            throw new Error('parser or Shield rejected request')
-          })
-        )
-        assert.deepEqual(headers, {
-          'Cache-Control': 'no-store',
-          'Referrer-Policy': 'no-referrer',
+    for (const path of [
+      '/api/v1/auth/password-reset/inspect',
+      '/api/v1/auth/password-reset/complete',
+      '/api/v1/auth/email-verification/inspect',
+      '/api/v1/auth/email-verification/complete',
+      '/api/v1/auth/email-change/inspect',
+      '/api/v1/auth/email-change/complete',
+      '/api/v1/auth/invitations/inspect',
+      '/api/v1/auth/invitations/accept',
+    ]) {
+      const headers: Record<string, string> = {}
+      const context = {
+        request: { method: () => 'POST', url: () => path },
+        response: { header: (name: string, value: string) => (headers[name] = value) },
+      } as never
+      await assert.rejects(() =>
+        early.handle(context, async () => {
+          throw new Error('parser or Shield rejected request')
         })
-      }
+      )
+      assert.deepEqual(headers, {
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+      })
     }
   })
 
@@ -157,8 +164,8 @@ test.group('early managed proof headers', () => {
       except: ['auth.passwordReset.inspect'],
     })
     for (const [method, path, expected] of [
-      ['GET', '/api/v1/auth/password-reset/proof', false],
-      ['POST', '/api/v1/auth/password-reset/proof', true],
+      ['POST', '/api/v1/auth/password-reset/inspect', false],
+      ['POST', '/api/v1/auth/password-reset/complete', true],
       ['POST', '/api/v1/auth/login', false],
     ] as const) {
       const headers: Record<string, string> = {}

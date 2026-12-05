@@ -73,9 +73,12 @@ function mount(
     Object.assign(ctx.request, {
       csrfToken: 'csrf-token',
       header: (name: string) => (name.toLowerCase() === 'accept' ? input.accept : undefined),
+      body: () => body,
       input: (name: string) => body[name],
-      validateUsing: (validator: { validate(data: unknown): Promise<unknown> }) =>
-        validator.validate(body),
+      validateUsing: (
+        validator: { validate(data: unknown): Promise<unknown> },
+        validateOptions?: { data?: unknown }
+      ) => validator.validate(validateOptions?.data ?? body),
     })
     const output = await (routes.get(key) as Handler)(ctx)
     // The response headers ride along, hidden from the body and status comparisons.
@@ -188,15 +191,15 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
     const resetToken = tokenFrom(recorder.calls.at(-1)!.args[1])
     check(
       'auth.passwordReset.inspect',
-      await call('GET /api/v1/auth/password-reset/:token', { params: { token: resetToken } })
+      await call('POST /api/v1/auth/password-reset/inspect', { body: { token: resetToken } })
     )
     for (const accept of [undefined, 'application/vnd.api+json'])
       assert.deepEqual(
         conformance(
           document,
           'auth.passwordReset.inspect',
-          await call('GET /api/v1/auth/password-reset/:token', {
-            params: { token: 'x'.repeat(43) },
+          await call('POST /api/v1/auth/password-reset/inspect', {
+            body: { token: 'x'.repeat(43) },
             accept,
           }),
           accept
@@ -205,9 +208,8 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
       )
     check(
       'auth.passwordReset.complete',
-      await call('POST /api/v1/auth/password-reset/:token', {
-        params: { token: resetToken },
-        body: { password: 'password456', passwordConfirmation: 'password456' },
+      await call('POST /api/v1/auth/password-reset/complete', {
+        body: { token: resetToken, password: 'password456', passwordConfirmation: 'password456' },
       })
     )
     check(
@@ -240,13 +242,16 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
     const invitationToken = tokenFrom(recorder.calls.at(-1)!.args[1])
     check(
       'auth.invitation.inspect',
-      await call('GET /api/v1/auth/invitations/:token', { params: { token: invitationToken } })
+      await call('POST /api/v1/auth/invitations/inspect', { body: { token: invitationToken } })
     )
     check(
       'auth.invitation.accept',
-      await call('POST /api/v1/auth/invitations/:token', {
-        params: { token: invitationToken },
-        body: { password: 'password123', passwordConfirmation: 'password123' },
+      await call('POST /api/v1/auth/invitations/accept', {
+        body: {
+          token: invitationToken,
+          password: 'password123',
+          passwordConfirmation: 'password123',
+        },
       }),
       201
     )
@@ -553,23 +558,25 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
     })
     const token = tokenFrom(recorder.calls[0].args[1])
 
-    const rejectedCtx = context({ token })
+    const rejectedCtx = context()
     Object.assign(rejectedCtx.request, {
       csrfToken: 'proof',
-      input: (key: string) => (key === 'password' ? 'Unexpected123' : undefined),
+      body: () => ({ token, password: 'Unexpected123' }),
+      validateUsing: async () => ({ token }),
     })
-    const rejected = (await routes.get('POST /api/v1/auth/email-verification/:token')!(
+    const rejected = (await routes.get('POST /api/v1/auth/email-verification/complete')!(
       rejectedCtx
     )) as { status: number; body: unknown }
     assert.equal(rejected.status, 422)
     assert.deepEqual(conformance(document, 'auth.emailVerification.complete', rejected), [])
 
-    const okCtx = context({ token })
+    const okCtx = context()
     Object.assign(okCtx.request, {
       csrfToken: 'proof',
-      input: () => undefined,
+      body: () => ({ token }),
+      validateUsing: async () => ({ token }),
     })
-    const ok = (await routes.get('POST /api/v1/auth/email-verification/:token')!(okCtx)) as {
+    const ok = (await routes.get('POST /api/v1/auth/email-verification/complete')!(okCtx)) as {
       status: number
       body: unknown
     }

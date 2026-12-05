@@ -194,7 +194,8 @@ test.group('account-kit:openapi', (group) => {
     const document = JSON.parse(logs()[0].message)
     assert.deepEqual(Object.keys(document.paths), [
       '/accounts/auth/password-reset',
-      '/accounts/auth/password-reset/{token}',
+      '/accounts/auth/password-reset/inspect',
+      '/accounts/auth/password-reset/complete',
     ])
     assert.deepEqual(Object.keys(document.components.securitySchemes), ['bearerToken'])
   })
@@ -245,9 +246,13 @@ test.group('account-kit:openapi', (group) => {
       assert.equal(resolutions, 1)
       const document = JSON.parse(logs()[0].message)
       assert.deepEqual(documentErrors(document), [])
-      const complete = document.paths['/api/v1/auth/email-verification/{token}'].post
+      const complete = document.paths['/api/v1/auth/email-verification/complete'].post
       assert.equal(complete.summary, 'Verify the email address')
-      assert.isUndefined(complete.requestBody)
+      assert.deepEqual(complete.requestBody.content['application/json'].schema.required, ['token'])
+      assert.notProperty(
+        complete.requestBody.content['application/json'].schema.properties,
+        'password'
+      )
       assert.notProperty(complete.responses, '503')
     } finally {
       resolution.resolve = resolve

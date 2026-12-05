@@ -19,10 +19,7 @@ const password = 'hunter2hunter2'
 const shorten = (text: string) =>
   text
     .replace(/(oat_[\w-]{2})[\w.-]{20,}/g, '$1…')
-    .replace(
-      /(\/(?:password-reset|email-verification|invitations|email-change|magic-link)\/)([\w-]{6})[\w-]+/g,
-      '$1$2…'
-    )
+    .replace(/(#token=)([\w-]{6})[\w-]+/g, '$1$2…')
     .replace(/("(?:token|verifier|clientChallenge)":")([\w.-]{6})[\w.-]{10,}"/g, '$1$2…"')
 
 // ---- app process -------------------------------------------------------------------------------
@@ -302,14 +299,16 @@ function skipMail() {
   mailSeen = log.split('\n').filter((line) => line.includes('[account-kit] mail to')).length
 }
 
-/** Prints the mail's subject and link as the dev server log shows them, and returns the link. */
+/** Prints the mail's subject and link as the dev server log shows them, and returns the token. */
 async function showMail(cast: Cast, to: string) {
   const mail = await nextMail(to)
   const [first] = mail.split('\n')
   const link = mail.match(/https?:\/\/\S+/)?.[0]
   cast.print(`\x1b[36m${first.replace('[account-kit] ', '[log] ')}\x1b[0m`, 0.6)
   if (link) cast.print(`\x1b[36m      ${shorten(link)}\x1b[0m`, 0.2)
-  return link ? new URL(link).pathname : undefined
+  if (!link) return undefined
+  const parsed = new URL(link)
+  return new URLSearchParams(parsed.hash.slice(1)).get('token') ?? undefined
 }
 
 // ---- quiet setup -------------------------------------------------------------------------------
@@ -328,8 +327,11 @@ async function verifiedUser(email: string) {
     201
   )
   const mail = await nextMail(email)
-  const path = new URL(mail.match(/https?:\/\/\S+/)![0]).pathname
-  const verified = await curl('POST', path, { body: { password, passwordConfirmation: password } })
+  const link = new URL(mail.match(/https?:\/\/\S+/)![0])
+  const token = new URLSearchParams(link.hash.slice(1)).get('token')
+  const verified = await curl('POST', '/api/auth/email-verification/complete', {
+    body: { token, password, passwordConfirmation: password },
+  })
   if (verified.status >= 300)
     throw new Error(`verification for ${email} returned HTTP ${verified.status}: ${verified.raw}`)
   const login = await curl('POST', '/api/auth/login', { body: { email, password } })

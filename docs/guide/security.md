@@ -140,10 +140,16 @@ See [authentication](authentication.md), [registration](registration.md#choosing
 
 ## Browser and HTTP headers
 
-- **Managed routes** send `Cache-Control: no-store` and `Referrer-Policy: no-referrer` on every
-  proof URL, including requests rejected early by the body parser or CSRF. Pinned by
+- **Managed routes** accept one-time proof tokens only in `POST` JSON request bodies
+  (`.../inspect`, `.../complete`, `.../accept`), never in URL path segments or query parameters
+  (OWASP ASVS V14.2.1), and send `Cache-Control: no-store` and `Referrer-Policy: no-referrer` on
+  every proof endpoint, including requests rejected early by the body parser or CSRF. Pinned by
   `managed_proof_headers.spec.ts`: "protects every selected proof URL even when later middleware
   rejects the request".
+- **`createActionUrls` defaults to URL fragments (`#token=...`)** so emailed landing links keep the
+  one-time bearer out of HTTP request targets. Applications using `tokenPlacement: 'path'` or
+  custom path-parameter proof pages must redact those URLs at every proxy, CDN, access-log,
+  analytics and error-reporting layer.
 - **Your own proof pages** must set `Cache-Control: no-store` and
   `Referrer-Policy: no-referrer` before body parsing, CSRF and routing, so early errors and
   redirects receive the same protection. Package middleware does not automatically protect
@@ -204,10 +210,12 @@ See [authentication](authentication.md), [registration](registration.md#choosing
   client key supplied by the caller or an unverified `X-Forwarded-For` value.
 - **Keep the reset response generic.** Catch `E_ACCOUNT_KIT_DELIVERY` and `E_ACCOUNT_KIT_POST_COMMIT` from
   `passwordReset.request` and return the normal response.
-- **Redact proof URLs.** Links carry bearer tokens in their path. Keep them out of access logs,
-  analytics, error reporting and logged `mail:queueing` payloads. Links printed by
-  `account-kit:invite --print` and `account-kit:reset-link --print` are equally sensitive; keep
-  them out of shell history files and shared terminals.
+- **Protect proof links.** `createActionUrls` defaults to URL fragments (`#token=...`) so
+  browsers do not send one-time bearers in HTTP request targets; keep them out of client analytics,
+  error reporting and logged `mail:queueing` payloads. If you opt into `tokenPlacement: 'path'` or
+  custom path-parameter proof pages, redact proof paths in access, proxy and APM logs as well. Links
+  printed by `account-kit:invite --print` and `account-kit:reset-link --print` are equally
+  sensitive; keep them out of shell history files and shared terminals.
 - **Authorise at the HTTP boundary.** Invitation authorisation callbacks are the package's only
   business authorisation. Route protection, roles and tenancy belong to the application.
 - **Validate request shape and confirmations.** Account Kit enforces its password policy on new

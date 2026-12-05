@@ -8,25 +8,29 @@ import {
   invitationAcceptValidator,
   invitationListValidator,
   invitationSendValidator,
+  proofTokenValidator,
 } from './validators.ts'
 
 export const invitationHandlers = {
   'auth.invitation.inspect': async ({ context, kit, options }) => {
-    const preview = await kit.invitations.inspect({ token: context.params.token })
+    const { token } = await context.request.validateUsing(proofTokenValidator, {
+      data: context.request.body(),
+    })
+    const preview = await kit.invitations.inspect({ token })
     return preview
       ? context.response.ok(preview)
       : sendInvalidProofResponse(context, 'invitation', options.extensions?.message)
   },
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
   'auth.invitation.accept': async ({ context, kit, options, representIssued }) => {
-    const { request, response, params } = context
+    const { request, response } = context
     const input = options.extensions?.invitationAcceptance
       ? await options.extensions.invitationAcceptance.validate(context)
-      : await request.validateUsing(invitationAcceptValidator)
+      : await request.validateUsing(invitationAcceptValidator, { data: request.body() })
     if (!kit.managedHttp.passwordAllowed(input.password))
       return sendPasswordRulesErrorResponse(context, 'password')
     const user = await kit.invitations.accept({
-      token: params.token,
+      token: input.token,
       password: input.password,
       registrationData: 'registrationData' in input ? input.registrationData : undefined,
     })

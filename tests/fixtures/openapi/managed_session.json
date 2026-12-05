@@ -722,26 +722,39 @@
         }
       }
     },
-    "/api/v1/auth/password-reset/{token}": {
-      "get": {
+    "/api/v1/auth/password-reset/inspect": {
+      "post": {
         "operationId": "auth.passwordReset.inspect",
         "tags": [
           "passwordReset"
         ],
         "summary": "Check a password-reset link",
-        "security": [],
-        "parameters": [
+        "security": [
           {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Link token from the email. Treat as a secret."
+            "sessionCookie": [],
+            "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Link token from the email. Treat as a secret."
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "The link is valid.",
@@ -885,7 +898,9 @@
             }
           }
         }
-      },
+      }
+    },
+    "/api/v1/auth/password-reset/complete": {
       "post": {
         "operationId": "auth.passwordReset.complete",
         "tags": [
@@ -899,18 +914,6 @@
             "csrfToken": []
           }
         ],
-        "parameters": [
-          {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Link token from the email. Treat as a secret."
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -918,6 +921,11 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Link token from the email. Treat as a secret."
+                  },
                   "password": {
                     "type": "string",
                     "minLength": 8,
@@ -929,6 +937,7 @@
                   }
                 },
                 "required": [
+                  "token",
                   "password",
                   "passwordConfirmation"
                 ]
@@ -1272,26 +1281,39 @@
         }
       }
     },
-    "/api/v1/auth/magic-link/{token}": {
-      "get": {
+    "/api/v1/auth/magic-link/inspect": {
+      "post": {
         "operationId": "auth.magicLink.inspect",
         "tags": [
           "magicLinkLogin"
         ],
         "summary": "Check a magic sign-in link without using it",
-        "security": [],
-        "parameters": [
+        "security": [
           {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Link token from the email. Treat as a secret."
+            "sessionCookie": [],
+            "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Link token from the email. Treat as a secret."
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "The stored link exists and is unexpired, and the account email and active state currently match. Completion still checks the verifier and access decision.",
@@ -1435,7 +1457,9 @@
             }
           }
         }
-      },
+      }
+    },
+    "/api/v1/auth/magic-link/complete": {
       "post": {
         "operationId": "auth.magicLink.complete",
         "tags": [
@@ -1449,18 +1473,6 @@
             "csrfToken": []
           }
         ],
-        "parameters": [
-          {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Link token from the email. Treat as a secret."
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1468,12 +1480,19 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Link token from the email. Treat as a secret."
+                  },
                   "verifier": {
                     "type": "string",
                     "description": "Ignored for session guards."
                   }
                 },
-                "required": []
+                "required": [
+                  "token"
+                ]
               }
             }
           }
@@ -1693,26 +1712,39 @@
         }
       }
     },
-    "/api/v1/auth/email-verification/{token}": {
-      "get": {
+    "/api/v1/auth/email-verification/inspect": {
+      "post": {
         "operationId": "auth.emailVerification.inspect",
         "tags": [
           "emailVerification"
         ],
         "summary": "Check an email-verification link",
-        "security": [],
-        "parameters": [
+        "security": [
           {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Link token from the email. Treat as a secret."
+            "sessionCookie": [],
+            "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Link token from the email. Treat as a secret."
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "The link is valid.",
@@ -1856,7 +1888,9 @@
             }
           }
         }
-      },
+      }
+    },
+    "/api/v1/auth/email-verification/complete": {
       "post": {
         "operationId": "auth.emailVerification.complete",
         "tags": [
@@ -1870,18 +1904,6 @@
             "csrfToken": []
           }
         ],
-        "parameters": [
-          {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Link token from the email. Treat as a secret."
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1889,6 +1911,11 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Link token from the email. Treat as a secret."
+                  },
                   "password": {
                     "type": "string",
                     "minLength": 8,
@@ -1900,6 +1927,7 @@
                   }
                 },
                 "required": [
+                  "token",
                   "password",
                   "passwordConfirmation"
                 ]
@@ -2096,26 +2124,39 @@
         }
       }
     },
-    "/api/v1/auth/invitations/{token}": {
-      "get": {
+    "/api/v1/auth/invitations/inspect": {
+      "post": {
         "operationId": "auth.invitation.inspect",
         "tags": [
           "invitations"
         ],
         "summary": "Check an invitation link",
-        "security": [],
-        "parameters": [
+        "security": [
           {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Link token from the email. Treat as a secret."
+            "sessionCookie": [],
+            "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Link token from the email. Treat as a secret."
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "The invitation is valid.",
@@ -2263,7 +2304,9 @@
             }
           }
         }
-      },
+      }
+    },
+    "/api/v1/auth/invitations/accept": {
       "post": {
         "operationId": "auth.invitation.accept",
         "tags": [
@@ -2277,18 +2320,6 @@
             "csrfToken": []
           }
         ],
-        "parameters": [
-          {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Link token from the email. Treat as a secret."
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2296,6 +2327,11 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Link token from the email. Treat as a secret."
+                  },
                   "password": {
                     "type": "string",
                     "minLength": 8,
@@ -2311,6 +2347,7 @@
                   }
                 },
                 "required": [
+                  "token",
                   "password",
                   "passwordConfirmation"
                 ]
@@ -2533,26 +2570,39 @@
         }
       }
     },
-    "/api/v1/auth/email-change/{token}": {
-      "get": {
+    "/api/v1/auth/email-change/inspect": {
+      "post": {
         "operationId": "auth.emailChange.inspect",
         "tags": [
           "emailPasswordManagement"
         ],
         "summary": "Check an email-change link",
-        "security": [],
-        "parameters": [
+        "security": [
           {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Link token from the email. Treat as a secret."
+            "sessionCookie": [],
+            "csrfToken": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Link token from the email. Treat as a secret."
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "The link is valid.",
@@ -2696,7 +2746,9 @@
             }
           }
         }
-      },
+      }
+    },
+    "/api/v1/auth/email-change/complete": {
       "post": {
         "operationId": "auth.emailChange.complete",
         "tags": [
@@ -2709,18 +2761,26 @@
             "csrfToken": []
           }
         ],
-        "parameters": [
-          {
-            "name": "token",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Link token from the email. Treat as a secret."
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Link token from the email. Treat as a secret."
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
           }
-        ],
+        },
         "responses": {
           "200": {
             "description": "Email changed.",

@@ -9,7 +9,11 @@ import {
   reportCommittedFailure,
   translate,
 } from './response_helpers.ts'
-import { magicLinkCompleteValidator, magicLinkRequestValidator } from './validators.ts'
+import {
+  magicLinkCompleteValidator,
+  magicLinkRequestValidator,
+  proofTokenValidator,
+} from './validators.ts'
 import { deriveClientChallenge } from '../client_challenge.ts'
 import {
   resolveMagicLinkVerifier,
@@ -58,21 +62,27 @@ export const magicLinkHandlers = {
       ),
     })
   },
-  'auth.magicLink.inspect': async ({ context, kit, options }) =>
-    (await kit.magicLink.inspect({ token: context.params.token }))
+  'auth.magicLink.inspect': async ({ context, kit, options }) => {
+    const { token } = await context.request.validateUsing(proofTokenValidator, {
+      data: context.request.body(),
+    })
+    return (await kit.magicLink.inspect({ token }))
       ? context.response.ok({ valid: true })
-      : sendInvalidProofResponse(context, 'magicLink', options.extensions?.message),
+      : sendInvalidProofResponse(context, 'magicLink', options.extensions?.message)
+  },
   /** @throws {AggregateError} If work and its transaction or credential cleanup both fail, or multiple cleanup steps fail. */
   'auth.magicLink.complete': async ({ context, kit, options, representIssued }) => {
-    const { request, response, params } = context
-    const input = await request.validateUsing(magicLinkCompleteValidator)
+    const { request, response } = context
+    const input = await request.validateUsing(magicLinkCompleteValidator, {
+      data: request.body(),
+    })
     let verifier = input.verifier
     if (options.guard.strategy === 'session') {
       verifier = readMagicLinkVerifier(requireMagicLinkSession(context))
     }
     if (!verifier) throw new E_ACCOUNT_KIT_INVALID_TOKEN()
     const result = await kit.magicLink.complete(
-      { token: params.token, verifier },
+      { token: input.token, verifier },
       options.guard.forRequest(context)
     )
     return response.ok(await renderIssuedAccountBody({ options, representIssued }, result))

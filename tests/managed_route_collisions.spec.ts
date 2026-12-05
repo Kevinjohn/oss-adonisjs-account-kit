@@ -36,17 +36,21 @@ test.group('managed route plan', () => {
     const selection = {
       prefix: '/api/v1',
       strategy: 'session' as const,
-      enabled: ['passwordReset'] as const,
+      enabled: ['invitations'] as const,
     }
     const existing = [
-      { method: 'GET', path: '/api/v1/auth/password-reset/specific', name: 'application.specific' },
+      {
+        method: 'DELETE',
+        path: '/api/v1/account/invitations/specific',
+        name: 'application.specific',
+      },
     ]
     assert.throws(() => planManagedRoutes(selection, existing), /application\.specific/)
     const managed = planManagedRoutes(selection)
     assert.throws(() => assertManagedRouteCollisions(managed, existing), /application\.specific/)
     assert.doesNotThrow(() =>
       assertManagedRouteCollisions(managed, [
-        { method: 'GET', path: '/api/v1/auth/password-reset/specific/extra' },
+        { method: 'DELETE', path: '/api/v1/account/invitations/specific/extra' },
       ])
     )
   })
@@ -112,19 +116,15 @@ test.group('managed route plan', () => {
       for (const [index, [pattern]] of patterns.entries()) {
         router.route(`/case${index}${pattern}`, ['POST'], () => null)
       }
-      const proofPatterns = [
-        ['/api/v1/auth/password-reset/specific', '/api/v1/auth/password-reset/specific', true],
-        ['/api/v1/auth/password-reset/*', '/api/v1/auth/password-reset/specific', true],
-        ['/api/v1/auth/password-reset/:token-name', '/api/v1/auth/password-reset/specific', true],
-        [
-          '/api/v1/auth/password-reset/:token.json',
-          '/api/v1/auth/password-reset/specific.json',
-          true,
-        ],
-        ['/api/v1/auth/password-reset/specific/*', '/api/v1/auth/password-reset/specific', false],
+      const paramPatterns = [
+        ['/api/v1/account/invitations/specific', '/api/v1/account/invitations/specific', true],
+        ['/api/v1/account/invitations/*', '/api/v1/account/invitations/specific', true],
+        ['/api/v1/account/invitations/:id-name', '/api/v1/account/invitations/specific', true],
+        ['/api/v1/account/invitations/:id.json', '/api/v1/account/invitations/specific.json', true],
+        ['/api/v1/account/invitations/specific/*', '/api/v1/account/invitations/specific', false],
       ] as const
-      for (const [index, [pattern]] of proofPatterns.entries()) {
-        router.route(`/proof${index}${pattern}`, ['POST'], () => null)
+      for (const [index, [pattern]] of paramPatterns.entries()) {
+        router.route(`/param${index}${pattern}`, ['DELETE'], () => null)
       }
       router.commit()
 
@@ -151,27 +151,30 @@ test.group('managed route plan', () => {
       }
       assert.isTrue(Boolean(router.match('/case5/api/v1/x/auth/login', 'POST', false)))
 
-      const proofSelection = {
+      const paramSelection = {
         prefix: '/api/v1',
         strategy: 'session' as const,
-        enabled: ['passwordReset'] as const,
+        enabled: ['invitations'] as const,
       }
-      const managedProof = planManagedRoutes(proofSelection)
-      for (const [index, [pattern, concrete, intersects]] of proofPatterns.entries()) {
-        assert.equal(Boolean(router.match(`/proof${index}${concrete}`, 'POST', false)), intersects)
-        const existing = [{ method: 'POST', path: pattern }]
+      const managedParam = planManagedRoutes(paramSelection)
+      for (const [index, [pattern, concrete, intersects]] of paramPatterns.entries()) {
+        assert.equal(
+          Boolean(router.match(`/param${index}${concrete}`, 'DELETE', false)),
+          intersects
+        )
+        const existing = [{ method: 'DELETE', path: pattern }]
         if (intersects) {
           assert.throws(
-            () => planManagedRoutes(proofSelection, existing),
+            () => planManagedRoutes(paramSelection, existing),
             /Managed route collision/
           )
           assert.throws(
-            () => assertManagedRouteCollisions(managedProof, existing),
+            () => assertManagedRouteCollisions(managedParam, existing),
             /Managed route collision/
           )
         } else {
-          assert.doesNotThrow(() => planManagedRoutes(proofSelection, existing))
-          assert.doesNotThrow(() => assertManagedRouteCollisions(managedProof, existing))
+          assert.doesNotThrow(() => planManagedRoutes(paramSelection, existing))
+          assert.doesNotThrow(() => assertManagedRouteCollisions(managedParam, existing))
         }
       }
     } finally {

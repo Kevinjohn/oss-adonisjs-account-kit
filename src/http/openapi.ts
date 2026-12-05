@@ -1,7 +1,12 @@
 /** Builds an OpenAPI 3.1 document for exactly the managed routes registered on one router. */
 import { managedEndpointSchemas, ref } from './openapi_schemas.ts'
 import { buildSharedSchemas } from './openapi_components.ts'
-import { closed, string } from './openapi_primitives.ts'
+import {
+  buildRequestBodySchema as buildBodySchema,
+  closed,
+  proofToken,
+  string,
+} from './openapi_primitives.ts'
 import type {
   JsonSchema,
   ManagedOpenApiInput,
@@ -53,17 +58,9 @@ function buildPathParameters(route: ManagedRoute, providers: readonly string[]):
     in: 'path',
     required: true,
     schema:
-      name === 'provider'
-        ? ref('SocialProvider')
-        : name === 'id'
-          ? { type: 'string', pattern: '^[1-9][0-9]*$' }
-          : { type: 'string', minLength: 1 },
+      name === 'provider' ? ref('SocialProvider') : { type: 'string', pattern: '^[1-9][0-9]*$' },
     description:
-      name === 'token'
-        ? 'Link token from the email. Treat as a secret.'
-        : name === 'id'
-          ? 'Positive integer identifier.'
-          : `One of: ${providers.join(', ')}.`,
+      name === 'id' ? 'Positive integer identifier.' : `One of: ${providers.join(', ')}.`,
   }))
 }
 
@@ -236,7 +233,12 @@ export function generateManagedOpenApi(input: ManagedOpenApiInput): OpenApiDocum
         ? undefined
         : schemas.description
     const body = confirmOnlyVerification
-      ? undefined
+      ? {
+          required: true,
+          content: {
+            'application/json': { schema: buildBodySchema({ token: proofToken() }, ['token']) },
+          },
+        }
       : buildRequestBodySchema(route, input, requestBodies)
     const parameters = [
       ...buildPathParameters(route, registration.socialProviders),

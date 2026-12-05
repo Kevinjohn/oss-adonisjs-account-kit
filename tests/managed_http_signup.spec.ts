@@ -383,8 +383,8 @@ test.group('managed HTTP dispatch', () => {
       }),
       enabled: ['registration', 'passwordReset'],
     })
-    for (const route of ['POST /api/v1/auth/signup', 'POST /api/v1/auth/password-reset/:token']) {
-      const output = await routes.get(route)!(context({ token: 'proof' }))
+    for (const route of ['POST /api/v1/auth/signup', 'POST /api/v1/auth/password-reset/complete']) {
+      const output = await routes.get(route)!(context())
       assert.deepEqual(output, {
         status: 422,
         body: {
@@ -688,7 +688,7 @@ test.group('managed email-first signup and confirm-only verification', (group) =
     assert.isString(result.body.message)
   })
 
-  test('managed email verification in confirm-only mode accepts empty body, keeps session active, and rejects password', async ({
+  test('managed email verification in confirm-only mode accepts token-only body, keeps session active, and rejects password', async ({
     assert,
   }) => {
     const { router, routes, context } = fakeManagedHttp()
@@ -728,24 +728,28 @@ test.group('managed email-first signup and confirm-only verification', (group) =
     const token = tokenFrom(recorder.calls[0].args[1])
 
     // Posting a password in confirm-only mode returns 422 without consuming the token.
-    const withPasswordCtx = context({ token })
+    const withPasswordCtx = context()
     Object.assign(withPasswordCtx.request, {
       csrfToken: 'proof',
-      input: (key: string) => (key === 'password' ? 'UnexpectedPassword123' : undefined),
+      body: () => ({ token, password: 'UnexpectedPassword123' }),
+      validateUsing: async () => ({ token }),
     })
-    const rejected = (await routes.get('POST /api/v1/auth/email-verification/:token')!(
+    const rejected = (await routes.get('POST /api/v1/auth/email-verification/complete')!(
       withPasswordCtx
     )) as { status: number }
     assert.equal(rejected.status, 422)
     assert.isTrue(await account.emailVerification.inspect({ token }))
 
-    // Empty body completes verification and leaves the existing session active.
-    const emptyCtx = context({ token })
-    Object.assign(emptyCtx.request, {
+    // Token-only body completes verification and leaves the existing session active.
+    const tokenOnlyCtx = context()
+    Object.assign(tokenOnlyCtx.request, {
       csrfToken: 'proof',
-      input: () => undefined,
+      body: () => ({ token }),
+      validateUsing: async () => ({ token }),
     })
-    const verified = await routes.get('POST /api/v1/auth/email-verification/:token')!(emptyCtx)
+    const verified = await routes.get('POST /api/v1/auth/email-verification/complete')!(
+      tokenOnlyCtx
+    )
     assert.deepEqual(verified, { status: 200, body: { verified: true } })
 
     const active = await account.authentication.requireActive({

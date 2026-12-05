@@ -87,8 +87,8 @@ test.group('managed HTTP dispatch', () => {
     Object.assign(options, { verificationRequired: false })
     options.extensions.social.providers.push('github')
 
-    const inspect = context({ token: 'proof-token' })
-    assert.deepEqual(await routes.get('GET /api/v1/auth/password-reset/:token')!(inspect), {
+    const inspect = context()
+    assert.deepEqual(await routes.get('POST /api/v1/auth/password-reset/inspect')!(inspect), {
       status: 200,
       body: { valid: true },
     })

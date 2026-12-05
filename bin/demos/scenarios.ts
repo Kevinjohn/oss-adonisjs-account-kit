@@ -40,12 +40,16 @@ export const createScenarios = ({
     await http(cast, 'POST', '/api/auth/password-reset', { body: { email: 'ada@example.com' } })
     await http(cast, 'POST', '/api/auth/password-reset', { body: { email: 'nobody@example.com' } })
     cast.comment('only the real account gets an email')
-    const path = await showMail(cast, 'ada@example.com')
+    const token = await showMail(cast, 'ada@example.com')
     cast.comment('use the link once')
-    const next = { password: 'a new long password', passwordConfirmation: 'a new long password' }
-    await http(cast, 'POST', path, { body: next })
+    const next = {
+      token,
+      password: 'a new long password',
+      passwordConfirmation: 'a new long password',
+    }
+    await http(cast, 'POST', '/api/auth/password-reset/complete', { body: next })
     cast.comment('a second use is rejected')
-    await http(cast, 'POST', path, { body: next })
+    await http(cast, 'POST', '/api/auth/password-reset/complete', { body: next })
   },
 
   async 'signup-verification'(cast: Cast) {
@@ -53,9 +57,11 @@ export const createScenarios = ({
     await http(cast, 'POST', '/api/auth/signup', {
       body: { email: 'grace@example.com', password, passwordConfirmation: password },
     })
-    const path = await showMail(cast, 'grace@example.com')
+    const token = await showMail(cast, 'grace@example.com')
     cast.comment('open the link to confirm the address')
-    await http(cast, 'POST', path, { body: { password, passwordConfirmation: password } })
+    await http(cast, 'POST', '/api/auth/email-verification/complete', {
+      body: { token, password, passwordConfirmation: password },
+    })
     cast.comment('signing in now gives an active account')
     await http(cast, 'POST', '/api/auth/login', { body: { email: 'grace@example.com', password } })
   },
@@ -68,12 +74,16 @@ export const createScenarios = ({
       token,
       body: { email: 'lin@example.com', role: 'editor' },
     })
-    const path = await showMail(cast, 'lin@example.com')
+    const inviteToken = await showMail(cast, 'lin@example.com')
     cast.comment('the invitee checks the link, then sets a password')
-    await http(cast, 'GET', path)
-    await http(cast, 'POST', path, { body: { password, passwordConfirmation: password } })
+    await http(cast, 'POST', '/api/auth/invitations/inspect', { body: { token: inviteToken } })
+    await http(cast, 'POST', '/api/auth/invitations/accept', {
+      body: { token: inviteToken, password, passwordConfirmation: password },
+    })
     cast.comment('the link works once')
-    await http(cast, 'POST', path, { body: { password, passwordConfirmation: password } })
+    await http(cast, 'POST', '/api/auth/invitations/accept', {
+      body: { token: inviteToken, password, passwordConfirmation: password },
+    })
   },
 
   async 'email-change'(cast: Cast) {
@@ -85,8 +95,8 @@ export const createScenarios = ({
       body: { email: 'mo@new.example.com', currentPassword: password },
     })
     cast.comment('the new address gets a confirmation link')
-    const path = await showMail(cast, 'mo@new.example.com')
-    await http(cast, 'POST', path)
+    const changeToken = await showMail(cast, 'mo@new.example.com')
+    await http(cast, 'POST', '/api/auth/email-change/complete', { body: { token: changeToken } })
     cast.comment('the old address is told about the change')
     await showMail(cast, 'mo@example.com')
   },
@@ -136,15 +146,19 @@ export const createScenarios = ({
     await http(cast, 'POST', '/api/auth/magic-link', {
       body: { email: 'ivy@example.com', clientChallenge },
     })
-    const path = await showMail(cast, 'ivy@example.com')
+    const firstToken = await showMail(cast, 'ivy@example.com')
     cast.comment('opened somewhere else, without the right verifier: it fails and is used up')
-    await http(cast, 'POST', path, { body: { verifier: randomBytes(32).toString('base64url') } })
+    await http(cast, 'POST', '/api/auth/magic-link/complete', {
+      body: { token: firstToken, verifier: randomBytes(32).toString('base64url') },
+    })
     cast.comment('ask again; the app that asked signs in')
     await http(cast, 'POST', '/api/auth/magic-link', {
       body: { email: 'ivy@example.com', clientChallenge },
     })
-    const second = await showMail(cast, 'ivy@example.com')
-    await http(cast, 'POST', second, { body: { verifier } })
+    const secondToken = await showMail(cast, 'ivy@example.com')
+    await http(cast, 'POST', '/api/auth/magic-link/complete', {
+      body: { token: secondToken, verifier },
+    })
   },
 
   async 'devices'(cast: Cast) {

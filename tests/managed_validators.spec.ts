@@ -19,7 +19,10 @@ test.group('managed request validation', () => {
         signupValidator,
         { email: 'a@example.test', password: 'password123', passwordConfirmation: 'password123' },
       ],
-      [invitationAcceptValidator, { password: 'password123', passwordConfirmation: 'password123' }],
+      [
+        invitationAcceptValidator,
+        { token: 'proof-token', password: 'password123', passwordConfirmation: 'password123' },
+      ],
       [profileUpdateValidator, { currentPassword: 'password123' }],
     ] as const) {
       const omitted = await validator.validate(input)

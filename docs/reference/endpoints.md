@@ -11,7 +11,7 @@ than by this managed route table.
 
 Access levels:
 
-- **public**: no credential required. Proof routes take the token from the link.
+- **public**: no credential required. Proof routes take `{ token }` in the JSON request body (never in the URL path or query string).
 - **limited**: signed in with the configured guard. Accounts that have not verified their email are
   allowed, so they can fix a mistyped address or resend the link.
 - **active**: signed in and verified. Set `verificationRequired: false` to allow unverified
@@ -50,36 +50,36 @@ See [signed-in devices](../guide/signed-in-devices.md) for responses.
 
 ## `passwordReset`
 
-| Method | Path                          | Name                          | Access |
-| ------ | ----------------------------- | ----------------------------- | ------ |
-| `POST` | `/auth/password-reset`        | `auth.passwordReset.request`  | public |
-| `GET`  | `/auth/password-reset/:token` | `auth.passwordReset.inspect`  | public |
-| `POST` | `/auth/password-reset/:token` | `auth.passwordReset.complete` | public |
+| Method | Path                            | Name                          | Access |
+| ------ | ------------------------------- | ----------------------------- | ------ |
+| `POST` | `/auth/password-reset`          | `auth.passwordReset.request`  | public |
+| `POST` | `/auth/password-reset/inspect`  | `auth.passwordReset.inspect`  | public |
+| `POST` | `/auth/password-reset/complete` | `auth.passwordReset.complete` | public |
 
 ## `magicLinkLogin`
 
-| Method | Path                      | Name                      | Access |
-| ------ | ------------------------- | ------------------------- | ------ |
-| `POST` | `/auth/magic-link`        | `auth.magicLink.request`  | public |
-| `GET`  | `/auth/magic-link/:token` | `auth.magicLink.inspect`  | public |
-| `POST` | `/auth/magic-link/:token` | `auth.magicLink.complete` | public |
+| Method | Path                        | Name                      | Access |
+| ------ | --------------------------- | ------------------------- | ------ |
+| `POST` | `/auth/magic-link`          | `auth.magicLink.request`  | public |
+| `POST` | `/auth/magic-link/inspect`  | `auth.magicLink.inspect`  | public |
+| `POST` | `/auth/magic-link/complete` | `auth.magicLink.complete` | public |
 
 See [magic-link sign-in](../guide/magic-link.md) for bodies and verifier handling.
 
 ## `emailVerification`
 
-| Method | Path                               | Name                              | Access  |
-| ------ | ---------------------------------- | --------------------------------- | ------- |
-| `GET`  | `/auth/email-verification/:token`  | `auth.emailVerification.inspect`  | public  |
-| `POST` | `/auth/email-verification/:token`  | `auth.emailVerification.complete` | public  |
-| `POST` | `/account/email-verification/send` | `account.emailVerification.send`  | limited |
+| Method | Path                                | Name                              | Access  |
+| ------ | ----------------------------------- | --------------------------------- | ------- |
+| `POST` | `/auth/email-verification/inspect`  | `auth.emailVerification.inspect`  | public  |
+| `POST` | `/auth/email-verification/complete` | `auth.emailVerification.complete` | public  |
+| `POST` | `/account/email-verification/send`  | `account.emailVerification.send`  | limited |
 
 ## `invitations`
 
 | Method   | Path                              | Name                        | Access |
 | -------- | --------------------------------- | --------------------------- | ------ |
-| `GET`    | `/auth/invitations/:token`        | `auth.invitation.inspect`   | public |
-| `POST`   | `/auth/invitations/:token`        | `auth.invitation.accept`    | public |
+| `POST`   | `/auth/invitations/inspect`       | `auth.invitation.inspect`   | public |
+| `POST`   | `/auth/invitations/accept`        | `auth.invitation.accept`    | public |
 | `POST`   | `/account/invitations`            | `account.invitation.send`   | active |
 | `GET`    | `/account/invitations`            | `account.invitation.list`   | active |
 | `POST`   | `/account/invitations/:id/resend` | `account.invitation.resend` | active |
@@ -87,12 +87,12 @@ See [magic-link sign-in](../guide/magic-link.md) for bodies and verifier handlin
 
 ## `emailPasswordManagement`
 
-| Method  | Path                        | Name                        | Access  |
-| ------- | --------------------------- | --------------------------- | ------- |
-| `GET`   | `/auth/email-change/:token` | `auth.emailChange.inspect`  | public  |
-| `POST`  | `/auth/email-change/:token` | `auth.emailChange.complete` | public  |
-| `PATCH` | `/account/profile`          | `account.profile.update`    | limited |
-| `POST`  | `/account/password`         | `account.password.change`   | active  |
+| Method  | Path                          | Name                        | Access  |
+| ------- | ----------------------------- | --------------------------- | ------- |
+| `POST`  | `/auth/email-change/inspect`  | `auth.emailChange.inspect`  | public  |
+| `POST`  | `/auth/email-change/complete` | `auth.emailChange.complete` | public  |
+| `PATCH` | `/account/profile`            | `account.profile.update`    | limited |
+| `POST`  | `/account/password`           | `account.password.change`   | active  |
 
 ## `dataExport` and `accountDeletion`
 

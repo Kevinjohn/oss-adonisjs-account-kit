@@ -77,9 +77,13 @@ that `createActionUrls` lacks. Request `Host` and forwarded headers never supply
 Public production origins must be HTTPS; HTTP is accepted only for loopback development. Configure
 trusted proxies by their known addresses and verify secure cookies under TLS termination in the
 consuming application. Forwarded headers alone do not prove a request is secure.
-The generated URLs contain bearer proofs. Redact their path and query at the browser frontend,
-reverse proxy, application access logger, analytics, and error-reporting boundaries; never log
-the full link. Set proof landing pages and responses to `Cache-Control: no-store` and a strict
+The generated URLs contain bearer proofs. By default `createActionUrls` places the token in the
+URL fragment (`<destination>#token=<token>`) so browsers do not send it in the HTTP request target
+to reverse proxies, CDNs or server access logs (OWASP ASVS V14.2.1). Read the fragment client-side,
+strip it from `window.location`, and post `{ token }` in the JSON request body. Server-rendered
+pages that cannot read fragments may opt into `tokenPlacement: 'path'`, in which case you must
+redact proof paths at every proxy, access logger, analytics and error-reporting boundary. Set proof
+landing pages and responses to `Cache-Control: no-store` and a strict
 `Referrer-Policy: no-referrer`, and avoid third-party resources on those pages. Carry the proof
 only to the intended backend operation. These controls apply to both configured frontend paths
 and any manual development path.

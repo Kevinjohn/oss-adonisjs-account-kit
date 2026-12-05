@@ -144,17 +144,17 @@ Tested on SQLite and PostgreSQL 16. MySQL 8.4 is experimental. See the
 | Operation               | Service API                                  | Managed route (after configured prefix) | Email sent                                  | Rate limit                    |
 | ----------------------- | -------------------------------------------- | --------------------------------------- | ------------------------------------------- | ----------------------------- |
 | Request password reset  | `passwordReset.request`                      | `POST auth/password-reset`              | `passwordResetProvision`                    | Per client and per address    |
-| Complete password reset | `passwordReset.reset`                        | `POST auth/password-reset/:token`       | `passwordResetCompleted`                    | Per client (managed route)    |
+| Complete password reset | `passwordReset.reset`                        | `POST auth/password-reset/complete`     | `passwordResetCompleted`                    | Per client (managed route)    |
 | Sign up                 | `registration.register`                      | `POST auth/signup`                      | `accountActivationProvision`                | Per client (managed route)    |
 | Resend verification     | `emailVerification.send`                     | `POST account/email-verification/send`  | `accountActivationProvision`                | Per user                      |
-| Confirm email           | `emailVerification.complete`                 | `POST auth/email-verification/:token`   | none                                        | Per client (managed route)    |
+| Confirm email           | `emailVerification.complete`                 | `POST auth/email-verification/complete` | none                                        | Per client (managed route)    |
 | Log in                  | `authentication.login`                       | `POST auth/login`                       | none                                        | Per client and per identity   |
 | Request sign-in link    | `magicLink.request`                          | `POST auth/magic-link`                  | `magicLinkProvision`                        | Per client and per address    |
-| Sign in by link         | `magicLink.complete`                         | `POST auth/magic-link/:token`           | none                                        | Per client (managed route)    |
+| Sign in by link         | `magicLink.complete`                         | `POST auth/magic-link/complete`         | none                                        | Per client (managed route)    |
 | Change password         | `emailPasswordManagement.changePassword`     | `POST account/password`                 | `passwordChanged`                           | Per user                      |
 | Change email            | `emailPasswordManagement.requestEmailChange` | `PATCH account/profile`                 | `emailChangeProvision`, then `emailChanged` | Per user                      |
 | Invite                  | `invitations.send`                           | `POST account/invitations`              | `invitationProvision`                       | Per inviter and per recipient |
-| Accept invitation       | `invitations.accept`                         | `POST auth/invitations/:token`          | none                                        | Per client (managed route)    |
+| Accept invitation       | `invitations.accept`                         | `POST auth/invitations/accept`          | none                                        | Per client (managed route)    |
 | Export account data     | `accountData.export`                         | `POST account/export`                   | none                                        | Per user                      |
 | Delete account          | `accountData.delete`                         | `DELETE account`                        | `accountDeleted`                            | Per user                      |
 
