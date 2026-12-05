@@ -281,7 +281,7 @@ function failureName(error: unknown): string {
   return error.constructor?.name || 'Object'
 }
 
-type CommitFollowUp = () => Promise<void>
+type CommitFollowUp = () => void | Promise<void>
 interface TransactionScope {
   trx?: Trx
   followUps: CommitFollowUp[]
@@ -478,6 +478,16 @@ class TransactionEngine {
           // Every SQLite retry gets a fresh queue. Only the committed attempt publishes its effects.
           scope.followUps = []
           scope.trx = trx
+          const originalAfter = trx.after
+          // Route commit hooks into the post-commit queue so they run outside the nesting scope
+          // after the connection is released, and their failures surface as E_ACCOUNT_KIT_POST_COMMIT.
+          trx.after = ((event, handler) => {
+            if (event === 'commit') {
+              scope.followUps.push(handler)
+              return trx
+            }
+            return originalAfter.call(trx, event, handler)
+          }) as typeof originalAfter
           try {
             return await callback(trx)
           } catch (error) {
@@ -490,6 +500,7 @@ class TransactionEngine {
               )
             throw error
           } finally {
+            trx.after = originalAfter
             scope.trx = undefined
           }
         })
