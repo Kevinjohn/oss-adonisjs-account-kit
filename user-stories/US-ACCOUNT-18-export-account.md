@@ -6,7 +6,7 @@ As an account holder, I want to download a JSON export of account data so that I
 **Access:** Recent password/sign-in proof required. The host may supply `exportAccountData`; without it, the export's `application` value is `null`.
 **Entry:** Host calls `accountData.export` or mounts `account.data.export` (POST `account/export`, limited access).
 **Documentation:** [account-data.md](../docs/guide/account-data.md)
-**Source:** [`src/account_export.ts`](../src/account_export.ts)
+**Source:** [`src/account_export.ts`](../src/account_export.ts), [`src/session_expiry.ts`](../src/session_expiry.ts)
 **Coverage:** [`tests/account_export.spec.ts`](../tests/account_export.spec.ts)
 
 ## Acceptance criteria
@@ -14,6 +14,7 @@ As an account holder, I want to download a JSON export of account data so that I
 - **Inputs and result:** `accountData.export({ actorId, currentPassword?, recentProof? })` returns the version 1 JSON export. Password accounts prove the current password; password-less accounts use purpose-bound `account_export` proof and require `socialAuthentication`. When supplied, `exportAccountData` contributes application data; otherwise `application` is `null`. The operation also consumes the user throttle budget and, for social-only proof, consumes a one-use proof transactionally; it does not change account fields.
 
 - The access-token metadata includes only rows owned by the account for the configured provider type. The callback receives the current user and transaction and must return JSON-serialisable data. Managed success returns the document as a 200 `account-export.json` attachment with `Cache-Control: no-store`. If a post-commit fault occurs after the document is complete, the service throws `E_ACCOUNT_KIT_POST_COMMIT` carrying the document; the managed handler records a diagnostic and still sends it.
+- When tracked browser sessions are included, each `expiresAt` is the effective deadline: the earlier of stored expiry and `last_seen_at + idleExpiry`, capped by `created_at + absoluteExpiry` when configured. Current session policy applies to existing rows when either duration is set or shortened; export includes the computed deadline without filtering expired rows.
 
 ## User flow
 
@@ -46,4 +47,4 @@ flowchart TD
   K --> J
 ```
 
-**Code references:** [implementation](../src/account_export.ts), [`tests/account_export.spec.ts`](../tests/account_export.spec.ts), [managed account data](../src/http/handlers_account_data.ts), [actor confirmation](../src/actor_confirmation.ts), [token owner scope](../src/access_token_owner.ts), [provider isolation tests](../tests/access_token_scope.spec.ts)
+**Code references:** [implementation](../src/account_export.ts), [effective session expiry](../src/session_expiry.ts), [`tests/account_export.spec.ts`](../tests/account_export.spec.ts), [managed account data](../src/http/handlers_account_data.ts), [actor confirmation](../src/actor_confirmation.ts), [token owner scope](../src/access_token_owner.ts), [provider isolation tests](../tests/access_token_scope.spec.ts)

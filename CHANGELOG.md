@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Documentation
+
+- Reconciled the Account Kit catalogue to source at `8b0bf003`, covering current tracked-session expiry, setup-owned file compatibility, and token-ID ownership; corrected setup environment-resolution guidance and verified affected references, flows and the documentation build.
+
 ### Added
 
 - Add `maintenance.pruneWithStatus(input)` returning `{ counts, scans }` so scheduled jobs can detect capped (`partial` or `unvisited`) or `missing` table scans without going through the Ace command.

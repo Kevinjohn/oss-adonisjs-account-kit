@@ -327,10 +327,10 @@ routes; resolving `AccountKit` only provides its services.
    application-owned worker.
 5. Exercise the enabled lifecycle against the installed package and selected database. Keep the
    frontend, public origins, mail transport, and deployment configuration in application scope.
-   For managed setup, the command resolves selected mail-origin values from the process environment
-   first, then from the selected AdonisJS environment-file paths, and validates those direct
-   assignments. It reads only the selected origin values; it does not load the application's full
-   runtime environment. Values in a selected environment file do not need to be passed separately.
+   For managed setup, the command resolves selected mail-origin values from explicit `--env=NAME=value`
+   overrides first, then from the selected AdonisJS environment-file paths, and validates those
+   direct assignments. It reads only the selected origin values; it does not load the application's
+   full runtime environment. Values in a selected environment file do not need to be passed separately.
    A remaining origin diagnostic means a selected value was missing, invalid, or insecure.
 
 ### Developer evaluation protocol

@@ -6,7 +6,7 @@ As a signed-in account holder, I want to see the account’s recorded sign-ins s
 **Access:** Authenticated current account; feature requires configured authentication and session management.
 **Entry:** Host calls `authentication.sessions.list({ current })` or mounts `account.sessions.list` (GET `account/sessions`, limited access).
 **Documentation:** [signed-in-devices.md](../docs/guide/signed-in-devices.md)
-**Source:** [`src/session_management.ts`](../src/session_management.ts)
+**Source:** [`src/session_management.ts`](../src/session_management.ts), [`src/session_expiry.ts`](../src/session_expiry.ts)
 **Coverage:** [`tests/session_management.spec.ts`](../tests/session_management.spec.ts)
 
 ## Acceptance criteria
@@ -42,4 +42,4 @@ flowchart TD
   E -->|Managed| G["Return 200 with sessions"]
 ```
 
-**Code references:** [implementation](../src/session_management.ts), [`tests/session_management.spec.ts`](../tests/session_management.spec.ts), [managed request checks](../src/http/managed_execution.ts), [managed sessions](../src/http/handlers_session_management.ts), [current credential check](../src/authentication.ts), [tracked session expiry](../src/session_tracking.ts), [token owner scope](../src/access_token_owner.ts), [provider isolation tests](../tests/access_token_scope.spec.ts)
+**Code references:** [implementation](../src/session_management.ts), [expiry cutoffs and effective deadline](../src/session_expiry.ts), [`tests/session_management.spec.ts`](../tests/session_management.spec.ts), [managed request checks](../src/http/managed_execution.ts), [managed sessions](../src/http/handlers_session_management.ts), [current credential check](../src/authentication.ts), [tracked session checks](../src/session_tracking.ts), [token owner scope](../src/access_token_owner.ts), [provider isolation tests](../tests/access_token_scope.spec.ts)

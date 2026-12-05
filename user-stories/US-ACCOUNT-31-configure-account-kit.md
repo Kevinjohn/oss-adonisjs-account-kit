@@ -6,7 +6,7 @@ As an application operator, I want to configure package integration from reviewe
 **Access:** Existing conflicts block apply. If login-method retirement is proposed, its impact inventory must be available, no affected account may remain, and the operator must acknowledge the configured maintenance window with `--retirement-maintenance-window`. The host still owns guard, policies, route activation and migration execution.
 **Entry:** Run `account-kit:setup` interactively or `--input`; preview by default, then `--apply` or `--check`.
 **Documentation:** [setup.md](../docs/guide/setup.md)
-**Source:** [`commands/setup.ts`](../commands/setup.ts)
+**Source:** [`commands/setup.ts`](../commands/setup.ts), [choice normalisation](../src/setup/changes.ts), [managed file plan](../src/setup/plan_managed_files.ts), [session integration plan](../src/setup/plan_session_config.ts), [ownership markers](../src/setup/owned_file_marker.ts), [managed session wrapper](../src/setup/session_config.ts)
 **Coverage:** [`tests/setup_command.spec.ts`](../tests/setup_command.spec.ts)
 
 ## Acceptance criteria
@@ -19,8 +19,10 @@ As an application operator, I want to configure package integration from reviewe
 - Repeat `--env=NAME=value` to supply explicit environment overrides; names must be valid and unique. Setup does not use ambient shell values for this inspection. Use `--env=NODE_ENV=production` to select production-mode dotenv files; `--production` adds deployment checks but does not select the dotenv mode. An explicit override takes precedence over files. Dotenv lookup then checks the mode-specific local file, the generic local file outside test/testing, the mode-specific file, and finally the base file. See [selected environment resolution](../src/setup/selected_environment_values.ts).
 - Fresh choices enable common-password and account-email screening and set `policy.emailVerificationCompletionMode` to `set-password`. JSON choices can set either screening flag or choose `set-password` / `confirm-only` for verification completion (`confirm-only` requires `emailVerification` in `features`), and older saved choices can omit them without breaking `--check` or no-op interactive reconfiguration. Generated managed routes exclude `auth.signup` when registration availability is `application`. See [setup policy settings](../docs/reference/setup-choices.md).
 - From v0.14.0, fresh interactive access-token choices start with a `1h` lifetime and no abilities. Prompts are seeded from saved token choices when present. Setup requires a positive lifetime and writes it and the chosen ability list to the generated config. See [token setup choices](../docs/reference/setup-choices.md#features-user-and-authentication) and the [release note on token defaults](../docs/guide/authentication.md#token-guard-requirements).
+- Setup no longer prompts for `policy.unverifiedActions`. Version 1 input and saved choices retain the field for Account Kit 0.16 compatibility: setup accepts any valid subset and normalises changed or new saved choices to all three actions. Unchanged saved choices keep their original bytes and are not rewritten.
+- Setup-owned TypeScript files and `.env.account-kit.example` carry a digest marker for their path and generated body; the managed integration in `config/session.ts` carries its own marked block. Setup can update unchanged marked content across template changes. A marker mismatch is treated as an owner edit; setup does not overwrite it. Edited managed-session blocks and other edited generated files block reconciliation. For customised `config/account_kit.ts`, environment examples or migrations, unchanged saved choices keep the file and report an action diagnostic; changed choices require conflict resolution. Exact unmarked output from earlier generated files, including v0.16 session wrappers, is recognised and receives a marker when updated.
+- The generated managed-session check recognises `prod` and `production` case-insensitively when preventing the memory store in production. It can recognise the earlier unmarked v0.16 wrapper form and migrate it to the marked form on update. See [setup ownership and recovery](../docs/guide/how-setup-works.md).
 - Apply can write the active managed mount when the reviewed choices confirm `authentication.applicationRouteRevocation`. The operator verifies revocation before selecting this option and still runs migrations separately.
-- When saved choices are unchanged, a customised generated account config, environment example or existing migration is kept with an action diagnostic. Files reported as conflicts block apply.
 
 ## User flow
 
@@ -52,10 +54,13 @@ flowchart TD
  A1 -->|Yes| A2{"Valid saved choices present?"}
  A2 -->|No| A3["Refuse with run-setup-first diagnostic"]
  A2 -->|Yes| C
- A1 -->|No| B["Load --input JSON or run prompts. buildDefaultSetupChoices enables offline screening for fresh defaults."]
+ A1 -->|No| B["Load --input JSON or run prompts. Fresh defaults enable offline screening; legacy unverifiedActions input remains accepted without a prompt."]
  B --> C["When an existing installation is detected, run readRetirementInventory for the proposed retirement"]
- C --> R["planSetup validates choices and preserves customised generated files and migrations when saved choices are unchanged"]
- R --> T["Plan config from policy.password and emailVerificationCompletionMode. In application mode listManagedExclusions omits auth.signup."]
+ C --> R["planSetup validates choices, reconciles marked generated files and known legacy output, and preserves customised config, environment examples and migrations when choices are unchanged"]
+ R --> OWN{"New output, valid ownership marker, or known legacy generated output?"}
+ OWN -->|Yes| T["Plan safe update and config from policy.password and emailVerificationCompletionMode; application mode omits auth.signup."]
+ OWN -->|No| Q["Report conflict, or keep customised config, environment examples or migrations with an action diagnostic when saved choices are unchanged."]
+ Q --> P0
  T -->|Access-token choices| U["Generated config uses the selected lifetime and ability list"]
  T -->|Other choices| O
  U --> O["Generated route plan uses an active mount only when applicationRouteRevocation is confirmed"]
@@ -71,4 +76,4 @@ flowchart TD
  L -->|Interrupted after a write| I["Report files already written; review before rerunning"]
 ```
 
-**Code references:** [setup defaults](../src/setup/defaults.ts), [token prompts](../src/setup/prompts.ts), [choice parsing](../src/setup/parse.ts), [generated configuration](../src/setup/generated_account_config.ts), [generated route exclusions](../src/setup/managed_routes.ts), [implementation](../commands/setup.ts), [planSetup](../src/setup/plan.ts), [validate and retirementDiagnostics](../src/setup/validate.ts), [applySetup](../src/setup/apply.ts), [`tests/setup_command.spec.ts`](../tests/setup_command.spec.ts)
+**Code references:** [setup defaults](../src/setup/defaults.ts), [token prompts](../src/setup/prompts.ts), [choice parsing and retired-field validation](../src/setup/parse.ts), [compatibility normalisation and owned changes](../src/setup/changes.ts), [managed file plan](../src/setup/plan_managed_files.ts), [session integration plan](../src/setup/plan_session_config.ts), [marker format](../src/setup/owned_file_marker.ts), [managed-session parsing and production guard](../src/setup/session_config.ts), [generated configuration](../src/setup/generated_account_config.ts), [generated route exclusions](../src/setup/managed_routes.ts), [implementation](../commands/setup.ts), [planSetup](../src/setup/plan.ts), [validate and retirementDiagnostics](../src/setup/validate.ts), [applySetup](../src/setup/apply.ts), [`tests/setup_command.spec.ts`](../tests/setup_command.spec.ts), [ownership and legacy-wrapper tests](../tests/setup_session_prerequisites.spec.ts)

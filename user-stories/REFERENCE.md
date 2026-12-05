@@ -1,5 +1,11 @@
 # Reference
 
+This reference and the catalogue describe source at `8b0bf003`. The published [v0.16.0 GitHub
+pre-release archive](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.16.0)
+predates this source baseline; `Current` means available in that source revision under the stated
+conditions, not necessarily in the archive. See the [Unreleased changelog](../CHANGELOG.md#unreleased)
+for later source changes.
+
 ## Actors and boundaries
 
 - **Account holder**: a person registering, authenticating, recovering credentials, changing settings, using invitations, or requesting account data actions. Account Kit does not supply a frontend.
@@ -61,4 +67,4 @@ The [managed HTTP paths](PATHS.md) identify the story for every route. [US-ACCOU
 
 ## Access-token provider scope
 
-Configure `authentication.tokenType` to match the native provider, with `auth_token` as the default. The native guard verifies the bearer value and expiry. Account Kit uses both the account ID and provider type when rechecking the submitted token ID, listing or revoking sign-ins, and reading exported token metadata. See [authentication configuration](../src/config_authentication.ts), [token owner scope](../src/access_token_owner.ts) and the [access-token recipe](../docs/recipes/access-tokens.md).
+Configure `authentication.tokenType` to match the native provider, with `auth_token` as the default. `TokenId` (`number | string`) identifies an access-token row, while `UserId` identifies its owner. The native guard verifies the bearer value and expiry. Account Kit uses both the account ID and provider type when rechecking the submitted token ID, listing or revoking sign-ins, and reading exported token metadata; numeric ID collisions do not replace the owner check. See [authentication configuration](../src/config_authentication.ts), [`TokenId` and `UserId`](../src/types_foundation.ts), [token owner scope](../src/access_token_owner.ts) and the [access-token recipe](../docs/recipes/access-tokens.md).

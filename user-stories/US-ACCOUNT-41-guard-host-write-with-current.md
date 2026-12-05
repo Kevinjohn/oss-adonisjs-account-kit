@@ -6,12 +6,12 @@ As an application developer, I want a host-owned write to share Account Kit's cu
 **Access:** Host authenticates and authorises the account before passing its `CurrentAccountInput`; all protected writes must use the transaction in which the credential was checked.
 **Entry:** Use `authentication.withCurrent(current, async ({ account, signInId, trx, readCredentialRevision }) => ...)` for a Kit-owned transaction or `authentication.currentInTransaction(current, trx)` inside an existing host transaction.
 **Documentation:** [Protected requests](../docs/guide/authentication.md#protected-requests), [existing transaction](../docs/guide/authentication.md#verifying-a-credential-in-an-existing-transaction)
-**Source:** [`src/authentication.ts`](../src/authentication.ts)
+**Source:** [`src/authentication.ts`](../src/authentication.ts), [`CurrentAccountInput`](../src/types_authentication.ts), [`TokenId`](../src/types_foundation.ts)
 **Coverage:** [`tests/session_management.spec.ts`](../tests/session_management.spec.ts), [`tests/authentication.spec.ts`](../tests/authentication.spec.ts), [caller-owned transaction tests](../tests/current_in_transaction.spec.ts)
 
 ## Acceptance criteria
 
-- `withCurrent` returns the callback result. It checks the current account and credential, then runs the callback under the same transaction. Both paths lock the account before the credential check and any sign-in row lock, and refresh tracked session activity after that lock step. Token checks and locks use the configured provider type and account. For non-SQLite databases it rechecks and locks the token or tracked-session row before the callback, refusing if it has disappeared or no longer matches the current credential. For a tracked session, the locked recheck includes the handle, account and effective expiry, including any absolute deadline; `signInId` is present only for a tracked session sign-in. SQLite serialises writers instead of locking a sign-in row. With session management disabled there is no registry row to lock. The callback can call `readCredentialRevision()` to read the live revision in the same transaction.
+- `withCurrent` returns the callback result. It checks the current account and credential, then runs the callback under the same transaction. `CurrentAccountInput.tokenId` uses public `TokenId` (`number | string`) and is checked with the user and configured provider type; a colliding user ID cannot identify another account's token. Both paths lock the account before the credential check and any sign-in row lock, and refresh tracked session activity after that lock step. Token checks and locks use the configured provider type and account. For non-SQLite databases it rechecks and locks the token or tracked-session row before the callback, refusing if it has disappeared or no longer matches the current credential. For a tracked session, the locked recheck includes the handle, account and effective expiry, including any absolute deadline; `signInId` is present only for a tracked session sign-in. SQLite serialises writers instead of locking a sign-in row. With session management disabled there is no registry row to lock. The callback can call `readCredentialRevision()` to read the live revision in the same transaction.
 - A callback error rolls back Kit and callback writes. Keep callback work database-only and retry-safe, and acquire host row locks inside the callback. Where a tracked sign-in row is locked, concurrent logout/token deletion waits for this transaction; do not assume a universal logout-wait guarantee for untracked sessions or every database.
 
 - `currentInTransaction` takes the same guard-derived input and a live, uncompleted Lucid transaction. It rejects a completed transaction or a non-transaction client before checking credentials. On SQLite it acquires the Kit writer lock on that transaction when needed. If acquisition fails, the error reaches the caller before account verification or the protected write. It returns the same projection as `current`, including for inactive accounts, and propagates a refusal so the caller can abort its protected write. The caller owns commit, rollback and transaction retries.
@@ -49,7 +49,7 @@ flowchart TD
  B -->|Validation failure| V0["Throw current-account error before host write"]
  B --> C{"Non-SQLite and token or tracked-session ID available?"}
  C -->|Yes| D["Lock token or tracked session row"]
- D --> V{"Locked row still matches and any tracked session is live?"}
+ D --> V{"Token ID, owner and provider type match, or tracked session is live?"}
  V -->|No| X["Throw E_ACCOUNT_KIT_INVALID_SESSION before host write"]
  V0 --> RD{"Who owns the transaction?"}
  X --> RD
@@ -68,4 +68,4 @@ flowchart TD
  I -->|Committed fault| J["Report fault without replay"]
 ```
 
-**Code references:** [`withCurrent`, `currentInTransaction` and `lockSignIn`](../src/authentication.ts), [transaction engine and SQLite writer lock](../src/transaction.ts), [session refresh](../src/session_tracking.ts), [`protected requests guide`](../docs/guide/authentication.md#protected-requests)
+**Code references:** [`withCurrent`, `currentInTransaction` and `lockSignIn`](../src/authentication.ts), [`CurrentAccountInput`](../src/types_authentication.ts), [`TokenId`](../src/types_foundation.ts), [token owner/provider scope](../src/access_token_owner.ts), [transaction engine and SQLite writer lock](../src/transaction.ts), [session refresh](../src/session_tracking.ts), [owner/type collision coverage](../tests/access_token_scope.spec.ts), [`protected requests guide`](../docs/guide/authentication.md#protected-requests)
