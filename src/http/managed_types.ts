@@ -27,7 +27,10 @@ export interface ManagedGuard<Credential> {
    */
   forRequest(context: HttpContext): AuthenticationGuard<Credential>
   /**
-   * Authenticate through that guard and return its trusted token id or session revision.
+   * Authenticate through that guard and return its trusted `userId` and token id or session
+   * revision. Account Kit scopes access-token lookups to `userId` and the configured
+   * `authentication.tokenType`, so swapping `userId` and `tokenId` fails closed rather than
+   * authenticating or keeping another account's token.
    *
    * @example
    * ```ts
