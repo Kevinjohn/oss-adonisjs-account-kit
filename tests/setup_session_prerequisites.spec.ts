@@ -1,6 +1,7 @@
 import { rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
+import ts from 'typescript'
 import { planSetup } from '../src/setup/plan.ts'
 import {
   computeSessionBlocksDigest,
@@ -700,6 +701,136 @@ test.group('setup session prerequisites', () => {
       const stamped = fromUnmarked.changes.find((item) => item.path === path)
       assert.equal(stamped?.action, 'update')
       assert.include(stamped?.content ?? '', '// account-kit:owned sha256=')
+    })
+  })
+
+  test('emitted verifyStore rejects memory store for prod and Production and upgrades marked wrappers', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      const path = 'config/session.ts'
+      const preamble = '// Application session settings\nconst customTag = "keep-me"\n'
+      const raw = [
+        preamble.trimEnd(),
+        "import { defineConfig, stores } from '@adonisjs/session'",
+        "const sessionConfig = defineConfig({ store: 'memory', stores: { memory: stores.memory() } })",
+        'export default sessionConfig',
+        '',
+      ].join('\n')
+      state.files[path] = raw
+      const initial = await planSetup(choices, state)
+      const wrapped = initial.changes.find((item) => item.path === path)!
+      assert.equal(wrapped.action, 'update')
+
+      const executable = wrapped.content
+        .replace(/^import .*\n/gm, '')
+        .replace(
+          'export default protectManagedSessionConfig(',
+          'return protectManagedSessionConfig('
+        )
+      const compiled = ts.transpileModule(executable, {
+        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+      }).outputText
+      const runVerify = (nodeEnv: string | undefined) => {
+        const verifyStore = new Function(
+          'process',
+          'defineConfig',
+          'stores',
+          'protectManagedSessionConfig',
+          compiled
+        )(
+          { env: nodeEnv === undefined ? {} : { NODE_ENV: nodeEnv } },
+          (config: unknown) => config,
+          { memory: () => ({}) },
+          (_config: unknown, options: { verifyStore: (store: unknown) => boolean }) =>
+            options.verifyStore
+        ) as (store: unknown) => boolean
+        return verifyStore({ read() {}, write() {}, destroy() {}, touch() {} })
+      }
+
+      assert.isFalse(runVerify('prod'))
+      assert.isFalse(runVerify('PROD'))
+      assert.isFalse(runVerify('Production'))
+      assert.isFalse(runVerify('production'))
+      assert.isTrue(runVerify('development'))
+      assert.isTrue(runVerify('test'))
+      assert.isTrue(runVerify(undefined))
+
+      // Upgrading a marked wrapper with the old case-sensitive clause keeps surrounding code.
+      const importBody =
+        "import { protectManagedSessionConfig } from '@kevinjohn/adonisjs-account-kit/http'\n"
+      const selectionBody = "const accountKitSelectedSessionStore = 'memory'\n"
+      const oldExportBody = `export default protectManagedSessionConfig(sessionConfig, {
+  verifyStore: (actual) =>
+    ((accountKitSelectedSessionStore === "memory" && process.env.NODE_ENV !== 'production')) &&
+    actual !== null &&
+    typeof actual === 'object' &&
+    ['read', 'write', 'destroy', 'touch'].every(
+      (method) => typeof (actual as Record<string, unknown>)[method] === 'function'
+    ),
+})
+`
+      const oldDigest = computeSessionBlocksDigest(importBody, selectionBody, oldExportBody)
+      state.files[path] = [
+        preamble.trimEnd(),
+        '// account-kit:session-import:start',
+        importBody.trimEnd(),
+        '// account-kit:session-import:end',
+        "import { defineConfig, stores } from '@adonisjs/session'",
+        '// account-kit:session-selection:start',
+        selectionBody.trimEnd(),
+        '// account-kit:session-selection:end',
+        'const sessionConfig = defineConfig({ store: accountKitSelectedSessionStore, stores: { memory: stores.memory() } })',
+        '// account-kit:session-export:start',
+        `// account-kit:owned sha256=${oldDigest}`,
+        oldExportBody.trimEnd(),
+        '// account-kit:session-export:end',
+        '',
+      ].join('\n')
+      const upgraded = await planSetup(choices, state)
+      assert.isFalse(
+        upgraded.diagnostics.some(({ field, severity }) => field === path && severity === 'error')
+      )
+      const change = upgraded.changes.find((item) => item.path === path)
+      assert.equal(change?.action, 'update')
+      assert.include(change?.content ?? '', preamble)
+      assert.notInclude(change?.content ?? '', "process.env.NODE_ENV !== 'production'")
+    })
+  })
+
+  test('unmarked 0.16.0 wrapper with a memory store upgrades to the new guard', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      const path = 'config/session.ts'
+      const raw = [
+        "import { defineConfig, stores } from '@adonisjs/session'",
+        "const sessionConfig = defineConfig({ store: 'database', stores: { database: stores.database(), memory: stores.memory() } })",
+        'export default sessionConfig',
+        '',
+      ].join('\n')
+      const inspected = (await inspectNativeSessionConfiguration(raw, state.root))!
+      // The 0.16.0 renderer emitted this guard text without an ownership marker.
+      const legacy = renderManagedSessionConfig(raw, inspected, 0, { includeMarker: false })
+        .split("!['prod', 'production'].includes((process.env.NODE_ENV ?? '').toLowerCase())")
+        .join("process.env.NODE_ENV !== 'production'")
+      assert.include(legacy, "process.env.NODE_ENV !== 'production'")
+      state.files[path] = legacy
+
+      const plan = await planSetup(choices, state)
+      assert.isFalse(
+        plan.diagnostics.some(({ field, severity }) => field === path && severity === 'error')
+      )
+      const change = plan.changes.find((item) => item.path === path)
+      assert.equal(change?.action, 'update')
+      assert.include(change?.content ?? '', '// account-kit:owned sha256=')
+      assert.notInclude(change?.content ?? '', "process.env.NODE_ENV !== 'production'")
+
+      state.files[path] = legacy.replace("!== 'production'", "!== 'staging'")
+      const edited = await planSetup(choices, state)
+      assert.isTrue(
+        edited.diagnostics.some(({ field, severity }) => field === path && severity === 'error')
+      )
     })
   })
 })

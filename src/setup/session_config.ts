@@ -160,17 +160,21 @@ export function renderManagedSessionConfig(
   source: string,
   inspected: NativeSessionConfiguration,
   importAt = 0,
-  options: { includeMarker?: boolean } = {}
+  options: { includeMarker?: boolean; legacyMemoryGuard?: boolean } = {}
 ): string {
   const { configStart, exportStartIndex, exportNameEnd, originalStore, storeStart, allowedStores } =
     inspected
   const selector = 'accountKitSelectedSessionStore'
   const selectionBody = `const ${selector} = ${originalStore}`
   const selection = `${selectionStart}${selectionBody}${selectionEnd}`
+  // 0.16.0 and earlier emitted the case-sensitive guard; unmarked blocks are recognised by it.
+  const notProduction = options.legacyMemoryGuard
+    ? "process.env.NODE_ENV !== 'production'"
+    : "!['prod', 'production'].includes((process.env.NODE_ENV ?? '').toLowerCase())"
   const verify = allowedStores
     .map(({ name, kind }) =>
       kind === 'memory'
-        ? `(${selector} === ${JSON.stringify(name)} && process.env.NODE_ENV !== 'production')`
+        ? `(${selector} === ${JSON.stringify(name)} && ${notProduction})`
         : `${selector} === ${JSON.stringify(name)}`
     )
     .join(' || ')
@@ -291,9 +295,14 @@ export async function inspectSessionBaseline(
   if (!inspected) return { kind: 'edited' }
   if (parsedMarker !== null)
     return { kind: 'managed', base, inspected, importAt: importStart.start }
-  return renderManagedSessionConfig(base, inspected, importStart.start, {
-    includeMarker: false,
-  }) === text
+  const unmarkedMatches = [false, true].some(
+    (legacyMemoryGuard) =>
+      renderManagedSessionConfig(base, inspected, importStart.start, {
+        includeMarker: false,
+        legacyMemoryGuard,
+      }) === text
+  )
+  return unmarkedMatches
     ? { kind: 'managed', base, inspected, importAt: importStart.start }
     : { kind: 'edited' }
 }
