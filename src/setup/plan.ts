@@ -34,6 +34,7 @@ import { planSession } from './plan_session.ts'
 import { planMail } from './plan_mail.ts'
 import { planDependencies } from './plan_dependencies.ts'
 import { planLimiter } from './plan_limiter.ts'
+import { planGeneratedPackageImports } from './package_imports.ts'
 import { planSummary } from './plan_summary.ts'
 import { resolveSelectedEnvironmentValue } from './selected_environment.ts'
 import { E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE } from '../errors.ts'
@@ -408,6 +409,8 @@ export async function planParsedSetup(
       }
     }
   }
+  if (!state.inspectionErrors?.['package.json'])
+    await planGeneratedPackageImports(changes, state.files['package.json'], diagnostics)
   let plannedEndpointLocations: Array<{ name: string; method: string; path: string }> = []
   try {
     plannedEndpointLocations = planSelectedManagedRoutes(choices).map(({ name, method, path }) => ({
@@ -423,7 +426,7 @@ export async function planParsedSetup(
     : []
   const endpoints = endpointLocations.map(({ name }) => name)
   const missingPackages = await planDependencies(choices, state, diagnostics)
-  await planLimiter(state, diagnostics, env)
+  await planLimiter(state, diagnostics, env, options.production)
   const requiredPaths = [
     savedSetupChoicesPath,
     'config/account_kit.ts',

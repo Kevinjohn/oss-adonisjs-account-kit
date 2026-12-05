@@ -24,7 +24,12 @@ test.group('setup model and schema safety', (group) => {
       await writeFile(join(root, path), await stock(path))
     }
     const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
-    manifest.imports = { '#models/*': './app/models/*.js', '#database/*': './database/*.js' }
+    manifest.imports = {
+      '#models/*': './app/models/*.js',
+      '#database/*': './database/*.js',
+      '#services/*': './app/services/*.js',
+      '#middleware/*': './app/middleware/*.js',
+    }
     manifest.dependencies['@adonisjs/mail'] = '10'
     await writeFile(join(root, 'package.json'), JSON.stringify(manifest))
     await mkdir(join(root, 'node_modules/@adonisjs/mail'), { recursive: true })
@@ -109,21 +114,21 @@ test.group('setup model and schema safety', (group) => {
       ['config/auth.ts', 'authConfig.guards.web = null', 'authentication.guard'],
       ['config/mail.ts', 'mailConfig.mailers.smtp = null', 'config/mail.ts'],
       ['config/limiter.ts', 'limiterConfig.stores.database = null', 'config/limiter.ts'],
-      ['database/schema.ts', "UserSchema.table = 'other'", 'user.connection'],
+      ['database/schema.ts', "UserSchema.table = 'other'", 'user.model'],
       [
         'database/schema.ts',
         "class Other extends UserSchema { static { Object.getPrototypeOf(this).table = 'members' } }",
-        'user.connection',
+        'user.model',
       ],
-      ['database/schema.ts', "BaseModel.table = 'other'", 'user.connection'],
-      ['database/schema.ts', 'column.dateTime = () => null', 'user.connection'],
+      ['database/schema.ts', "BaseModel.table = 'other'", 'user.model'],
+      ['database/schema.ts', 'column.dateTime = () => null', 'user.model'],
       ['app/models/user.ts', "User.table = 'other'", 'user.model'],
       [
         'app/models/user.ts',
         "class Other extends User { static { Object.getPrototypeOf(this).table = 'members' } }",
         'user.model',
       ],
-      ['app/models/user.ts', "UserSchema.table = 'other'", 'user.connection'],
+      ['app/models/user.ts', "UserSchema.table = 'other'", 'user.model'],
     ] as const) {
       await writeFile(join(root, path), `${await stock(path)}\n${mutation}\n`)
       const plan = await planSetup(choices, await inspectSetup(root), {
@@ -182,7 +187,7 @@ test.group('setup model and schema safety', (group) => {
       assert.isTrue(
         unsupported.diagnostics.some(
           ({ field, severity }) =>
-            ['user.idType', 'user.connection'].includes(field) && severity === 'error'
+            ['user.idType', 'user.model'].includes(field) && severity === 'error'
         ),
         `${member}: ${JSON.stringify(unsupported.diagnostics)}`
       )
@@ -490,11 +495,12 @@ test.group('setup model and schema safety', (group) => {
     assert.isTrue(
       remapped.diagnostics.some(
         ({ field, severity, message }) =>
-          field === 'user.connection' &&
+          field === 'user.model' &&
           severity === 'error' &&
           message === 'Setup cannot resolve #database/schema to the inspected schema'
       )
     )
+    assert.isFalse(remapped.diagnostics.some(({ field }) => field === 'user.connection'))
     await assert.rejects(() => applySetup(root, remapped), /blocking diagnostics/)
     manifest.imports = { '#database/*': './database/*.js', '#database/s*': './elsewhere/*.js' }
     await writeFile(join(root, 'package.json'), JSON.stringify(manifest))
@@ -504,7 +510,7 @@ test.group('setup model and schema safety', (group) => {
     })
     assert.isTrue(
       shadowedAlias.diagnostics.some(
-        ({ field, severity }) => field === 'user.connection' && severity === 'error'
+        ({ field, severity }) => field === 'user.model' && severity === 'error'
       )
     )
   }).timeout(10_000)

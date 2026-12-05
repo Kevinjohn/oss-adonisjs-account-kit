@@ -8,7 +8,7 @@ import { truncateDatabase } from '#tests/helpers/database'
 import { body, continuationFrom, stateFrom } from '#tests/helpers/functional_social_reference'
 import { setSocialFixture } from '#tests/helpers/social_provider_fixture'
 import { ACCESS_TOKENS_ONLY, isSessionStrategy } from '#tests/helpers/strategy'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
@@ -19,6 +19,7 @@ test.group('Social reference', (group) => {
   test('token client completes a verified social registration through one PKCE exchange', async ({
     client,
     assert,
+    db,
   }) => {
     const heldVerifier = verifier()
     const started = await client.post('/api/v1/auth/oauth/google/redirect').json({
@@ -45,7 +46,7 @@ test.group('Social reference', (group) => {
     assert.equal(body(callback).status, 'new')
     const continuation = continuationFrom(callback)
     assert.notProperty(body(callback), 'token')
-    assert.lengthOf(await db.from(User.table).where('email', email), 0)
+    await db.assertMissing(User.table, { email })
 
     for (const fullName of ['A'.repeat(256)]) {
       const invalid = await client.post('/api/v1/auth/oauth/registration').json({
@@ -54,7 +55,7 @@ test.group('Social reference', (group) => {
       })
       assert.equal(invalid.status(), 422, JSON.stringify(invalid.body()))
       assert.include(JSON.stringify(invalid.body()), 'fullName')
-      assert.lengthOf(await db.from(User.table).where('email', email), 0)
+      await db.assertMissing(User.table, { email })
     }
 
     const completed = await client.post('/api/v1/auth/oauth/registration').json({ continuation })
@@ -123,13 +124,13 @@ test.group('Social reference', (group) => {
       (body(reauth).errors as { code: string }[])[0].code,
       'E_ACCOUNT_KIT_SOCIAL_PROOF_INVALID'
     )
-    const relation = await db.from('social_identities').where('user_id', created.id).first()
+    const relation = await database.from('social_identities').where('user_id', created.id).first()
     const withoutProof = await client
       .delete(`/api/v1/account/social/${relation.id}`)
       .bearerToken(redeemedData.token)
       .json({ proof: verifier() })
     assert.equal(withoutProof.status(), 403)
-    assert.lengthOf(await db.from('social_identities').where('user_id', created.id), 1)
+    await db.assertHas('social_identities', { user_id: created.id }, 1)
 
     const recovery = await client.post('/api/v1/auth/password-reset').json({ email })
     assert.equal(recovery.status(), 202)
@@ -163,12 +164,13 @@ test.group('Social reference', (group) => {
       .bearerToken(passwordToken)
       .json({ proof: body(passwordProof).proof as string })
     assert.equal(unlinked.status(), 204)
-    assert.lengthOf(await db.from('social_identities').where('user_id', created.id), 0)
+    await db.assertMissing('social_identities', { user_id: created.id })
   }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
 
   test('missing provider email stays inactive until local proof and fresh provider confirmation', async ({
     client,
     assert,
+    db,
   }) => {
     const subject = randomUUID()
     const firstVerifier = verifier()
@@ -197,8 +199,7 @@ test.group('Social reference', (group) => {
     assert.equal(complete.status(), 200, JSON.stringify(complete.body()))
     assert.equal(body(complete).emailVerificationRequired, true)
     assert.notProperty(body(complete), 'handoffCode')
-    const pending = await db.from('social_identities').where('provider_user_id', subject).first()
-    assert.isNull(pending.confirmed_at)
+    await db.assertHas('social_identities', { provider_user_id: subject, confirmed_at: null })
     const notice = notifications.events.findLast(
       (event) => event.kind === 'verification' && event.recipient === email
     )
@@ -230,13 +231,14 @@ test.group('Social reference', (group) => {
       verifier: confirmationVerifier,
     })
     assert.equal(redeemed.status(), 200, JSON.stringify(redeemed.body()))
-    const active = await db.from('social_identities').where('provider_user_id', subject).first()
-    assert.isNotNull(active.confirmed_at)
+    await db.assertHas('social_identities', { provider_user_id: subject }, 1)
+    await db.assertMissing('social_identities', { provider_user_id: subject, confirmed_at: null })
   }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
 
   test('token link and unlink use the authenticated actor and purpose-bound proof', async ({
     client,
     assert,
+    db,
   }) => {
     const user = await User.create({
       fullName: 'Social Linking User',
@@ -322,8 +324,8 @@ test.group('Social reference', (group) => {
       (body(wrongActor).errors as { code: string }[])[0].code,
       'E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID'
     )
-    assert.lengthOf(await db.from('social_identities').where('user_id', otherUser.id), 0)
-    assert.lengthOf(await db.from('social_identities').where('user_id', user.id), 0)
+    await db.assertMissing('social_identities', { user_id: otherUser.id })
+    await db.assertMissing('social_identities', { user_id: user.id })
     setSocialFixture(actorState, 'google', 'actor-code', {
       subject: actorSubject,
       email: 'changed-provider-email@example.test',
@@ -367,6 +369,6 @@ test.group('Social reference', (group) => {
       .bearerToken(token)
       .json({ proof: body(unlinkProof).proof })
     assert.equal(unlinked.status(), 204, JSON.stringify(unlinked.body()))
-    assert.lengthOf(await db.from('social_identities').where('user_id', user.id), 0)
+    await db.assertMissing('social_identities', { user_id: user.id })
   }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
 })

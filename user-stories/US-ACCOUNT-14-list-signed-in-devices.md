@@ -12,7 +12,7 @@ As a signed-in account holder, I want to see the account’s recorded sign-ins s
 ## Acceptance criteria
 
 - **Inputs and result:** `authentication.sessions.list({ current })` returns the caller’s live sign-ins ordered by descending sign-in ID, each with `id`, label, timestamps and a `current` marker. `current` includes `userId` and strategy-specific evidence: credential `revision` plus `sessionHandle` for a registry-backed session, or `tokenId` for an access token.
-- For tracked browser sessions, `expiresAt` shows the earlier of the stored expiry and any configured [absolute deadline](../docs/guide/signed-in-devices.md#configuration) measured from sign-in. The list omits rows whose effective deadline has passed, including rows created before the cap was set or shortened. Access tokens use their stored expiry and the configured provider type.
+- For tracked browser sessions, `expiresAt` shows the effective deadline (`effectiveSessionExpiry`): the earliest of the stored expiry, `last_seen_at + idleExpiry`, and any configured [absolute deadline](../docs/guide/signed-in-devices.md#configuration) measured from sign-in. The list filters rows using `sessionExpiryCutoff` and omits rows whose effective deadline has passed, including rows created before `idleExpiry` or `absoluteExpiry` was set or shortened. Access tokens use their stored expiry and the configured provider type.
 - Managed success returns 200 with `{ sessions }`. The session path may update the current sign-in’s last-seen timestamp during the credential check.
 
 ## User flow
@@ -35,7 +35,7 @@ flowchart TD
   A --> B["requireSessionManagement checks capability and authentication"]
   B --> C["withCurrentSession checks current credential and resolves sign-in storage"]
   C -->|Refused| X["Propagate current-credential refusal"]
-  C -->|Tracked session| D["Read account_sessions rows and apply clampSessionExpiry to stored expiry and created_at"]
+  C -->|Tracked session| D["Read account_sessions rows filtered by stored expiry and sessionExpiryCutoff (last_seen_at + idleExpiry and optional created_at + absoluteExpiry), then compute effectiveSessionExpiry"]
   C -->|Access tokens| T["Read matching user and provider type in token table; use stored expiry"]
   D --> E["Exclude expired rows and return SignIn list ordered by descending ID with current marker"]
   T --> E

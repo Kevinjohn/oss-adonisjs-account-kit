@@ -22,7 +22,13 @@ export { passwordChangeRevision } from './src/password_change_revision.ts'
 export type { AccountErrorResponse } from './src/error_response.ts'
 export type { ProofKind } from './src/error_identity.ts'
 export type { AccountKitTranslator } from './src/translator.ts'
-export type { PruneInput, PruneCounts } from './src/maintenance.ts'
+export type {
+  PruneCounts,
+  PruneInput,
+  PruneResult,
+  PruneScanStatus,
+  PruneTableScan,
+} from './src/maintenance.ts'
 export { createLogNotifications } from './src/log_notifications.ts'
 export type { LogNotificationOptions, MessageLogger } from './src/log_notifications.ts'
 export {
