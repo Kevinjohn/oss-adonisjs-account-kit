@@ -3,9 +3,11 @@ import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { EncryptionService } from '@adonisjs/core/types'
 import { isClientVerifier } from '../client_challenge.ts'
+import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from '../errors.ts'
 import type { RequestSession } from './session_access.ts'
 
 const key = 'accountKit.magicLink.verifier'
+export const magicLinkVerifierPurpose = 'account-kit.magic-link.verifier'
 type DerivedBinding = { version: 2; verifier: string }
 type DatedBinding = { version: 1; verifier: string; expiresAt: number }
 type BrowserSession = RequestSession & { sessionId?: unknown }
@@ -49,7 +51,22 @@ export async function resolveMagicLinkVerifier(
   const encryption: EncryptionService = await context.containerResolver.make('encryption')
   // Separate requests can load the same old session state. The framework's keyed index ensures
   // they still derive one verifier without treating the public session ID as PKCE material.
-  return encryption.blindIndex(session.sessionId, 'account-kit.magic-link.verifier')
+  try {
+    const verifier = encryption.blindIndex(session.sessionId, magicLinkVerifierPurpose)
+    if (!isClientVerifier(verifier))
+      throw new E_ACCOUNT_KIT_INVALID_CONFIGURATION(
+        'encryption',
+        'Managed session magic links require an encryption driver whose blindIndex returns a valid verifier'
+      )
+    return verifier
+  } catch (error) {
+    if (error instanceof E_ACCOUNT_KIT_INVALID_CONFIGURATION) throw error
+    throw new E_ACCOUNT_KIT_INVALID_CONFIGURATION(
+      'encryption',
+      'Managed session magic links require an encryption driver that supports blindIndex',
+      { cause: error }
+    )
+  }
 }
 
 export function acknowledgeMagicLink(session: RequestSession, verifier: string) {

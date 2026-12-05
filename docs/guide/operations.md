@@ -19,8 +19,11 @@ package guarantees about readiness, delivery and revocation.
 - Keep proof links out of access logs and analytics.
 
 Doctor checks the backend origin used by guided action URLs and the `APP_URL` setting in
-conventional installations. If the configured users table is missing, check the mapping and
-restore the table or apply the application's own users migration before applying package migrations.
+conventional installations, flags the per-process `memory` limiter store in production, verifies
+that MySQL sessions use UTC (`+00:00`) `time_zone`, and verifies `encryption.blindIndex` support
+when managed session magic-link routes are mounted. If the configured users table is missing, check
+the mapping and restore the table or apply the application's own users migration before applying
+package migrations.
 
 With access-token authentication, doctor checks the configured token table even when account
 export and deletion are disabled. If it is missing, apply the application's Auth migration as
