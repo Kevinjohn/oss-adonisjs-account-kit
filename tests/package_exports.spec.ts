@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { DateTime } from 'luxon'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -16,6 +18,7 @@ import type {
 import type { AccountKitCommandsLoader } from '../src/types_commands.ts'
 import { bootTestApp } from './helpers/app.ts'
 import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
+import { stubGuard } from './helpers/managed_http_fakes.ts'
 import { resetSchema } from './helpers/schema.ts'
 
 if (process.env.TEST_BUILT_EXPORTS === '1')
@@ -293,3 +296,49 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
     )
     assert.include(stdout, 'BUILT_SERVED_WITHOUT_VINE')
   }).timeout(30_000)
+
+if (process.env.TEST_BUILT_EXPORTS === '1')
+  test('built managed routes load the lazy handlers chunk on first dispatch', async ({
+    assert,
+    cleanup,
+  }) => {
+    const root = await import('@kevinjohn/adonisjs-account-kit')
+    const built = await bootTestApp({ accountKitProvider: 'build' })
+    cleanup(() => built.close())
+
+    await resetSchema(built)
+    await built.limiter.clear()
+    built.app.config.set(
+      'account_kit',
+      root.defineConfig(
+        makeConfig({
+          users: makeUsersAdapter(built.db, built.hash),
+          authentication: { strategy: 'session', guard: 'web' },
+        })
+      )
+    )
+
+    const router = await built.app.container.make('router')
+    const managedRoutes = await built.app.container.make('account_kit.managed_routes')
+    managedRoutes.register(router, {
+      prefix: '/api/v1',
+      enabled: ['emailVerification'],
+      kit: () => built.app.container.make(root.AccountKit),
+      guard: stubGuard(),
+    })
+
+    const server = await built.app.container.make('server')
+    await server.boot()
+    const listener = createServer(server.handle.bind(server))
+    await new Promise<void>((resolve) => listener.listen(0, '127.0.0.1', resolve))
+    cleanup(() => new Promise<void>((resolve) => listener.close(() => resolve())))
+
+    const url = `http://127.0.0.1:${(listener.address() as AddressInfo).port}/api/v1/auth/email-verification/unissued-token`
+    const response = await fetch(url, { headers: { accept: 'application/json' } })
+    assert.equal(response.status, 400)
+    assert.deepEqual(await response.json(), {
+      errors: [
+        { code: 'E_ACCOUNT_KIT_INVALID_EMAIL_TOKEN', message: 'This link is invalid or expired.' },
+      ],
+    })
+  })
