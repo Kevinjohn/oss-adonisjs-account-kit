@@ -10,6 +10,7 @@
 
 ### Changed
 
+- `account-kit:setup` reports `#database/schema` resolution and `BaseModel` origin or inheritance diagnostics under `user.model` instead of `user.connection`. Explicit model connection overrides and legacy `user.connection` fields still report `user.connection`.
 - `account-kit:doctor` now fails (exits 1) when `users.password` is `NOT NULL` and email-first signup (`registration` and `emailVerification` in `'set-password'` mode with registration not `'closed'`) is enabled, not only when social registration is enabled.
 - `account-kit:doctor` now checks that the MySQL session `time_zone` resolves to UTC, probes `encryption.blindIndex` when managed session magic-link routes are registered (and `resolveMagicLinkVerifier` reports driver failures as `E_ACCOUNT_KIT_INVALID_CONFIGURATION` for `encryption`), and fails in production when `@adonisjs/limiter` uses the per-process memory store. `account-kit:setup --production` reports an action for a memory limiter store.
 - `account-kit:setup` reports an origin variable with the same reason the application gives when it rejects that origin at boot.
