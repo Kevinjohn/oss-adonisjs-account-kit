@@ -1,5 +1,7 @@
+import { Router } from '@adonisjs/core/http'
 import { test } from '@japa/runner'
 import AccountKitDoctor from '../commands/doctor.ts'
+import type { AccountKit } from '../src/account_kit.ts'
 import { AccountKitCallbackConfiguration } from '../src/account_kit_callback_configuration.ts'
 import { createActionUrls } from '../src/action_urls.ts'
 import { defineConfig, resolveConfig } from '../src/config.ts'
@@ -9,6 +11,7 @@ import { resolveMagicLinkVerifier } from '../src/http/magic_link_session.ts'
 import { aceKernel } from './helpers/ace_kernel.ts'
 import { bootTestApp, useTestApp } from './helpers/app.ts'
 import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
+import { fakeManagedHttp } from './helpers/managed_http_fakes.ts'
 import { resetSchema } from './helpers/schema.ts'
 import { provider } from './helpers/social_identity.ts'
 import { testEngine } from './helpers/dialect.ts'
@@ -728,6 +731,75 @@ test.group('account-kit:doctor', (group) => {
       assert.deepEqual(errors, ['APP_URL: is not set. Pass --app-url with the public base URL'])
       assert.lengthOf(infos, passingInfoCount)
     } finally {
+      kit.app.config.set('account_kit', undefined)
+    }
+  })
+
+  test('the Ace command checks encryption.blindIndex when managed session magic-link routes are mounted', async ({
+    assert,
+  }) => {
+    const { router } = fakeManagedHttp()
+    const managedRoutes = await kit.app.container.make('account_kit.managed_routes')
+    managedRoutes.register(router, {
+      prefix: '/api/v1',
+      kit: async () => ({}) as AccountKit,
+      guard: {
+        strategy: 'session',
+        name: 'web',
+        forRequest: () => ({}) as never,
+        current: async () => ({ userId: 1, revision: null }),
+      },
+      enabled: ['magicLinkLogin'],
+    })
+    kit.app.config.set(
+      'account_kit',
+      defineConfig(
+        makeConfig({
+          users: makeUsersAdapter(kit.db, kit.hash),
+          enabled: ['magicLinkLogin'],
+          authentication: { strategy: 'session', guard: 'web' },
+        })
+      )
+    )
+    const originalEncryption = await kit.app.container.make('encryption')
+    kit.app.container.swap(Router, () => router)
+    const { kernel } = aceKernel(kit, [AccountKitDoctor])
+    const successes: string[] = []
+    const errors: string[] = []
+    kernel.ui.logger.success = (message) => {
+      successes.push(String(message))
+    }
+    kernel.ui.logger.error = (message) => {
+      errors.push(String(message))
+    }
+    try {
+      kit.app.container.bindValue('encryption', {
+        blindIndex() {
+          throw new Error('blindIndex is not supported by the legacy driver')
+        },
+      } as never)
+      const failing = await kernel.exec('account-kit:doctor', ['--app-url=http://localhost:3333'])
+      assert.equal(failing.exitCode, 1)
+      assert.isTrue(
+        errors.some((message) =>
+          message.includes(
+            'Encryption: encryption driver does not support blindIndex required by managed session magic links'
+          )
+        )
+      )
+
+      errors.length = 0
+      successes.length = 0
+      kit.app.container.bindValue('encryption', {
+        blindIndex: () => 'a'.repeat(64),
+      } as never)
+      const passing = await kernel.exec('account-kit:doctor', ['--app-url=http://localhost:3333'])
+      assert.equal(passing.exitCode, 0)
+      assert.deepEqual(errors, [])
+      assert.isTrue(successes.some((message) => message.startsWith('Encryption:')))
+    } finally {
+      kit.app.container.bindValue('encryption', originalEncryption)
+      kit.app.container.restore(Router)
       kit.app.config.set('account_kit', undefined)
     }
   })
