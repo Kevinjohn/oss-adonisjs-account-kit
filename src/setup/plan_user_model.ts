@@ -240,7 +240,7 @@ export async function planUserModel(
     )
       addSetupDiagnostic(
         diagnostics,
-        'user.connection',
+        'user.model',
         'Resolve imported BaseModel origins before generated migrations'
       )
     const schema =
@@ -368,7 +368,7 @@ export async function planUserModel(
     )
       addSetupDiagnostic(
         diagnostics,
-        'user.connection',
+        'user.model',
         'Resolve the imported Lucid BaseModel inheritance before using this model for generated migrations'
       )
   } catch (error) {

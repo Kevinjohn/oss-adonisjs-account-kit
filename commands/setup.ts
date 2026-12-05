@@ -103,6 +103,7 @@ export default class SetupAccountKit extends BaseCommand {
   /** Count accounts the choices would retire, through the booted read-only inventory command. */
   async #readRetirementInventory(choices: SetupChoices): Promise<RetirementInventory> {
     const remainingProviders = choices.social.status === 'enabled' ? choices.social.providers : []
+    const keepMagicLinkLogin = choices.features.includes('magicLinkLogin')
     try {
       const inventory = await this.kernel.exec<typeof RetirementImpact>(
         'account-kit:retirement-impact',
@@ -110,6 +111,7 @@ export default class SetupAccountKit extends BaseCommand {
           '--quiet',
           '--only-when-retiring',
           ...(choices.authentication ? ['--keep-password-login'] : []),
+          keepMagicLinkLogin ? '--keep-magic-link-login' : '--no-keep-magic-link-login',
           `--providers=${remainingProviders.length ? remainingProviders.join(',') : 'none'}`,
         ]
       )

@@ -41,7 +41,7 @@ export async function inspectUserSchema(
   ) {
     addSetupDiagnostic(
       diagnostics,
-      'user.connection',
+      'user.model',
       'Setup cannot resolve #database/schema to the inspected schema'
     )
     return { kind: 'unresolved' }
