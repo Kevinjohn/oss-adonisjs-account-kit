@@ -24,7 +24,11 @@ import { inspectSetup } from '../src/setup/inspect.ts'
 import { planSetup } from '../src/setup/plan.ts'
 import { applySetup } from '../src/setup/apply.ts'
 import { requireSetupChoices } from '../src/setup/parse.ts'
-import { generateDisabledRoutesSource } from '../src/setup/generated_routes.ts'
+import {
+  generateDisabledRoutesSource,
+  readRetainedSetupChoices,
+} from '../src/setup/generated_routes.ts'
+import { retiredManagedGuardSource } from '../src/setup/generated_http.ts'
 import { stampOwnedFile, stripOwnedFileMarker } from '../src/setup/owned_file_marker.ts'
 import { cleanupRoots, fixture, registerSetupTeardown } from './helpers/setup_project_fixture.ts'
 import type { SetupPlan } from '../src/setup/types.ts'
@@ -1287,6 +1291,26 @@ test.group('setup apply', (group) => {
     )
     await writeFile(join(root, routesPath), currentRoutes)
 
+    const allyPath = 'config/ally.ts'
+    const currentAlly = await readFile(join(root, allyPath), 'utf8')
+    const editedAllyContent = `${currentAlly}// owner edit\n`
+    await writeFile(join(root, allyPath), editedAllyContent)
+    const editedAlly = await planSetup(choices, await inspectSetup(root), {
+      apply: true,
+      timestamp: 1234,
+    })
+    assert.isFalse(editedAlly.diagnostics.some(({ severity }) => severity === 'error'))
+    assert.isUndefined(editedAlly.changes.find(({ path }) => path === allyPath))
+    assert.include(
+      editedAlly.diagnostics
+        .filter(({ severity }) => severity === 'action')
+        .map(({ field }) => field),
+      allyPath
+    )
+    await applySetup(root, editedAlly)
+    assert.equal(await readFile(join(root, allyPath), 'utf8'), editedAllyContent)
+    await writeFile(join(root, allyPath), currentAlly)
+
     // A valid marker copied from another path does not match this path's digest → conflict.
     const guardContent = await readFile(join(root, 'app/services/account_kit_guard.ts'), 'utf8')
     await writeFile(join(root, routesPath), guardContent)
@@ -1322,5 +1346,77 @@ test.group('setup apply', (group) => {
       timestamp: 1234,
     })
     assert.isTrue(settled.changes.every(({ action }) => action === 'unchanged'))
+  })
+
+  test('retiring a stamped guard without prior choices falls back to strategy in file content', async ({
+    assert,
+  }) => {
+    const guardPath = 'app/services/account_kit_guard.ts'
+    for (const strategy of ['access_tokens', 'session'] as const) {
+      const { root, choices } = await fixture()
+      const priorGuardChoices = structuredClone(choices)
+      priorGuardChoices.authentication =
+        strategy === 'access_tokens'
+          ? {
+              guard: 'api',
+              strategy: 'access_tokens',
+              applicationRouteRevocation: true,
+              token: { revocation: true, lifetime: '30d', abilities: ['*'] },
+            }
+          : {
+              guard: 'web',
+              strategy: 'session',
+              applicationRouteRevocation: true,
+              session: {
+                secureCookie: true,
+                csrf: true,
+                originChecked: true,
+                persistentStore: true,
+              },
+            }
+      await mkdir(join(root, 'app/services'), { recursive: true })
+      await writeFile(
+        join(root, guardPath),
+        stampOwnedFile(guardPath, generateManagedGuardSource(priorGuardChoices))
+      )
+      choices.authentication = null
+      choices.managed = []
+      choices.policy.accessRestrictionHook = false
+      const state = await inspectSetup(root)
+      assert.isNull(state.existingChoices)
+      assert.isNull(readRetainedSetupChoices(state))
+      const plan = await planSetup(choices, state, {
+        apply: true,
+        timestamp: 1234,
+        retirementMaintenanceWindow: true,
+      })
+      assert.isFalse(plan.diagnostics.some(({ severity }) => severity === 'error'))
+      assert.include(
+        plan.diagnostics.filter(({ severity }) => severity === 'action').map(({ field }) => field),
+        guardPath
+      )
+      const change = plan.changes.find(({ path }) => path === guardPath)
+      assert.equal(change?.action, 'update')
+      assert.equal(change?.content, stampOwnedFile(guardPath, retiredManagedGuardSource(strategy)))
+    }
+  })
+
+  test('readRetainedSetupChoices verifies owned markers on disabled routes', async ({ assert }) => {
+    const { root, choices } = await fixture()
+    const routesPath = 'start/account_kit_routes.ts'
+    const disabledBody = generateDisabledRoutesSource(choices)
+    const stampedDisabled = stampOwnedFile(routesPath, disabledBody)
+
+    await mkdir(join(root, 'start'), { recursive: true })
+    await writeFile(join(root, routesPath), stampedDisabled)
+    assert.deepEqual(readRetainedSetupChoices(await inspectSetup(root)), choices)
+
+    const staleDigest = stampedDisabled.replace(/sha256=[0-9a-f]{64}/, `sha256=${'0'.repeat(64)}`)
+    assert.notEqual(staleDigest, stampedDisabled)
+    await writeFile(join(root, routesPath), staleDigest)
+    assert.isNull(readRetainedSetupChoices(await inspectSetup(root)))
+
+    await writeFile(join(root, routesPath), `${stampedDisabled}// owner edit\n`)
+    assert.isNull(readRetainedSetupChoices(await inspectSetup(root)))
   })
 })

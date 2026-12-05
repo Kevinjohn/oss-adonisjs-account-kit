@@ -207,7 +207,7 @@ type SessionBaseline =
   | { kind: 'managed'; base: string; inspected: NativeSessionConfiguration; importAt: number }
   | { kind: 'edited' }
 
-/** Locate generated blocks by real comment trivia and verify ownership by exact regeneration. */
+/** Locate generated blocks by real comment trivia; marked blocks verify ownership by SHA-256 marker digest and unmarked blocks fall back to exact regeneration. */
 export async function inspectSessionBaseline(
   parsed: SetupSource,
   root: string,
