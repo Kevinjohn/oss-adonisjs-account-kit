@@ -15,23 +15,26 @@ export function parseFileFilters(argv: readonly string[]): string[] {
   return filters
 }
 
-function normalizePath(value: string): string {
-  return value.replaceAll('\\', '/').replace(/^\.\//, '')
-}
+const TEST_FILE_SUFFIX = /(\.spec|\.test)?\.[js|ts|jsx|tsx|mjs|mts|cjs|cts]+$/
 
+/**
+ * Mirrors `FilesManager.grep` in `@japa/runner` 5.4, so the guard rejects only filters Japa
+ * itself would ignore: a path suffix, or per-segment suffixes with `*` as a wildcard segment.
+ */
 function matchesFilter(file: string, filter: string): boolean {
-  const normalizedFile = normalizePath(file)
-  const normalizedFilter = normalizePath(filter)
-  const withoutExt = normalizedFile.replace(/\.ts$/, '')
-  return (
-    normalizedFile === normalizedFilter ||
-    withoutExt === normalizedFilter ||
-    normalizedFile.endsWith(`/${normalizedFilter}`) ||
-    withoutExt.endsWith(`/${normalizedFilter}`)
-  )
+  const filename = file.replaceAll('\\', '/')
+  if (filename.endsWith(filter)) return true
+  const fileSegments = filename.replace(TEST_FILE_SUFFIX, '').split('/').reverse()
+  return filter
+    .split('/')
+    .reverse()
+    .every(
+      (segment, index) =>
+        Boolean(fileSegments[index]) && (segment === '*' || fileSegments[index]!.endsWith(segment))
+    )
 }
 
-/** Returns any `--files` filter that matches zero discovered spec files. */
+/** Returns any `--files` filter that matches zero discovered spec files (absolute paths). */
 export function findUnmatchedFileFilters(
   argv: readonly string[],
   availableFiles: readonly string[]
