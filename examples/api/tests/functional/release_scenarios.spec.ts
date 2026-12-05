@@ -4,7 +4,7 @@ import { grantOwner } from '#tests/helpers/roles'
 import { cookies } from '#tests/helpers/cookies'
 import { truncateDatabase } from '#tests/helpers/database'
 import { bearerFromLogin } from '#tests/helpers/functional_release_scenarios'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
@@ -15,6 +15,7 @@ test.group('Release scenarios', (group) => {
   test('a recipient can accept after the inviter loses issuance permission', async ({
     client,
     assert,
+    db,
   }) => {
     notifications.reset()
     const suffix = randomUUID()
@@ -63,7 +64,7 @@ test.group('Release scenarios', (group) => {
     assert.isDefined(notice)
     const token = decodeURIComponent(new URL(notice!.value).pathname.split('/').at(-1)!)
 
-    await db.from('role_assignments').where('user_id', inviter.id).delete()
+    await database.from('role_assignments').where('user_id', inviter.id).delete()
     const deniedSend = client.post('/api/v1/account/invitations')
     if (ownerCredential.bearer) deniedSend.bearerToken(ownerCredential.bearer)
     else {
@@ -91,8 +92,6 @@ test.group('Release scenarios', (group) => {
     })
     assert.equal(accepted.status(), 201, JSON.stringify(accepted.body()))
     const member = await User.findByOrFail('email', recipient)
-    assert.isDefined(
-      await db.from('role_assignments').where('user_id', member.id).where('role', 'member').first()
-    )
+    await db.assertHas('role_assignments', { user_id: member.id, role: 'member' })
   })
 })

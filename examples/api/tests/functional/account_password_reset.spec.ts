@@ -1,7 +1,7 @@
 /* eslint-disable @unicorn/no-await-expression-member -- Inline awaited requests keep each assertion tied to the HTTP operation it verifies. */
 
 import { test } from '@japa/runner'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import hash from '@adonisjs/core/services/hash'
 import User from '#models/user'
 import { notifications } from '#services/account_kit_notifications'
@@ -17,6 +17,7 @@ test.group('Account password reset', (group) => {
   test('password reset over HTTP hides unknown accounts, consumes tokens once, and retries the outbox', async ({
     client,
     assert,
+    db,
   }) => {
     notifications.reset()
 
@@ -75,18 +76,7 @@ test.group('Account password reset', (group) => {
     )
     const recoveryPath = `/api/v1/auth/password-reset/${encodeURIComponent(recoveryToken)}`
     await User.accessTokens.create(recoveryUser)
-    assert.equal(
-      Number(
-        (
-          await db
-            .from('auth_access_tokens')
-            .where('tokenable_id', recoveryUser.id)
-            .count('* as count')
-            .first()
-        ).count
-      ),
-      1
-    )
+    await db.assertHas('auth_access_tokens', { tokenable_id: recoveryUser.id }, 1)
     const inspectOne = await client.get(recoveryPath)
     const inspectTwo = await client.get(recoveryPath)
     assert.equal(inspectOne.status(), 200)
@@ -110,36 +100,29 @@ test.group('Account password reset', (group) => {
     await recoveryUser.refresh()
     assert.isTrue(await hash.verify(recoveryUser.password!, 'RecoveredPass123!'))
     assert.isNull(recoveryUser.unverifiedEmail)
-    assert.equal(
-      Number(
-        (
-          await db
-            .from('auth_access_tokens')
-            .where('tokenable_id', recoveryUser.id)
-            .count('* as count')
-            .first()
-        ).count
-      ),
-      0
-    )
+    await db.assertMissing('auth_access_tokens', { tokenable_id: recoveryUser.id })
     const resetNotice = notifications.events.find((event) => event.kind === 'passwordReset')!
-    const resetOutbox = await db
-      .from('account_kit_outbox')
-      .where('user_id', recoveryUser.id)
-      .where('operation', 'password_reset')
-      .first()
-    assert.isNotNull(resetOutbox)
-    assert.equal(resetOutbox.operation_id, resetNotice.value)
+    await db.assertHas('account_kit_outbox', {
+      user_id: recoveryUser.id,
+      operation: 'password_reset',
+      operation_id: resetNotice.value,
+      sent_at: null,
+    })
     assert.equal(resetNotice.recipient, recoveryUser.email)
-    assert.isNull(resetOutbox.sent_at)
     assert.equal(await dispatchAccountKitOutbox(), 1)
-    const dispatchedResetOutbox = await db
-      .from('account_kit_outbox')
-      .where('id', resetOutbox.id)
-      .first()
-    assert.isNotNull(dispatchedResetOutbox.sent_at)
+    await db.assertHas('account_kit_outbox', {
+      user_id: recoveryUser.id,
+      operation: 'password_reset',
+      operation_id: resetNotice.value,
+    })
+    await db.assertMissing('account_kit_outbox', {
+      user_id: recoveryUser.id,
+      operation: 'password_reset',
+      operation_id: resetNotice.value,
+      sent_at: null,
+    })
     assert.equal(
-      notifications.events.filter((event) => event.value === resetOutbox.operation_id).length,
+      notifications.events.filter((event) => event.value === resetNotice.value).length,
       1
     )
     assert.equal(await dispatchAccountKitOutbox(), 0)
@@ -186,15 +169,17 @@ test.group('Account password reset', (group) => {
         failure: 'delivery',
       },
     ])
-    const pendingOutbox = await db
+    const pendingOutbox = await database
       .from('account_kit_outbox')
       .where('operation', 'password_reset')
       .where('recipient_email', recoveryUser.email)
       .orderBy('id', 'desc')
-      .first()
-    assert.isNotNull(pendingOutbox)
-    assert.isNull(pendingOutbox.sent_at)
-    assert.equal(pendingOutbox.attempts, 0)
+      .firstOrFail()
+    await db.assertHas('account_kit_outbox', {
+      id: pendingOutbox.id,
+      sent_at: null,
+      attempts: 0,
+    })
     notifications.crashAfterOutboxSend = true
     let workerInterrupted = false
     try {
@@ -203,22 +188,26 @@ test.group('Account password reset', (group) => {
       workerInterrupted = true
     }
     assert.isTrue(workerInterrupted)
-    const retryableOutbox = await db
-      .from('account_kit_outbox')
-      .where('id', pendingOutbox.id)
-      .first()
-    assert.isNull(retryableOutbox.sent_at)
-    assert.equal(retryableOutbox.attempts, 1)
-    assert.equal(retryableOutbox.last_error, 'delivery_failed')
+    await db.assertHas('account_kit_outbox', {
+      id: pendingOutbox.id,
+      sent_at: null,
+      attempts: 1,
+      last_error: 'delivery_failed',
+    })
     assert.equal(
       notifications.events.filter((event) => event.value === pendingOutbox.operation_id).length,
       1
     )
     assert.equal(await dispatchAccountKitOutbox(), 1)
     assert.equal(await dispatchAccountKitOutbox(), 0)
-    const deliveredRetry = await db.from('account_kit_outbox').where('id', pendingOutbox.id).first()
-    assert.isNotNull(deliveredRetry.sent_at)
-    assert.equal(deliveredRetry.attempts, 1)
+    await db.assertHas('account_kit_outbox', {
+      id: pendingOutbox.id,
+      attempts: 1,
+    })
+    await db.assertMissing('account_kit_outbox', {
+      id: pendingOutbox.id,
+      sent_at: null,
+    })
     assert.equal(
       notifications.events.filter((event) => event.value === pendingOutbox.operation_id).length,
       1
@@ -232,7 +221,7 @@ test.group('Account password reset', (group) => {
       password: 'StartPass123!',
     })
     const operationId = 'billy-password-reset'
-    await db.table('account_kit_outbox').insert({
+    await database.table('account_kit_outbox').insert({
       user_id: user.id,
       operation: 'password_reset',
       operation_id: operationId,
@@ -243,9 +232,9 @@ test.group('Account password reset', (group) => {
     const bothClaimsAttempted = Promise.withResolvers<void>()
     let selections = 0
     let claimAttempts = 0
-    const originalFrom = db.from
-    db.from = (table) => {
-      const query = originalFrom.call(db, table)
+    const originalFrom = database.from
+    database.from = (table) => {
+      const query = originalFrom.call(database, table)
       if (table !== 'account_kit_outbox') return query
       const execute = query.exec.bind(query)
       query.exec = async () => {
@@ -278,7 +267,7 @@ test.group('Account password reset', (group) => {
       assert.deepEqual(deliveries, [operationId])
       assert.sameMembers(counts, [0, 1])
     } finally {
-      db.from = originalFrom
+      database.from = originalFrom
       bothSelected.resolve()
       bothClaimsAttempted.resolve()
     }
@@ -287,6 +276,7 @@ test.group('Account password reset', (group) => {
   test('the credential notice outbox recovers after a worker process restarts', async ({
     client,
     assert,
+    db,
   }) => {
     notifications.reset()
     const recoveryUser = await User.create({
@@ -312,12 +302,12 @@ test.group('Account password reset', (group) => {
       202
     )
 
-    const pendingOutbox = await db
+    const pendingOutbox = await database
       .from('account_kit_outbox')
       .where('user_id', recoveryUser.id)
       .where('operation', 'password_reset')
       .firstOrFail()
-    assert.isNull(pendingOutbox.sent_at)
+    await db.assertHas('account_kit_outbox', { id: pendingOutbox.id, sent_at: null })
     const workers = []
 
     try {
@@ -333,12 +323,11 @@ test.group('Account password reset', (group) => {
       assert.equal((await competingWorker.waitFor('completed')).delivered, 0)
       assert.equal((await competingWorker.waitForExit()).code, 0)
 
-      const pendingAfterInterruption = await db
-        .from('account_kit_outbox')
-        .where('id', pendingOutbox.id)
-        .firstOrFail()
-      assert.isNull(pendingAfterInterruption.sent_at)
-      assert.equal(pendingAfterInterruption.attempts, 0)
+      await db.assertHas('account_kit_outbox', {
+        id: pendingOutbox.id,
+        sent_at: null,
+        attempts: 0,
+      })
       await interruptedWorker.kill()
       assert.equal((await interruptedWorker.waitForExit()).signal, 'SIGKILL')
 
@@ -352,12 +341,14 @@ test.group('Account password reset', (group) => {
       assert.equal(retriedDelivery.operationId, pendingOutbox.operation_id)
       assert.equal((await restartedWorker.waitForExit()).code, 0)
 
-      const deliveredOutbox = await db
-        .from('account_kit_outbox')
-        .where('id', pendingOutbox.id)
-        .firstOrFail()
-      assert.isNotNull(deliveredOutbox.sent_at)
-      assert.equal(deliveredOutbox.operation_id, pendingOutbox.operation_id)
+      await db.assertHas('account_kit_outbox', {
+        id: pendingOutbox.id,
+        operation_id: pendingOutbox.operation_id,
+      })
+      await db.assertMissing('account_kit_outbox', {
+        id: pendingOutbox.id,
+        sent_at: null,
+      })
     } finally {
       await Promise.all(workers.map((worker) => worker.kill()))
     }

@@ -2,7 +2,6 @@
 
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
-import db from '@adonisjs/lucid/services/db'
 import hash from '@adonisjs/core/services/hash'
 import User from '#models/user'
 import { notifications } from '#services/account_kit_notifications'
@@ -17,6 +16,7 @@ test.group('Account password change', (group) => {
   test('password change over HTTP requires proof, revokes other tokens, and reports follow-up failures', async ({
     client,
     assert,
+    db,
   }) => {
     notifications.reset()
 
@@ -27,18 +27,7 @@ test.group('Account password change', (group) => {
       emailVerifiedAt: DateTime.utc(),
     })
     const otherToken = await User.accessTokens.create(passwordUser)
-    assert.equal(
-      Number(
-        (
-          await db
-            .from('auth_access_tokens')
-            .where('tokenable_id', passwordUser.id)
-            .count('* as count')
-            .first()
-        ).count
-      ),
-      1
-    )
+    await db.assertHas('auth_access_tokens', { tokenable_id: passwordUser.id }, 1)
     assert.equal(
       (
         await client.post('/api/v1/account/password').loginAs(passwordUser).json({
@@ -63,18 +52,18 @@ test.group('Account password change', (group) => {
     const passwordChangeNotice = notifications.events.find(
       (event) => event.kind === 'passwordChanged'
     )!
-    const passwordChangeOutbox = await db
-      .from('account_kit_outbox')
-      .where('user_id', passwordUser.id)
-      .where('operation', 'password_change')
-      .first()
-    assert.isNotNull(passwordChangeOutbox)
-    assert.equal(passwordChangeOutbox.operation_id, passwordChangeNotice.value)
+    await db.assertHas('account_kit_outbox', {
+      user_id: passwordUser.id,
+      operation: 'password_change',
+      operation_id: passwordChangeNotice.value,
+    })
     assert.equal(passwordChangeNotice.recipient, passwordUser.email)
     assert.equal(await dispatchAccountKitOutbox(), 1)
-    const remaining = await db.from('auth_access_tokens').where('tokenable_id', passwordUser.id)
-    assert.lengthOf(remaining, 1)
-    assert.notEqual(String(remaining[0].id), String(otherToken.identifier))
+    await db.assertHas('auth_access_tokens', { tokenable_id: passwordUser.id }, 1)
+    await db.assertMissing('auth_access_tokens', {
+      tokenable_id: passwordUser.id,
+      id: otherToken.identifier,
+    })
     const badProof = await client.post('/api/v1/account/password').loginAs(passwordUser).json({
       currentPassword: 'wrong-proof',
       newPassword: 'ChangedAgain123!',

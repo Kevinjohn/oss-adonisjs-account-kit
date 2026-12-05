@@ -22,7 +22,7 @@ import { errors as authErrors } from '@adonisjs/auth'
 import { MessageBuilder } from '@adonisjs/core/helpers'
 import testUtils from '@adonisjs/core/services/test_utils'
 import limiter from '@adonisjs/limiter/services/main'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { captureNotifications } from '@kevinjohn/adonisjs-account-kit/testing/notifications'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
@@ -35,7 +35,11 @@ test('React reset recipe clears failed submissions and revokes both native sessi
   assert,
 }) => {
   // Restore the migration-owned singleton for direct retained-app reruns.
-  await db.table('account_transaction_lock').insert({ id: 1, version: 0 }).onConflict('id').ignore()
+  await database
+    .table('account_transaction_lock')
+    .insert({ id: 1, version: 0 })
+    .onConflict('id')
+    .ignore()
   const owner = await User.create({
     fullName: 'Recipe Owner',
     email: `recipe-${randomUUID()}@example.test`,
@@ -106,7 +110,7 @@ test('React reset recipe clears failed submissions and revokes both native sessi
     assert.exists(csrf)
     await limiter.clear(['memory'])
     const beforeSessions = new Map(
-      (await db.from('sessions').select('id', 'data')).map((row) => [row.id, row.data])
+      (await database.from('sessions').select('id', 'data')).map((row) => [row.id, row.data])
     )
     const nativeFailure = await guest.request.post(new URL(path, process.env.APP_URL).href, {
       form: { password: newPassword, passwordConfirmation: nativeConfirmation },
@@ -117,7 +121,7 @@ test('React reset recipe clears failed submissions and revokes both native sessi
       maxRedirects: 0,
     })
     assert.equal(nativeFailure.status(), 302)
-    const sessions = await db.from('sessions').select('id', 'data')
+    const sessions = await database.from('sessions').select('id', 'data')
     assert.isAtLeast(sessions.length, 2)
     let nativeValidationObserved = false
     for (const row of sessions) {
@@ -141,9 +145,9 @@ test('React reset recipe clears failed submissions and revokes both native sessi
     assert.equal((await postProof(guest, '/reset-password/not-a-proof')).status(), 302)
     await unchanged()
 
-    await db.from('password_reset_tokens').where('tokenable_id', owner.id).delete()
+    await database.from('password_reset_tokens').where('tokenable_id', owner.id).delete()
     const expired = randomBytes(40).toString('base64url')
-    await db.table('password_reset_tokens').insert({
+    await database.table('password_reset_tokens').insert({
       tokenable_id: owner.id,
       email: owner.email,
       hash: createHash('sha256').update(expired).digest('hex'),
@@ -218,7 +222,7 @@ test('React reset recipe clears failed submissions and revokes both native sessi
 test.group('React reset recipe response boundaries', (group) => {
   group.each.setup(async () => {
     const cleanup = await testUtils.db().truncate()
-    await db
+    await database
       .table('account_transaction_lock')
       .insert({ id: 1, version: 0 })
       .onConflict('id')
@@ -231,6 +235,7 @@ test.group('React reset recipe response boundaries', (group) => {
 
     test(`${representation}: reset success and consumed GET/POST protect original responses`, async ({
       assert,
+      db,
     }) => {
       const proof = await recipeProof()
       const session = new RecipeProofSession(inertia)
@@ -254,7 +259,7 @@ test.group('React reset recipe response boundaries', (group) => {
         (await User.verifyCredentials(proof.owner.email, replacementPassword)).id,
         proof.owner.id
       )
-      assert.notExists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+      await db.assertMissing('password_reset_tokens', { hash: proof.hash })
       const replacementHash = (await proof.owner.refresh()).password
       const consumed = await session.request(proof.path)
       assert.equal(consumed.status, 200)
@@ -267,7 +272,7 @@ test.group('React reset recipe response boundaries', (group) => {
       const renewal = await followProtected(assert, session, replay, '/forgot-password')
       assert.include(await renewal.text(), 'This link is invalid or has expired.')
       assert.equal((await proof.owner.refresh()).password, replacementHash)
-      assert.notExists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+      await db.assertMissing('password_reset_tokens', { hash: proof.hash })
       assert.equal(
         (await User.verifyCredentials(proof.owner.email, replacementPassword)).id,
         proof.owner.id
@@ -380,6 +385,7 @@ test.group('React reset recipe response boundaries', (group) => {
       for (const csrf of [false, true]) {
         test(`${representation}: ${csrf ? 'validation' : 'CSRF'} correction with ${referer ? 'hostile' : 'absent'} Referer`, async ({
           assert,
+          db,
         }) => {
           const proof = await recipeProof()
           const session = new RecipeProofSession(inertia)
@@ -423,7 +429,7 @@ test.group('React reset recipe response boundaries', (group) => {
           const body = await login.text()
           assert.notInclude(body, proof.token)
           assert.notInclude(body, replacementPassword)
-          assert.notExists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+          await db.assertMissing('password_reset_tokens', { hash: proof.hash })
           assert.equal(
             (await User.verifyCredentials(proof.owner.email, replacementPassword)).id,
             proof.owner.id
@@ -446,7 +452,7 @@ test.group('React reset recipe response boundaries', (group) => {
     await page.getByLabel('New password', { exact: true }).fill(replacementPassword)
     await page.getByLabel('Confirm new password').fill('MismatchedSecret123!')
     // Expire after rendering so the real mounted form submits a now-unusable proof.
-    await db
+    await database
       .from('password_reset_tokens')
       .where('hash', proof.hash)
       .update({ expires_at: new Date(Date.now() - 3600000).toISOString() })
@@ -473,6 +479,7 @@ test.group('React reset recipe response boundaries', (group) => {
   test('the mounted React form clears secrets and completes the corrected proof', async ({
     visit,
     assert,
+    db,
   }) => {
     const proof = await recipeProof()
     const page = await visit(proof.path)
@@ -488,7 +495,7 @@ test.group('React reset recipe response boundaries', (group) => {
     await page.getByLabel('Confirm new password').fill(replacementPassword)
     await page.getByRole('button', { name: 'Reset password', exact: true }).click()
     await page.waitForURL('**/login')
-    assert.notExists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+    await db.assertMissing('password_reset_tokens', { hash: proof.hash })
     assert.equal(
       (await User.verifyCredentials(proof.owner.email, replacementPassword)).id,
       proof.owner.id

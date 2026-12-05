@@ -2,7 +2,6 @@
 
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
-import db from '@adonisjs/lucid/services/db'
 import hash from '@adonisjs/core/services/hash'
 import User from '#models/user'
 import { notifications } from '#services/account_kit_notifications'
@@ -18,6 +17,7 @@ test.group('Account invitations', (group) => {
   test('invitations over HTTP enforce roles, single acceptance, resend, and revocation', async ({
     client,
     assert,
+    db,
   }) => {
     notifications.reset()
 
@@ -102,8 +102,7 @@ test.group('Account invitations', (group) => {
     const invited = await User.findByOrFail('email', 'new-member@example.test')
     assert.isNull(invited.fullName)
     assert.isTrue(await hash.verify(invited.password!, 'MemberPass123!'))
-    const role = await db.from('role_assignments').where('user_id', invited.id).first()
-    assert.equal(role.role, 'editor')
+    await db.assertHas('role_assignments', { user_id: invited.id, role: 'editor' })
     assert.equal(
       (
         await client.post(invitationPath).json({
@@ -148,12 +147,7 @@ test.group('Account invitations', (group) => {
     ])
     const contentionElapsedMs = Math.round(performance.now() - contentionStartedAt)
     assert.deepEqual(contentionResponses.map((response) => response.status()).sort(), [201, 400])
-    const contendedUsers = await db
-      .from(User.table)
-      .where('email', 'contended-member@example.test')
-      .count('* as count')
-      .first()
-    assert.equal(Number(contendedUsers?.count), 1)
+    await db.assertHas(User.table, { email: 'contended-member@example.test' }, 1)
     process.stdout.write(
       `CONSUMER_CONTENTION_SMOKE ${JSON.stringify({ database: process.env.DB_CONNECTION, elapsedMs: contentionElapsedMs, statuses: contentionResponses.map((response) => response.status()) })}\n`
     )

@@ -14,7 +14,7 @@ import {
 } from '#tests/helpers/recipes_inertia_vue_password_reset'
 import { errors as authErrors } from '@adonisjs/auth'
 import testUtils from '@adonisjs/core/services/test_utils'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
@@ -23,7 +23,7 @@ import { notifyOverrides } from '../../config/account_kit.js'
 test.group('Inertia Vue password reset recipe', (group) => {
   group.each.setup(async () => {
     const cleanup = await testUtils.db().truncate()
-    await db
+    await database
       .table('account_transaction_lock')
       .insert({ id: 1, version: 0 })
       .onConflict('id')
@@ -98,7 +98,7 @@ test.group('Inertia Vue password reset recipe', (group) => {
 
       const expiredToken = randomBytes(40).toString('base64url')
       const now = new Date()
-      await db.table('password_reset_tokens').insert({
+      await database.table('password_reset_tokens').insert({
         tokenable_id: owner.id,
         email: owner.email,
         hash: createHash('sha256').update(expiredToken).digest('hex'),
@@ -209,6 +209,7 @@ test.group('Inertia Vue password reset recipe', (group) => {
 
     test(`${representation}: reset success and consumed GET/POST protect original responses`, async ({
       assert,
+      db,
     }) => {
       const proof = await recipeProof()
       const session = new RecipeProofSession(inertia)
@@ -232,7 +233,7 @@ test.group('Inertia Vue password reset recipe', (group) => {
         (await User.verifyCredentials(proof.owner.email, replacementPassword)).id,
         proof.owner.id
       )
-      assert.notExists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+      await db.assertMissing('password_reset_tokens', { hash: proof.hash })
       const replacementHash = (await proof.owner.refresh()).password
       const consumed = await session.request(proof.path)
       assert.equal(consumed.status, 200)
@@ -245,7 +246,7 @@ test.group('Inertia Vue password reset recipe', (group) => {
       const renewal = await followProtected(assert, session, replay, '/forgot-password')
       assert.include(await renewal.text(), 'This link is invalid or has expired.')
       assert.equal((await proof.owner.refresh()).password, replacementHash)
-      assert.notExists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+      await db.assertMissing('password_reset_tokens', { hash: proof.hash })
       assert.equal(
         (await User.verifyCredentials(proof.owner.email, replacementPassword)).id,
         proof.owner.id
@@ -282,10 +283,11 @@ test.group('Inertia Vue password reset recipe', (group) => {
     for (const state of ['malformed', 'expired', 'consumed'] as const) {
       test(`${representation}: ${state} proof validation visibly explains fixed renewal`, async ({
         assert,
+        db,
       }) => {
         const proof = await recipeProof(state === 'expired')
         if (state === 'consumed')
-          await db.from('password_reset_tokens').where('hash', proof.hash).delete()
+          await database.from('password_reset_tokens').where('hash', proof.hash).delete()
         const path = state === 'malformed' ? '/reset-password/not-a-proof' : proof.path
         const session = new RecipeProofSession(inertia)
         await session.prime()
@@ -315,10 +317,9 @@ test.group('Inertia Vue password reset recipe', (group) => {
           (await User.verifyCredentials(proof.owner.email, originalPassword)).id,
           proof.owner.id
         )
-        assert.equal(
-          Boolean(await db.from('password_reset_tokens').where('hash', proof.hash).first()),
-          state !== 'consumed'
-        )
+        if (state === 'consumed')
+          await db.assertMissing('password_reset_tokens', { hash: proof.hash })
+        else await db.assertHas('password_reset_tokens', { hash: proof.hash })
       })
     }
 
@@ -373,6 +374,7 @@ test.group('Inertia Vue password reset recipe', (group) => {
       for (const csrf of [false, true]) {
         test(`${representation}: ${csrf ? 'validation' : 'CSRF'} correction with ${referer ? 'hostile' : 'absent'} Referer`, async ({
           assert,
+          db,
         }) => {
           const proof = await recipeProof()
           const session = new RecipeProofSession(inertia)
@@ -416,7 +418,7 @@ test.group('Inertia Vue password reset recipe', (group) => {
           const body = await login.text()
           assert.notInclude(body, proof.token)
           assert.notInclude(body, replacementPassword)
-          assert.notExists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+          await db.assertMissing('password_reset_tokens', { hash: proof.hash })
           assert.equal(
             (await User.verifyCredentials(proof.owner.email, replacementPassword)).id,
             proof.owner.id
@@ -436,7 +438,7 @@ test.group('Inertia Vue password reset recipe', (group) => {
   }) => {
     const proof = await recipeProof()
     const page = await visit(proof.path)
-    await db
+    await database
       .from('password_reset_tokens')
       .where('hash', proof.hash)
       .update({ expires_at: new Date(Date.now() - 1000).toISOString() })
