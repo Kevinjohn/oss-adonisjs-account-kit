@@ -492,9 +492,29 @@ export function isCommittedFailure(
 }
 
 /** An operation was called for a capability that is not in `enabled`. */
-class CapabilityDisabledException extends AccountKitException {
+class CapabilityDisabledException extends RuntimeException {
   static code = 'E_ACCOUNT_KIT_CAPABILITY_DISABLED'
   static status = 500
+  declare code: string
+
+  /** The raw error's translation key. */
+  get identifier(): string {
+    return `errors.${this.code}`
+  }
+
+  constructor(message?: string, options?: ErrorOptions) {
+    super(
+      message ?? new.target.message ?? new.target.name,
+      options && 'cause' in options ? { cause: options.cause } : undefined
+    )
+    this.name = new.target.name
+  }
+
+  /** Keeps developer capability details out of the public response. */
+  async handle(error: this, ctx: HttpContext): Promise<void> {
+    const { renderAccountKitError } = await import('./http/responses.js')
+    await renderAccountKitError(ctx, error)
+  }
 }
 
 /** @reexport */

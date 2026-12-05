@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import type { HttpContext } from '@adonisjs/core/http'
 import {
+  E_ACCOUNT_KIT_CAPABILITY_DISABLED,
   E_ACCOUNT_KIT_INVITATION_MANAGEMENT_DENIED,
   E_ACCOUNT_KIT_THROTTLED,
 } from '../src/errors.ts'
@@ -59,5 +60,21 @@ test.group('E_ACCOUNT_KIT self-handling', () => {
     await renderAccountKitError(ctx, new Error('database password') as never)
     assert.isUndefined(sent.status)
     assert.deepEqual(ctx.headers, {})
+  })
+
+  test('handle renders a masked 500 response for E_ACCOUNT_KIT_CAPABILITY_DISABLED', async ({
+    assert,
+  }) => {
+    const { ctx, sent } = recordingContext()
+    const error = new E_ACCOUNT_KIT_CAPABILITY_DISABLED('registration is disabled')
+    await error.handle(error, ctx)
+    assert.equal(sent.status, 500)
+    assert.deepEqual(sent.body, {
+      errors: [{ code: 'E_ACCOUNT_KIT_OPERATION_FAILED', message: 'Account operation failed.' }],
+    })
+    assert.equal(ctx.headers['Content-Type'], 'application/json')
+    assert.equal(ctx.headers.Vary, 'Accept')
+    assert.equal(ctx.headers['Cache-Control'], 'no-store')
+    assert.notInclude(JSON.stringify(sent), 'registration is disabled')
   })
 })

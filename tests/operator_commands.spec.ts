@@ -4,6 +4,7 @@ import InviteAccount from '../commands/invite.ts'
 import ResetLink from '../commands/reset_link.ts'
 import * as commandLoader from '../commands/main.ts'
 import {
+  E_ACCOUNT_KIT_CAPABILITY_DISABLED,
   E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED,
   E_ACCOUNT_KIT_INVALID_INPUT,
   E_ACCOUNT_KIT_USER_NOT_FOUND,
@@ -276,5 +277,21 @@ test.group('operator commands', (group) => {
     ])
     assert.equal(command.exitCode ?? 0, 0)
     assert.isString(command.result?.url)
+  })
+
+  test('invite reports E_ACCOUNT_KIT_CAPABILITY_DISABLED when invitations are disabled', async ({
+    assert,
+  }) => {
+    const { kernel, stdout, stderr } = kernelFor(kit, { enabled: ['passwordReset'] })
+    const command = await kernel.exec<typeof InviteAccount>('account-kit:invite', [
+      'disabled@example.test',
+      '--role',
+      'member',
+    ])
+    assert.equal(command.exitCode, 1)
+    assert.equal(command.failure, 'E_ACCOUNT_KIT_CAPABILITY_DISABLED')
+    assert.instanceOf(command.error, E_ACCOUNT_KIT_CAPABILITY_DISABLED)
+    assert.include(stderr().at(-1)!.message, 'E_ACCOUNT_KIT_CAPABILITY_DISABLED')
+    assert.lengthOf(stdout(), 0)
   })
 })

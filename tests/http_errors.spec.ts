@@ -5,6 +5,7 @@ import * as errors from '../src/errors.ts'
 import {
   E_ACCOUNT_KIT,
   E_ACCOUNT_KIT_ADAPTER_CONTRACT,
+  E_ACCOUNT_KIT_CAPABILITY_DISABLED,
   E_ACCOUNT_KIT_INVALID_ACCESS_DECISION,
   E_ACCOUNT_KIT_AUTHORIZATION,
   E_ACCOUNT_KIT_DELIVERY,
@@ -47,6 +48,24 @@ test.group('account HTTP error mapping', () => {
     }
     assert.isNull(accountErrorResponse(new RuntimeException('unrelated fault')))
     assert.instanceOf(new E_ACCOUNT_KIT_ADAPTER_CONTRACT('invalid guard'), E_ACCOUNT_KIT)
+  })
+
+  test('masks a disabled capability RuntimeException as a generic 500 response', ({ assert }) => {
+    const error = new E_ACCOUNT_KIT_CAPABILITY_DISABLED('registration is disabled', {
+      cause: new Error('private capability detail'),
+    })
+    assert.instanceOf(error, RuntimeException)
+    assert.notInstanceOf(error, E_ACCOUNT_KIT)
+    for (const accept of ['application/json', 'application/vnd.api+json']) {
+      const mapped = accountErrorResponse(error, { accept })!
+      assert.equal(mapped.status, 500)
+      assert.equal(mapped.body.errors[0].code, operationFailed)
+      assert.equal(messageOf(mapped), 'Account operation failed.')
+      assert.notInclude(JSON.stringify(mapped), 'registration is disabled')
+      assert.notInclude(JSON.stringify(mapped), 'private capability detail')
+      assert.notInclude(JSON.stringify(mapped), error.code)
+      assert.deepEqual(mapManagedErrorResponse(error, { accept }), mapped)
+    }
   })
 
   test('infers plain JSON when error response options are omitted or undefined', ({

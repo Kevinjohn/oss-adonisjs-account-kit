@@ -1,5 +1,10 @@
 import type { BaseCommand } from '@adonisjs/core/ace'
-import { E_ACCOUNT_KIT, E_ACCOUNT_KIT_DELIVERY, E_ACCOUNT_KIT_POST_COMMIT } from '../src/errors.ts'
+import {
+  E_ACCOUNT_KIT,
+  E_ACCOUNT_KIT_CAPABILITY_DISABLED,
+  E_ACCOUNT_KIT_DELIVERY,
+  E_ACCOUNT_KIT_POST_COMMIT,
+} from '../src/errors.ts'
 import type { OperatorFault } from '../src/types.ts'
 
 export const BEARER_WARNING =
@@ -51,7 +56,10 @@ export function completeOperatorCommand(
   // Ace sets the exit code even when the thrown value is falsy.
   if (command.exitCode === 0 || outcome.kind !== 'pending') return
   const error: unknown = command.error
-  const code = error instanceof E_ACCOUNT_KIT ? error.code : 'E_ACCOUNT_KIT_OPERATOR'
+  const code =
+    error instanceof E_ACCOUNT_KIT || error instanceof E_ACCOUNT_KIT_CAPABILITY_DISABLED
+      ? error.code
+      : 'E_ACCOUNT_KIT_OPERATOR'
   const diagnosticCode = Object.hasOwn(FAILURE_MESSAGES, code) ? code : 'E_ACCOUNT_KIT_OPERATOR'
   command.logger.error(`${diagnosticCode}: ${FAILURE_MESSAGES[diagnosticCode]}`)
   return { kind: 'failed', code }
