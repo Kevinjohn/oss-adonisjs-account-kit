@@ -12,6 +12,7 @@
 
 ### Changed
 
+- Stamp each setup-owned whole file and the marked `config/session.ts` block with a leading `account-kit:owned sha256=<digest>` comment covering its path and body, so setup recognises unedited files from earlier versions and updates them cleanly instead of reporting conflicts when templates change. Unmarked files from earlier versions fall back to matching the unmarked generator output and receive the marker on the next update.
 - Include private signup's `{ message }` body and `ManagedCommittedSuccess` (`{ committed: true }`) for every non-GET write and `auth.oauth.callback` in `ManagedSuccessBodies`, and include field rule-violation (`{ field, rule, message }`), JSON:API `source.pointer`, and `committed?: true` shapes in `ManagedErrorBody`.
 - Export `TokenId` for access-token row identifiers (`ManagedTokenCredential.identifier`, `CurrentAccountInput.tokenId`, and `keepCurrent.tokenId`) instead of reusing `UserId`.
 - Apply the configured `sessionManagement.idleExpiry` to existing browser sign-ins immediately. Access checks, `authentication.sessions.list`, `accountData.export`, `maintenance.prune`, `maintenance.pruneWithStatus` and `account-kit:prune` now use the earlier of the stored `expires_at` and `last_seen_at + idleExpiry`, then clamp by `absoluteExpiry`.

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { test } from '@japa/runner'
 import { planSetup } from '../src/setup/plan.ts'
 import {
+  computeSessionBlocksDigest,
   inspectNativeSessionConfiguration,
   renderManagedSessionConfig,
 } from '../src/setup/session_config.ts'
@@ -634,6 +635,71 @@ test.group('setup session prerequisites', () => {
         "env.get(\n  'SESSION_DRIVER'"
       )
       void root
+    })
+  })
+
+  test('marked session block recognizes older generated bodies, rejects edits, and stamps unmarked current blocks', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      const path = 'config/session.ts'
+      const raw = [
+        "import { defineConfig, stores } from '@adonisjs/session'",
+        "const sessionConfig = defineConfig({ store: 'database', stores: { database: stores.database() } })",
+        'export default sessionConfig',
+        '',
+      ].join('\n')
+      const inspected = (await inspectNativeSessionConfiguration(raw, state.root))!
+
+      // 1. Valid marker with an older export body → update.
+      const importBody =
+        "import { protectManagedSessionConfig } from '@kevinjohn/adonisjs-account-kit/http'\n"
+      const selectionBody = "const accountKitSelectedSessionStore = 'database'\n"
+      const olderExportBody =
+        'export default protectManagedSessionConfig(sessionConfig, { verifyStore: () => true })\n'
+      const olderDigest = computeSessionBlocksDigest(importBody, selectionBody, olderExportBody)
+      state.files[path] = [
+        '// account-kit:session-import:start',
+        importBody.trimEnd(),
+        '// account-kit:session-import:end',
+        "import { defineConfig, stores } from '@adonisjs/session'",
+        '// account-kit:session-selection:start',
+        selectionBody.trimEnd(),
+        '// account-kit:session-selection:end',
+        'const sessionConfig = defineConfig({ store: accountKitSelectedSessionStore, stores: { database: stores.database() } })',
+        '// account-kit:session-export:start',
+        `// account-kit:owned sha256=${olderDigest}`,
+        olderExportBody.trimEnd(),
+        '// account-kit:session-export:end',
+        '',
+      ].join('\n')
+      const fromOlder = await planSetup(choices, state)
+      assert.isFalse(
+        fromOlder.diagnostics.some(({ field, severity }) => field === path && severity === 'error')
+      )
+      const updated = fromOlder.changes.find((item) => item.path === path)
+      assert.equal(updated?.action, 'update')
+      assert.include(updated?.content ?? '', "'destroy'")
+
+      // 2. Edited body with stale marker → blocking error diagnostic.
+      state.files[path] = state.files[path].replace('() => true', '() => false')
+      const stale = await planSetup(choices, state)
+      assert.isTrue(
+        stale.diagnostics.some(({ field, severity }) => field === path && severity === 'error')
+      )
+      assert.isUndefined(stale.changes.find((item) => item.path === path))
+
+      // 3. Unmarked session block equal to current generator → update (stamps marker).
+      state.files[path] = renderManagedSessionConfig(raw, inspected, 0, { includeMarker: false })
+      const fromUnmarked = await planSetup(choices, state)
+      assert.isFalse(
+        fromUnmarked.diagnostics.some(
+          ({ field, severity }) => field === path && severity === 'error'
+        )
+      )
+      const stamped = fromUnmarked.changes.find((item) => item.path === path)
+      assert.equal(stamped?.action, 'update')
+      assert.include(stamped?.content ?? '', '// account-kit:owned sha256=')
     })
   })
 })

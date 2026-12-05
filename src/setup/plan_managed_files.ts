@@ -10,6 +10,7 @@ import {
 } from './generated_sources.ts'
 
 import { retiredAccessMiddlewareSource, retiredManagedGuardSource } from './generated_http.ts'
+import { hasValidOwnedFileMarker, stampOwnedFile } from './owned_file_marker.ts'
 
 export function planManagedFiles(
   choices: SetupChoices,
@@ -63,9 +64,16 @@ export function planManagedFiles(
   } else if (!choices.authentication) {
     for (const { path, generate, retired } of authFiles) {
       const existing = state.files[path]
-      if (existing === undefined || retired.includes(existing)) continue
+      const stampedRetired = retired.map((body) => stampOwnedFile(path, body))
+      if (existing === undefined || retired.includes(existing) || stampedRetired.includes(existing))
+        continue
       const field = path === access ? 'authentication.retirement' : path
-      if (!priorGenerated?.authentication || generate(priorGenerated) !== existing) {
+      const owned =
+        hasValidOwnedFileMarker(path, existing) ||
+        (priorGenerated?.authentication !== undefined &&
+          priorGenerated.authentication !== null &&
+          generate(priorGenerated) === existing)
+      if (!owned) {
         addSetupDiagnostic(
           diagnostics,
           field,
@@ -74,10 +82,14 @@ export function planManagedFiles(
         )
         continue
       }
+      const guardStrategy =
+        priorGenerated?.authentication?.strategy ??
+        (existing.includes("strategy: 'access_tokens'") ||
+        existing.includes('strategy: "access_tokens"')
+          ? 'access_tokens'
+          : 'session')
       const content =
-        path === guard
-          ? retiredManagedGuardSource(priorGenerated.authentication.strategy)
-          : retiredAccessMiddlewareSource
+        path === guard ? retiredManagedGuardSource(guardStrategy) : retiredAccessMiddlewareSource
       recordOwnedChange(
         changes,
         state,

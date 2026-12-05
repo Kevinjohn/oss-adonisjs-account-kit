@@ -5,6 +5,7 @@ import { inspectSetup } from '../src/setup/inspect.ts'
 import { planSetup } from '../src/setup/plan.ts'
 import { applySetup } from '../src/setup/apply.ts'
 import { generateAllyConfigSource } from '../src/setup/generated_ally_config.ts'
+import { stampOwnedFile } from '../src/setup/owned_file_marker.ts'
 import { fixture, registerSetupTeardown } from './helpers/setup_project_fixture.ts'
 
 /** The severity of the diagnostic on `field`; retirement must block with `error`. */
@@ -139,7 +140,10 @@ test.group('setup social providers', (group) => {
       },
     }
     await mkdir(join(root, 'config'), { recursive: true })
-    await writeFile(join(root, 'config/ally.ts'), generateAllyConfigSource(choices))
+    await writeFile(
+      join(root, 'config/ally.ts'),
+      stampOwnedFile('config/ally.ts', generateAllyConfigSource(choices))
+    )
     await writeFile(join(root, 'config/account_kit_setup.json'), JSON.stringify(choices))
     const same = await planSetup(choices, await inspectSetup(root), { timestamp: 1234 })
     assert.equal(same.changes.find(({ path }) => path === 'config/ally.ts')?.action, 'unchanged')
