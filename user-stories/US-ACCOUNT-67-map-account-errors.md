@@ -36,7 +36,7 @@ Scope: the public mapper returns a response description; the host owns logging a
 flowchart TD
  A["Host calls accountErrorResponse with error and optional accept, proof and i18n"] --> B["mapManagedErrorResponse checks exception type"]
  B -->|Other error| C["Return null"]
- B -->|E_ACCOUNT_KIT or invalid access decision exception| D["mapPublicErrorIdentity selects public identity"]
+ B -->|E_ACCOUNT_KIT, capability disabled or invalid access decision exception| D["mapPublicErrorIdentity selects public identity"]
  D -->|Required screening outage| H["Keep the public screening-unavailable code and status 503"]
  D -->|Other server error| I["Return operation failed with status 500 and mark delivery or post-commit failures as committed"]
  D -->|Other mapped error| J["Apply the public code rules, retaining password refusal codes"]
