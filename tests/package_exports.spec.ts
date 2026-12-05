@@ -1,8 +1,12 @@
+import { execFile } from 'node:child_process'
 import { DateTime } from 'luxon'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { Kernel } from '@adonisjs/core/ace'
 import { test } from '@japa/runner'
+
+const execFileAsync = promisify(execFile)
 import type { VerificationInspectInput } from '../src/types.ts'
 import type {
   CurrentAccount,
@@ -226,4 +230,66 @@ void accountKitSessionGuard
         .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')),
       []
     )
+  }).timeout(30_000)
+
+if (process.env.TEST_BUILT_EXPORTS === '1')
+  test('built proof-headers middleware and provider serve an ordinary request without VineJS', async ({
+    assert,
+  }) => {
+    const repoRoot = fileURLToPath(new URL('../', import.meta.url))
+    const script = `
+      import module from 'node:module'
+      module.registerHooks({
+        resolve(specifier, context, nextResolve) {
+          if (specifier === '@vinejs/vine' || specifier.startsWith('@vinejs/vine/')) {
+            const error = new Error("Cannot find package '@vinejs/vine'")
+            error.code = 'ERR_MODULE_NOT_FOUND'
+            throw error
+          }
+          return nextResolve(specifier, context)
+        },
+      })
+
+      const { IgnitorFactory } = await import('@adonisjs/core/factories')
+      const { HttpContextFactory, RouterFactory } = await import('@adonisjs/core/factories/http')
+      const { default: ManagedProofHeadersMiddleware } = await import(
+        '@kevinjohn/adonisjs-account-kit/middleware/proof_headers'
+      )
+
+      const ignitor = new IgnitorFactory().withCoreProviders().withCoreConfig().merge({
+        rcFileContents: {
+          providers: [() => import('@kevinjohn/adonisjs-account-kit/account_kit_provider')],
+        },
+      }).create(new URL('./', import.meta.url))
+      const app = ignitor.createApp('web')
+      try {
+        await app.init()
+        await app.boot()
+
+        const router = new RouterFactory().create()
+        const context = new HttpContextFactory().merge({ method: 'GET', url: '/health' }).create()
+        const resolver = app.container.createResolver()
+        resolver.bindValue('router', router)
+        context.containerResolver = resolver
+
+        const middleware = new ManagedProofHeadersMiddleware()
+        const result = await middleware.handle(context, async () => 'ok')
+        if (result !== 'ok') throw new Error('Expected next() result')
+        if (context.response.getHeader('Cache-Control') !== undefined) {
+          throw new Error('Unexpected Cache-Control header on ordinary route')
+        }
+        console.log('BUILT_SERVED_WITHOUT_VINE')
+      } finally {
+        await ignitor.terminate()
+      }
+    `
+
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      ['--input-type=module', '-e', script],
+      {
+        cwd: repoRoot,
+      }
+    )
+    assert.include(stdout, 'BUILT_SERVED_WITHOUT_VINE')
   }).timeout(30_000)
