@@ -1,9 +1,10 @@
 # Reference
 
-This reference and the catalogue describe source at `7cec8da4`. The published package is 0.16.0;
-`Current` means available in that source revision under the stated conditions, not necessarily in
-the published package. See the [Unreleased changelog](../CHANGELOG.md#unreleased) for later source
-changes.
+This reference and the catalogue describe source at `592e3464`. The published [v0.16.0 GitHub
+pre-release archive](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.16.0)
+predates this source baseline; `Current` means available in that source revision under the stated
+conditions, not necessarily in the archive. See the [Unreleased changelog](../CHANGELOG.md#unreleased)
+for later source changes.
 
 ## Actors and boundaries
 

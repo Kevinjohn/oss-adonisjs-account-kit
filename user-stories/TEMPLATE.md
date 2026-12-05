@@ -123,7 +123,7 @@ cancellation or failure results when they affect the action. Keep both diagrams 
 | Planned  | Agreed target without an ordinary implemented journey                   |
 
 Read Status with Access and Entry. A configured feature switch is a condition, not proof of removal.
-Current describes source availability, not a browser test result or a published package guarantee.
+Current describes source availability, not a browser test result or a published release guarantee.
 When documenting unreleased source, name the source baseline in the catalogue overview and link the
 changelog for release differences. Preserve equivalent repository status semantics and explain
 their mapping where an established scheme differs.
