@@ -15,7 +15,8 @@ package guarantees about readiness, delivery and revocation.
 - Do not wrap Account Kit calls in your own transaction; each operation owns its transaction and
   passes `trx` to your callbacks. See [transactions and callbacks](usage.md#transactions-and-callbacks).
 - On SQLite, enable foreign keys on every connection.
-- Schedule `node ace account-kit:prune` to delete expired tokens.
+- Schedule `node ace account-kit:prune` (or `kit.maintenance.pruneWithStatus`) to delete expired
+  proofs, browser sign-ins and, with access-token authentication, expired access tokens.
 - Keep proof links out of access logs and analytics.
 
 Doctor checks the backend origin used by guided action URLs and the `APP_URL` setting in
@@ -105,12 +106,14 @@ record a private, redacted failure; do not treat queue acceptance as successful 
 
 The explicit `account-kit:prune` Ace command removes expired password reset, invitation,
 email-verification (activation and email change), social transaction, sensitive-action proof,
-social handoff-code, sign-in link and session sign-in rows in bounded batches. Schedule the command
-through the application’s maintenance mechanism. Defaults are
-100 rows per batch and at most 100 batches; each setting accepts a value from 1 through 1000. Use
-the command's dry-run option to estimate eligible rows before deletion. A daily run is a
-reasonable starting schedule if expired proofs should be removed. Tune frequency and batch limits
-to retention and database load.
+social handoff-code, sign-in link, session sign-in and (when `authentication.strategy` is
+`'access_tokens'`) expired access-token rows scoped to `authentication.tokenType` in bounded
+batches. Schedule the command through the application’s maintenance mechanism, or call
+`kit.maintenance.pruneWithStatus` from a scheduled job that needs per-table scan completeness.
+Defaults are 100 rows per batch and at most 100 batches; each setting accepts a value from 1
+through 1000. Use the command's dry-run option to estimate eligible rows before deletion. A daily
+run is a reasonable starting schedule if expired proofs should be removed. Tune frequency and batch
+limits to retention and database load.
 
 ```sh
 pnpm exec node ace account-kit:prune --dry-run
@@ -130,14 +133,16 @@ URL), after the activation proof expires. Signing in again with that exact provi
 requests a fresh activation email. Joint confirmation confirms the association. An email and
 password claim, credential cleanup or account deletion can remove the pending association.
 
-Pruning leaves users, access tokens, web sessions, team memberships and application-owned records
-in place. If a run reaches its batch cap, consider the database load before raising the cap.
+Pruning leaves users, live and non-expiring access tokens, access tokens of other types, web
+sessions, team memberships and application-owned records in place. If a run reaches its batch cap,
+consider the database load before raising the cap.
 
 Each invocation starts with recovery tokens again; rotation does not carry across runs. If an
 operator lowers the batch budget while earlier tables have a continuous backlog, later tables can
-receive no turn on every scheduled run. Keep `maxBatches` at least eight (one batch per scanned table)
-for sustained-load schedules. The default is 100. This gives every nonempty table a turn, but a
-schedule still needs enough total throughput to keep up with arriving expired rows.
+receive no turn on every scheduled run. Keep `maxBatches` at least nine (one batch per scanned
+table, including access tokens) for sustained-load schedules. The default is 100. This gives every
+nonempty table a turn, but a schedule still needs enough total throughput to keep up with arriving
+expired rows.
 
 Run `pnpm exec node ace account-kit:prune --help` in the configured application to see the
 installed command options.
