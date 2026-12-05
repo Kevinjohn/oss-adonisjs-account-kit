@@ -1,6 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { E_ACCOUNT_KIT_ADAPTER_CONTRACT, E_ACCOUNT_KIT_INVALID_SESSION } from '../errors.ts'
-import type { UserId } from '../types.ts'
+import type { TokenId } from '../types.ts'
 import type { ManagedGuard } from './managed_types.ts'
 import type { ManagedTokenGuardOptions, ManagedTokenCredential, ManagedUser } from './guard.ts'
 import { markAuthenticated, type MarkableAuthenticator } from './authenticator_mark.ts'
@@ -15,7 +15,7 @@ function requireManagedUser(value: unknown): ManagedUser {
   if (typeof id !== 'number' && typeof id !== 'string') throw new E_ACCOUNT_KIT_INVALID_SESSION()
   return value as ManagedUser
 }
-function requireCurrentTokenIdentifier(value: unknown): UserId {
+function requireCurrentTokenIdentifier(value: unknown): TokenId {
   if (!value || typeof value !== 'object') throw new E_ACCOUNT_KIT_INVALID_SESSION()
   const token = (value as { currentAccessToken?: unknown }).currentAccessToken
   if (!token || typeof token !== 'object') throw new E_ACCOUNT_KIT_INVALID_SESSION()

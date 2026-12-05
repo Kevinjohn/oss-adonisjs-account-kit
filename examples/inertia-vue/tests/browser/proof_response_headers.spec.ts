@@ -12,7 +12,7 @@ import {
   protectedResponse,
   safeCapturedFeedback,
 } from '#tests/helpers/browser_proof_response_headers'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { appendFileSync } from 'node:fs'
 import { setupAccountDatabase } from '../helpers/account_database.js'
@@ -27,6 +27,7 @@ test.group('standalone Vue proof response boundary', (group) => {
 
       test(`${family} ${representation}: valid GET, successful POST and consumed recovery`, async ({
         assert,
+        db,
       }) => {
         const proof = await proofFor(family)
         const session = new ProofSession(inertia)
@@ -34,7 +35,7 @@ test.group('standalone Vue proof response boundary', (group) => {
         const read = await session.request(proof.path)
         assert.equal(read.status, 200)
         protectedResponse(assert, read)
-        assert.exists(await db.from(proof.table).where('hash', proof.hash).first())
+        await db.assertHas(proof.table, { hash: proof.hash })
         if (inertia)
           assert.equal(((await read.json()) as { props: { valid: boolean } }).props.valid, true)
         else assert.include(await read.text(), '"valid":true')
@@ -44,7 +45,7 @@ test.group('standalone Vue proof response boundary', (group) => {
         const signedOutBody = await signedOut.text()
         assert.notInclude(signedOutBody, proof.token)
         assert.notInclude(signedOutBody, password)
-        assert.notExists(await db.from(proof.table).where('hash', proof.hash).first())
+        await db.assertMissing(proof.table, { hash: proof.hash })
         if (family === 'confirm-email')
           assert.equal((await User.findOrFail(proof.user.id)).email, 'changed@example.test')
         else
@@ -66,6 +67,7 @@ test.group('standalone Vue proof response boundary', (group) => {
       for (const expired of [false, true]) {
         test(`${family} ${representation}: ${expired ? 'expired' : 'malformed'} GET and POST`, async ({
           assert,
+          db,
         }) => {
           const proof = await proofFor(family, expired)
           const path = expired ? proof.path : `/${family}/not-a-proof`
@@ -86,12 +88,15 @@ test.group('standalone Vue proof response boundary', (group) => {
           const feedback = await followed.text()
           assert.include(feedback, 'This link is invalid')
           assert.notInclude(feedback, proof.token)
-          assert.exists(await db.from(proof.table).where('hash', proof.hash).first())
+          await db.assertHas(proof.table, { hash: proof.hash })
         })
       }
 
       for (const variant of ['encoded', 'trailing-slash', 'encoded-separator'] as const) {
-        test(`${family} ${representation}: ${variant} canonical recovery`, async ({ assert }) => {
+        test(`${family} ${representation}: ${variant} canonical recovery`, async ({
+          assert,
+          db,
+        }) => {
           const proof = await proofFor(family)
           const session = new ProofSession(inertia)
           await session.prime()
@@ -117,7 +122,7 @@ test.group('standalone Vue proof response boundary', (group) => {
           const feedback = await recovered.text()
           assert.include(feedback, 'The form expired.')
           assert.notInclude(feedback, password)
-          assert.exists(await db.from(proof.table).where('hash', proof.hash).first())
+          await db.assertHas(proof.table, { hash: proof.hash })
         })
       }
 
@@ -140,6 +145,7 @@ test.group('standalone Vue proof response boundary', (group) => {
 
       test(`${family} ${representation}: genuine malformed body rejection precedes CSRF`, async ({
         assert,
+        db,
       }) => {
         const proof = await proofFor(family)
         const session = new ProofSession(inertia)
@@ -151,12 +157,13 @@ test.group('standalone Vue proof response boundary', (group) => {
         const retried = await session.request(proof.path)
         assert.equal(retried.status, 200)
         protectedResponse(assert, retried)
-        assert.exists(await db.from(proof.table).where('hash', proof.hash).first())
+        await db.assertHas(proof.table, { hash: proof.hash })
       })
 
       for (const referer of [undefined, 'https://untrusted.example/steal']) {
         test(`${family} ${representation}: genuine CSRF recovery with ${referer ? 'hostile' : 'absent'} Referer`, async ({
           assert,
+          db,
         }) => {
           const proof = await proofFor(family)
           const session = new ProofSession(inertia)
@@ -171,11 +178,11 @@ test.group('standalone Vue proof response boundary', (group) => {
           const feedback = await recovered.text()
           assert.include(feedback, 'The form expired.')
           assert.notInclude(feedback, password)
-          assert.exists(await db.from(proof.table).where('hash', proof.hash).first())
+          await db.assertHas(proof.table, { hash: proof.hash })
           const corrected = await session.request(proof.path, { form })
           protectedResponse(assert, corrected)
           await destination(assert, session, corrected, '/login')
-          assert.notExists(await db.from(proof.table).where('hash', proof.hash).first())
+          await db.assertMissing(proof.table, { hash: proof.hash })
           if (family === 'confirm-email')
             assert.equal((await User.findOrFail(proof.user.id)).email, 'changed@example.test')
           else
@@ -190,11 +197,13 @@ test.group('standalone Vue proof response boundary', (group) => {
         for (const state of ['malformed', 'expired', 'consumed'] as const) {
           test(`${family} ${representation}: ${state} proof validation has visible renewal feedback`, async ({
             assert,
+            db,
           }) => {
             const proof = await proofFor(family, state === 'expired')
-            if (state === 'consumed') await db.from(proof.table).where('hash', proof.hash).delete()
+            if (state === 'consumed')
+              await database.from(proof.table).where('hash', proof.hash).delete()
             const path = state === 'malformed' ? `/${family}/not-a-proof` : proof.path
-            const before = await db.from('users').where('id', proof.user.id).first()
+            const before = await database.from('users').where('id', proof.user.id).first()
             const session = new ProofSession(inertia)
             await session.prime()
             const observed = await capturedFlashes(() =>
@@ -216,17 +225,19 @@ test.group('standalone Vue proof response boundary', (group) => {
             assert.include(feedback, 'This link is invalid or has expired.')
             for (const secret of [proof.token, password, 'MismatchedSecret123!'])
               assert.notInclude(feedback, secret)
-            assert.deepEqual(await db.from('users').where('id', proof.user.id).first(), before)
-            assert.equal(
-              Boolean(await db.from(proof.table).where('hash', proof.hash).first()),
-              state !== 'consumed'
+            assert.deepEqual(
+              await database.from('users').where('id', proof.user.id).first(),
+              before
             )
+            if (state === 'consumed') await db.assertMissing(proof.table, { hash: proof.hash })
+            else await db.assertHas(proof.table, { hash: proof.hash })
           })
         }
 
         for (const referer of [undefined, 'https://untrusted.example/steal']) {
           test(`${family} ${representation}: validation and correction with ${referer ? 'hostile' : 'absent'} Referer`, async ({
             assert,
+            db,
           }) => {
             const proof = await proofFor(family)
             const session = new ProofSession(inertia)
@@ -242,7 +253,7 @@ test.group('standalone Vue proof response boundary', (group) => {
             assert.notInclude(feedback, 'This link is invalid or has expired.')
             assert.notInclude(feedback, password)
             assert.notInclude(feedback, 'MismatchedSecret123!')
-            assert.exists(await db.from(proof.table).where('hash', proof.hash).first())
+            await db.assertHas(proof.table, { hash: proof.hash })
             const corrected = await session.request(proof.path, { form })
             protectedResponse(assert, corrected)
             await destination(assert, session, corrected, '/login')
@@ -260,11 +271,12 @@ test.group('standalone Vue proof response boundary', (group) => {
     test(`${recoveryFamily}: expired validation renders renewal feedback in the browser`, async ({
       visit,
       assert,
+      db,
     }) => {
       const proof = await proofFor(recoveryFamily)
 
       const page = await visit(proof.path)
-      await db
+      await database
         .from(proof.table)
         .where('hash', proof.hash)
         .update({ expires_at: new Date(Date.now() - 1000).toISOString() })
@@ -293,7 +305,7 @@ test.group('standalone Vue proof response boundary', (group) => {
         (await User.verifyCredentials(proof.user.email, 'OldPass123!')).id,
         proof.user.id
       )
-      assert.exists(await db.from(proof.table).where('hash', proof.hash).first())
+      await db.assertHas(proof.table, { hash: proof.hash })
     })
   }
 

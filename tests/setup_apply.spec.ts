@@ -615,7 +615,12 @@ test.group('setup apply', (group) => {
     )
     const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
     manifest.dependencies['@adonisjs/mail'] = '10'
-    manifest.imports = { '#models/*': './app/models/*.js', '#database/*': './database/*.js' }
+    manifest.imports = {
+      '#models/*': './app/models/*.js',
+      '#database/*': './database/*.js',
+      '#services/*': './app/services/*.js',
+      '#middleware/*': './app/middleware/*.js',
+    }
     await writeFile(join(root, 'package.json'), JSON.stringify(manifest))
     const plan = await planSetup(choices, await inspectSetup(root), {
       apply: true,

@@ -1,26 +1,14 @@
 import type { HttpContext, Router } from '@adonisjs/core/http'
-import type {} from '@adonisjs/core/providers/vinejs_provider'
 import { applyMappedHeaders, mapManagedErrorResponse } from './responses.ts'
-import { managedSocialHandlers } from './social.ts'
 import { reportCommittedFailure, getRequestTranslator } from './response_helpers.ts'
-import { authenticationHandlers } from './handlers_authentication.ts'
-import { emailPasswordManagementHandlers } from './handlers_email_password_management.ts'
-import { emailVerificationHandlers } from './handlers_email_verification.ts'
-import { accountDataHandlers } from './handlers_account_data.ts'
-import { invitationHandlers } from './handlers_invitations.ts'
-import { magicLinkHandlers } from './handlers_magic_link.ts'
-import { passwordResetHandlers } from './handlers_password_reset.ts'
-import { registrationHandlers } from './handlers_registration.ts'
-import { sessionManagementHandlers } from './handlers_session_management.ts'
 import {
   answersCommittedFailure,
   assertManagedRouteCollisions,
   planManagedRoutes,
-  type ManagedEndpointName,
   type ManagedRoute,
 } from './routes.ts'
 import { assertManagedRoutesOptions } from './managed_options.ts'
-import type { ManagedExtensions, ManagedHandler, ManagedRoutesOptions } from './managed_types.ts'
+import type { ManagedExtensions, ManagedRoutesOptions } from './managed_types.ts'
 import type { ManagedRouteRegistration as ManagedRouteRecord } from './openapi_types.ts'
 import { executeManagedRequest } from './managed_execution.ts'
 
@@ -43,20 +31,6 @@ function routeEntries(route: NativeRoute) {
     tokens: route.tokens,
     matchers: route.matchers,
   }))
-}
-
-/** One handler per endpoint: a route added to routes.ts without a handler does not compile. */
-export const managedHandlers: Record<ManagedEndpointName, ManagedHandler> = {
-  ...authenticationHandlers,
-  ...registrationHandlers,
-  ...passwordResetHandlers,
-  ...magicLinkHandlers,
-  ...emailVerificationHandlers,
-  ...emailPasswordManagementHandlers,
-  ...invitationHandlers,
-  ...managedSocialHandlers,
-  ...sessionManagementHandlers,
-  ...accountDataHandlers,
 }
 
 /**
@@ -200,6 +174,8 @@ class ManagedRouteRegistration<Credential> extends Array<ManagedRoute> {
   /** @throws {AggregateError} If work and its transaction or credential cleanup both fail, or multiple cleanup steps fail. */
   async #dispatch(route: ManagedRoute, context: HttpContext) {
     try {
+      // Loaded on first managed dispatch so resolving `account_kit.managed_routes` never pulls in VineJS.
+      const { managedHandlers } = await import('./managed_handlers.js')
       return await executeManagedRequest({
         route,
         context,

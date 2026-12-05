@@ -3,8 +3,8 @@ import { DateTime } from 'luxon'
 import { E_ACCOUNT_KIT_INVALID_SESSION } from './errors.ts'
 import { generateToken, hashToken } from './tokens.ts'
 import { expiresAt } from './ttl.ts'
-import type { ResolvedConfig, Trx, UserId } from './types.ts'
-import { clampSessionExpiry } from './session_expiry.ts'
+import type { ResolvedConfig, SessionManagementConfig, Trx, UserId } from './types.ts'
+import { clampSessionExpiry, effectiveSessionExpiry } from './session_expiry.ts'
 import { readIsoTimestamp, readTimestamp, sqlTimestamp } from './timestamps.ts'
 
 export const sessionTable = 'account_sessions'
@@ -59,7 +59,7 @@ export async function requireLiveSession(
   trx: Trx,
   userId: UserId,
   handle: string | undefined,
-  absoluteExpiry?: string | number,
+  sessionPolicy?: SessionManagementConfig,
   lockId?: number
 ): Promise<LiveSession> {
   if (typeof handle !== 'string' || handle === '') throw new E_ACCOUNT_KIT_INVALID_SESSION()
@@ -71,7 +71,7 @@ export async function requireLiveSession(
   const row = await query.first()
   if (!row || String(row.user_id) !== String(userId)) throw new E_ACCOUNT_KIT_INVALID_SESSION()
   const createdAt = readTimestamp(row.created_at)!
-  const deadline = clampSessionExpiry(readTimestamp(row.expires_at)!, createdAt, absoluteExpiry)
+  const deadline = effectiveSessionExpiry(row, sessionPolicy)
   if (deadline <= DateTime.utc()) throw new E_ACCOUNT_KIT_INVALID_SESSION()
   return { id: row.id as number, createdAt, lastSeenAt: readIsoTimestamp(row.last_seen_at)! }
 }

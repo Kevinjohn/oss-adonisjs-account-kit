@@ -15,7 +15,7 @@ import {
 import { MessageBuilder } from '@adonisjs/core/helpers'
 import testUtils from '@adonisjs/core/services/test_utils'
 import limiter from '@adonisjs/limiter/services/main'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import { createHash, randomBytes } from 'node:crypto'
@@ -24,7 +24,7 @@ test.group('existing Edge application password reset', (group) => {
   group.each.setup(async () => {
     const cleanup = await testUtils.db().truncate()
     await cleanup()
-    await db
+    await database
       .table('account_transaction_lock')
       .insert({ id: 1, version: 0 })
       .onConflict('id')
@@ -57,6 +57,7 @@ test.group('existing Edge application password reset', (group) => {
   test('two original-login sessions lose protected access and only the new password works', async ({
     browser,
     assert,
+    db,
   }) => {
     accountKitNotifications.clear()
     const user = await User.create({
@@ -100,7 +101,7 @@ test.group('existing Edge application password reset', (group) => {
       await requester
         .getByText('Your password has been reset. Sign in with the new password.', { exact: false })
         .waitFor()
-      const newPasswordHash = (await db
+      const newPasswordHash = (await database
         .from('users')
         .select('password')
         .where('id', user.id)
@@ -139,10 +140,7 @@ test.group('existing Edge application password reset', (group) => {
         .getByText(/This reset link is invalid, already used, or expired/)
         .waitFor()
       assert.isNotNull(await User.verifyCredentials(user.email, 'NewPassword123!'))
-      assert.equal(
-        (await db.from('users').select('password').where('id', user.id).first())!.password,
-        newPasswordHash
-      )
+      await db.assertHas('users', { id: user.id, password: newPasswordHash })
 
       await assertCurrentSession()
       await requester.goto(resetPath)
@@ -158,6 +156,7 @@ test.group('existing Edge application password reset', (group) => {
   test('malformed and expired reset POSTs leave the password hash and active proof unchanged', async ({
     browser,
     assert,
+    db,
   }) => {
     accountKitNotifications.clear()
     const user = await User.create({
@@ -170,19 +169,19 @@ test.group('existing Edge application password reset', (group) => {
     const expired = randomBytes(40).toString('base64url')
     const expiredHash = createHash('sha256').update(expired).digest('hex')
     const now = new Date()
-    await db.table('password_reset_tokens').insert({
+    await database.table('password_reset_tokens').insert({
       tokenable_id: user.id,
       email: user.email,
       hash: expiredHash,
       expires_at: new Date(now.getTime() - 60_000).toISOString(),
       created_at: new Date(now.getTime() - 120_000).toISOString(),
     })
-    const expiredProof = await db
+    await db.assertHas('password_reset_tokens', { tokenable_id: user.id, hash: expiredHash })
+    const expiredProof = await database
       .from('password_reset_tokens')
       .where('tokenable_id', user.id)
       .where('hash', expiredHash)
-      .first()
-    assert.isNotNull(expiredProof)
+      .firstOrFail()
     const formOwner = await User.create({
       fullName: 'Form Owner',
       email: 'form-owner@example.test',
@@ -190,9 +189,12 @@ test.group('existing Edge application password reset', (group) => {
       emailVerifiedAt: DateTime.now(),
       unverifiedEmail: null,
     })
-    const originalHash = (await db.from('users').select('password').where('id', user.id).first())!
-      .password
-    const formOwnerHash = (await db
+    const originalHash = (await database
+      .from('users')
+      .select('password')
+      .where('id', user.id)
+      .first())!.password
+    const formOwnerHash = (await database
       .from('users')
       .select('password')
       .where('id', formOwner.id)
@@ -210,12 +212,12 @@ test.group('existing Edge application password reset', (group) => {
       const valid = accountKitNotifications.tokenFor('passwordResetProvision', formOwner.email)
       const validPath = emailedResetPath(assert, formOwner.email)
       const validHash = createHash('sha256').update(valid).digest('hex')
-      const validProof = await db
+      await db.assertHas('password_reset_tokens', { tokenable_id: formOwner.id, hash: validHash })
+      const validProof = await database
         .from('password_reset_tokens')
         .where('tokenable_id', formOwner.id)
         .where('hash', validHash)
-        .first()
-      assert.isNotNull(validProof)
+        .firstOrFail()
       const ownerSession = await context.visit('/login')
       await ownerSession.getByLabel('Email').fill(user.email)
       await ownerSession.getByLabel('Password').fill('OldPassword123!')
@@ -247,21 +249,12 @@ test.group('existing Edge application password reset', (group) => {
           await page.getByLabel('New password').fill('ReplacementPass123!')
           await page.getByLabel('Confirm password').fill('ReplacementPass123!')
           await page.getByRole('button', { name: 'Reset password' }).click()
-          assert.equal(
-            (await db.from('users').select('password').where('id', user.id).first())!.password,
-            originalHash
-          )
-          assert.equal(
-            (await db.from('users').select('password').where('id', formOwner.id).first())!.password,
-            formOwnerHash
-          )
+          await db.assertHas('users', { id: user.id, password: originalHash })
+          await db.assertHas('users', { id: formOwner.id, password: formOwnerHash })
           await page.getByText(/This reset link is invalid, already used, or expired/).waitFor()
-          assert.equal(
-            (await db.from('users').select('password').where('id', user.id).first())!.password,
-            originalHash
-          )
+          await db.assertHas('users', { id: user.id, password: originalHash })
           assert.deepEqual(
-            await db
+            await database
               .from('password_reset_tokens')
               .where('tokenable_id', user.id)
               .where('hash', expiredHash)
@@ -269,7 +262,7 @@ test.group('existing Edge application password reset', (group) => {
             expiredProof
           )
           assert.deepEqual(
-            await db
+            await database
               .from('password_reset_tokens')
               .where('tokenable_id', formOwner.id)
               .where('hash', validHash)
@@ -289,6 +282,7 @@ test.group('existing Edge application password reset', (group) => {
   test('mismatch clears password fields and a replacement proof rejects the old proof by POST', async ({
     browser,
     assert,
+    db,
   }) => {
     accountKitNotifications.clear()
     const user = await User.create({
@@ -319,15 +313,21 @@ test.group('existing Edge application password reset', (group) => {
         .waitFor()
       const replacement = accountKitNotifications.tokenFor('passwordResetProvision', user.email)
       const replacementPath = emailedResetPath(assert, user.email)
-      const originalHash = (await db.from('users').select('password').where('id', user.id).first())!
-        .password
+      const originalHash = (await database
+        .from('users')
+        .select('password')
+        .where('id', user.id)
+        .first())!.password
       const replacementHash = createHash('sha256').update(replacement).digest('hex')
-      const replacementProof = await db
+      await db.assertHas('password_reset_tokens', {
+        tokenable_id: user.id,
+        hash: replacementHash,
+      })
+      const replacementProof = await database
         .from('password_reset_tokens')
         .where('tokenable_id', user.id)
         .where('hash', replacementHash)
-        .first()
-      assert.isNotNull(replacementProof)
+        .firstOrFail()
       await page.goto('/login')
       await page.getByLabel('Email').fill(user.email)
       await page.getByLabel('Password').fill('OldPassword123!')
@@ -337,12 +337,9 @@ test.group('existing Edge application password reset', (group) => {
         const response = await context.request.get(`${origin}/dashboard`, { maxRedirects: 0 })
         assert.equal(response.status(), 200)
         assert.equal(new URL(response.url()).pathname, '/dashboard')
-        assert.equal(
-          (await db.from('users').select('password').where('id', user.id).first())!.password,
-          originalHash
-        )
+        await db.assertHas('users', { id: user.id, password: originalHash })
         assert.deepEqual(
-          await db
+          await database
             .from('password_reset_tokens')
             .where('tokenable_id', user.id)
             .where('hash', replacementHash)
@@ -400,9 +397,7 @@ test.group('existing Edge application password reset', (group) => {
         .getByText('Your password has been reset. Sign in with the new password.', { exact: false })
         .waitFor()
       assert.equal((await User.verifyCredentials(user.email, 'ReplacementPass123!')).id, user.id)
-      assert.notExists(
-        await db.from('password_reset_tokens').where('hash', replacementHash).first()
-      )
+      await db.assertMissing('password_reset_tokens', { hash: replacementHash })
       const revoked = await context.request.get(`${origin}/dashboard`, { maxRedirects: 0 })
       assert.equal(revoked.status(), 302)
       assert.equal(new URL(revoked.headers()['location'], origin).pathname, '/login')
@@ -416,7 +411,7 @@ test.group('native reset recipe response boundary', (group) => {
   group.each.setup(async () => {
     const cleanup = await testUtils.db().truncate()
     await cleanup()
-    await db
+    await database
       .table('account_transaction_lock')
       .insert({ id: 1, version: 0 })
       .onConflict('id')
@@ -427,6 +422,7 @@ test.group('native reset recipe response boundary', (group) => {
 
   test('HTML valid GET, success and consumed recovery protect original responses', async ({
     assert,
+    db,
   }) => {
     const proof = await recipeProof()
     const session = new ProofSession()
@@ -435,7 +431,7 @@ test.group('native reset recipe response boundary', (group) => {
     protectedResponse(assert, read)
     assert.equal(read.status, 200)
     assert.include(await read.text(), `action="${proof.path}"`)
-    assert.exists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+    await db.assertHas('password_reset_tokens', { hash: proof.hash })
     const done = await session.request(`${proof.path}?token=${proof.token}&sentinel=success`, {
       form: resetForm,
     })
@@ -451,8 +447,8 @@ test.group('native reset recipe response boundary', (group) => {
       (await User.verifyCredentials(proof.owner.email, resetForm.password)).id,
       proof.owner.id
     )
-    assert.notExists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
-    const user = await db.from('users').where('id', proof.owner.id).first()
+    await db.assertMissing('password_reset_tokens', { hash: proof.hash })
+    const user = await database.from('users').where('id', proof.owner.id).first()
     const consumed = await session.request(proof.path)
     protectedResponse(assert, consumed)
     assert.include(await consumed.text(), 'This link is invalid, already used, or expired')
@@ -460,7 +456,7 @@ test.group('native reset recipe response boundary', (group) => {
     protectedResponse(assert, replay)
     const renewed = await destination(assert, session, replay, '/forgot-password')
     assert.include(await renewed.text(), 'This reset link is invalid')
-    assert.deepEqual(await db.from('users').where('id', proof.owner.id).first(), user)
+    assert.deepEqual(await database.from('users').where('id', proof.owner.id).first(), user)
     const invalidReplay = await session.request(
       `${proof.path}?token=${proof.token}&sentinel=validation`,
       {
@@ -480,8 +476,8 @@ test.group('native reset recipe response boundary', (group) => {
     ])
     const validationRenewal = await destination(assert, session, invalidReplay, '/forgot-password')
     assert.include(await validationRenewal.text(), 'This reset link is invalid')
-    assert.deepEqual(await db.from('users').where('id', proof.owner.id).first(), user)
-    assert.notExists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+    assert.deepEqual(await database.from('users').where('id', proof.owner.id).first(), user)
+    await db.assertMissing('password_reset_tokens', { hash: proof.hash })
   })
 
   for (const state of ['malformed', 'expired'] as const) {
@@ -493,8 +489,11 @@ test.group('native reset recipe response boundary', (group) => {
         const session = new ProofSession()
         await session.prime()
         const path = state === 'expired' ? proof.path : '/reset-password/not-a-proof'
-        const beforeProof = await db.from('password_reset_tokens').where('hash', proof.hash).first()
-        const beforeUser = await db.from('users').where('id', proof.owner.id).first()
+        const beforeProof = await database
+          .from('password_reset_tokens')
+          .where('hash', proof.hash)
+          .first()
+        const beforeUser = await database.from('users').where('id', proof.owner.id).first()
         const read = await session.request(path)
         protectedResponse(assert, read)
         assert.equal(read.status, 200)
@@ -520,10 +519,13 @@ test.group('native reset recipe response boundary', (group) => {
         const recovered = await destination(assert, session, rejected, '/forgot-password')
         assert.include(await recovered.text(), expected)
         assert.deepEqual(
-          await db.from('password_reset_tokens').where('hash', proof.hash).first(),
+          await database.from('password_reset_tokens').where('hash', proof.hash).first(),
           beforeProof
         )
-        assert.deepEqual(await db.from('users').where('id', proof.owner.id).first(), beforeUser)
+        assert.deepEqual(
+          await database.from('users').where('id', proof.owner.id).first(),
+          beforeUser
+        )
       })
     }
   }
@@ -536,12 +538,16 @@ test.group('native reset recipe response boundary', (group) => {
     ]) {
       test(`HTML _method=${method}, ${referer ?? 'absent'} Referer keeps Shield and correction authoritative`, async ({
         assert,
+        db,
       }) => {
         const proof = await recipeProof()
         const session = new ProofSession()
         await session.prime()
-        const beforeProof = await db.from('password_reset_tokens').where('hash', proof.hash).first()
-        const beforeUser = await db.from('users').where('id', proof.owner.id).first()
+        const beforeProof = await database
+          .from('password_reset_tokens')
+          .where('hash', proof.hash)
+          .first()
+        const beforeUser = await database.from('users').where('id', proof.owner.id).first()
         const form = {
           ...resetForm,
           _method: method,
@@ -573,10 +579,13 @@ test.group('native reset recipe response boundary', (group) => {
         const correction = await destination(assert, session, invalid, proof.path)
         assert.include(await correction.text(), 'field__error')
         assert.deepEqual(
-          await db.from('password_reset_tokens').where('hash', proof.hash).first(),
+          await database.from('password_reset_tokens').where('hash', proof.hash).first(),
           beforeProof
         )
-        assert.deepEqual(await db.from('users').where('id', proof.owner.id).first(), beforeUser)
+        assert.deepEqual(
+          await database.from('users').where('id', proof.owner.id).first(),
+          beforeUser
+        )
         const corrected = await session.request(path, {
           form: { ...resetForm, _method: method },
           referer,
@@ -587,7 +596,7 @@ test.group('native reset recipe response boundary', (group) => {
           (await User.verifyCredentials(proof.owner.email, resetForm.password)).id,
           proof.owner.id
         )
-        assert.notExists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+        await db.assertMissing('password_reset_tokens', { hash: proof.hash })
       })
     }
   }
@@ -595,6 +604,7 @@ test.group('native reset recipe response boundary', (group) => {
   for (const variant of ['encoded', 'trailing-slash', 'encoded-separator'] as const) {
     test(`HTML ${variant} CSRF recovery uses an inspected canonical destination`, async ({
       assert,
+      db,
     }) => {
       const proof = await recipeProof()
       const session = new ProofSession()
@@ -618,7 +628,7 @@ test.group('native reset recipe response boundary', (group) => {
         variant === 'encoded-separator' ? '/forgot-password' : proof.path
       )
       assert.include(await recovered.text(), csrfMessage)
-      assert.exists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+      await db.assertHas('password_reset_tokens', { hash: proof.hash })
     })
   }
 
@@ -626,8 +636,11 @@ test.group('native reset recipe response boundary', (group) => {
     const proof = await recipeProof()
     const session = new ProofSession()
     await session.prime()
-    const beforeUser = await db.from('users').where('id', proof.owner.id).first()
-    const beforeProof = await db.from('password_reset_tokens').where('hash', proof.hash).first()
+    const beforeUser = await database.from('users').where('id', proof.owner.id).first()
+    const beforeProof = await database
+      .from('password_reset_tokens')
+      .where('hash', proof.hash)
+      .first()
     const rejected = await session.request(`${proof.path}?token=${proof.token}`, {
       malformed: true,
     })
@@ -637,9 +650,9 @@ test.group('native reset recipe response boundary', (group) => {
     const retry = await session.request(proof.path)
     assert.equal(retry.status, 200)
     protectedResponse(assert, retry)
-    assert.deepEqual(await db.from('users').where('id', proof.owner.id).first(), beforeUser)
+    assert.deepEqual(await database.from('users').where('id', proof.owner.id).first(), beforeUser)
     assert.deepEqual(
-      await db.from('password_reset_tokens').where('hash', proof.hash).first(),
+      await database.from('password_reset_tokens').where('hash', proof.hash).first(),
       beforeProof
     )
   })
@@ -663,7 +676,7 @@ test.group('native reset recipe response boundary', (group) => {
           )
         // Keep the genuine loaded form while its proof expires or another browser consumes it.
         if (state === 'expired') {
-          await db
+          await database
             .from('password_reset_tokens')
             .where('hash', proof.hash)
             .update({
@@ -676,8 +689,11 @@ test.group('native reset recipe response boundary', (group) => {
           protectedResponse(assert, done)
           await destination(assert, completing, done, '/login')
         }
-        const beforeUser = await db.from('users').where('id', proof.owner.id).first()
-        const beforeProof = await db.from('password_reset_tokens').where('hash', proof.hash).first()
+        const beforeUser = await database.from('users').where('id', proof.owner.id).first()
+        const beforeProof = await database
+          .from('password_reset_tokens')
+          .where('hash', proof.hash)
+          .first()
         const submission = page.waitForResponse(
           (response) =>
             response.request().method() === 'POST' &&
@@ -703,9 +719,12 @@ test.group('native reset recipe response boundary', (group) => {
         for (const secret of [proof.token, resetForm.password, 'MismatchSecret123!']) {
           assert.notInclude(body, secret)
         }
-        assert.deepEqual(await db.from('users').where('id', proof.owner.id).first(), beforeUser)
         assert.deepEqual(
-          await db.from('password_reset_tokens').where('hash', proof.hash).first(),
+          await database.from('users').where('id', proof.owner.id).first(),
+          beforeUser
+        )
+        assert.deepEqual(
+          await database.from('password_reset_tokens').where('hash', proof.hash).first(),
           beforeProof
         )
       } finally {
@@ -717,6 +736,7 @@ test.group('native reset recipe response boundary', (group) => {
   test('no-JavaScript correction retains the unrelated visitor and sends no same-origin referrer', async ({
     browser,
     assert,
+    db,
   }) => {
     const proof = await recipeProof()
     const other = await User.create({
@@ -732,7 +752,7 @@ test.group('native reset recipe response boundary', (group) => {
       await page.getByRole('button', { name: 'Sign in' }).click()
       await page.waitForURL('**/dashboard')
       // A server-side native session must remain the visitor's after another user's reset.
-      const sessionsBefore = await db.from('sessions').select('id', 'data')
+      const sessionsBefore = await database.from('sessions').select('id', 'data')
       const visitorSession = sessionsBefore.find(
         (row) =>
           String(
@@ -770,7 +790,7 @@ test.group('native reset recipe response boundary', (group) => {
       await page.waitForURL(origin + '/')
       const protectedPage = await context.request.get(`${origin}/dashboard`, { maxRedirects: 0 })
       assert.equal(protectedPage.status(), 200)
-      const row = await db.from('sessions').where('id', visitorSession!.id).firstOrFail()
+      const row = await database.from('sessions').where('id', visitorSession!.id).firstOrFail()
       const identity = new MessageBuilder().verify(row.data, row.id) as { auth_web?: unknown }
       assert.equal(String(identity.auth_web), String(other.id))
       assert.equal(
@@ -778,7 +798,7 @@ test.group('native reset recipe response boundary', (group) => {
         proof.owner.id
       )
       assert.equal((await User.verifyCredentials(other.email, 'VisitorPass123!')).id, other.id)
-      assert.notExists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+      await db.assertMissing('password_reset_tokens', { hash: proof.hash })
     } finally {
       await context.close()
     }

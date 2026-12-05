@@ -3,7 +3,7 @@ import type { ResolvedConfig } from '@kevinjohn/adonisjs-account-kit/types'
 import { randomUUID } from 'node:crypto'
 import { test } from '@japa/runner'
 import limiter from '@adonisjs/limiter/services/main'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import app from '@adonisjs/core/services/app'
 import { AccountKit, E_ACCOUNT_KIT_THROTTLED } from '@kevinjohn/adonisjs-account-kit'
 import { notifications } from '#services/account_kit_notifications'
@@ -60,6 +60,7 @@ test.group('Signup safety', (group) => {
   test('committed signup delivery and observer failures return recovery guidance', async ({
     client,
     assert,
+    db,
   }) => {
     for (const failure of ['delivery', 'observer'] as const) {
       notifications.reset()
@@ -84,8 +85,7 @@ test.group('Signup safety', (group) => {
         },
       ])
       const user = await User.findByOrFail('email', email)
-      const proofs = await db.from('email_verification_tokens').where('tokenable_id', user.id)
-      assert.lengthOf(proofs, 1)
+      await db.assertHas('email_verification_tokens', { tokenable_id: user.id }, 1)
       assert.lengthOf(notifications.events, failure === 'delivery' ? 0 : 1)
       notifications.failVerification = false
       notifications.failLifecycle = false
@@ -101,7 +101,7 @@ test.group('Signup safety', (group) => {
         assert.include(notifications.events[0], { kind: 'verification', recipient: email })
 
       notifications.events.length = 0
-      await db
+      await database
         .from('email_verification_tokens')
         .where('tokenable_id', user.id)
         .update({ created_at: new Date(Date.now() - 120_000).toISOString() })
@@ -120,6 +120,7 @@ test.group('Signup safety', (group) => {
   test('committed signup survives credential throttling and guard failure', async ({
     client,
     assert,
+    db,
   }) => {
     const kit = await app.container.make(AccountKit)
     const original = Object.getOwnPropertyDescriptor(kit, 'authentication')
@@ -155,8 +156,7 @@ test.group('Signup safety', (group) => {
           },
         ])
         const user = await User.findByOrFail('email', email)
-        const proofs = await db.from('email_verification_tokens').where('tokenable_id', user.id)
-        assert.lengthOf(proofs, 1)
+        await db.assertHas('email_verification_tokens', { tokenable_id: user.id }, 1)
       } finally {
         if (original) Object.defineProperty(kit, 'authentication', original)
         else Reflect.deleteProperty(kit, 'authentication')
@@ -174,7 +174,7 @@ test.group('Signup safety', (group) => {
       email,
       password: 'ExistingPass123!',
     })
-    await db.table('role_assignments').insert({ user_id: user.id, role: 'disabled' })
+    await database.table('role_assignments').insert({ user_id: user.id, role: 'disabled' })
     const duplicate = await client.post('/api/v1/auth/signup').json({
       fullName: 'Another User',
       email: email.toUpperCase(),

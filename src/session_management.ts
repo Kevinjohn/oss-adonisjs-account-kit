@@ -16,9 +16,9 @@ import {
   E_ACCOUNT_KIT_SESSION_NOT_FOUND,
   E_ACCOUNT_KIT_USER_NOT_FOUND,
 } from './errors.ts'
-import { readSessionExpiry } from './session_expiry.ts'
+import { readSessionExpiry, sessionExpiryCutoff } from './session_expiry.ts'
 import { sessionTable } from './session_tracking.ts'
-import { readIsoTimestamp } from './timestamps.ts'
+import { readIsoTimestamp, sqlTimestamp } from './timestamps.ts'
 import { hashToken } from './tokens.ts'
 import { afterTransactionCommit, assertSQLiteWriterLock } from './transaction.ts'
 import type {
@@ -200,13 +200,33 @@ export function createSignInManagement(deps: Pick<ServiceDependencies, 'config' 
      */
     list(input: { current: CurrentAccountInput }): Promise<SignIn[]> {
       return withCurrentSession(input.current, async (trx, target) => {
-        const rows = await trx
+        const now = DateTime.utc()
+        const nowMillis = now.toMillis()
+        const sessionStrategy = deps.config.authentication?.strategy === 'session'
+        const cutoff = sessionStrategy ? sqlTimestamp(trx, now) : now.toJSDate()
+        const query = trx
           .from(target.table)
           .select('id', target.label, 'created_at', target.lastSeen, 'expires_at')
           .where(target.owner)
-          .orderBy('id', 'desc')
-        const now = DateTime.utc().toMillis()
-        const sessionStrategy = deps.config.authentication?.strategy === 'session'
+          .where((expires) => expires.whereNull('expires_at').orWhere('expires_at', '>', cutoff))
+        if (sessionStrategy) {
+          query.where(
+            'last_seen_at',
+            '>',
+            sqlTimestamp(trx, sessionExpiryCutoff(now, deps.config.sessionManagement.idleExpiry))
+          )
+          if (deps.config.sessionManagement.absoluteExpiry !== undefined) {
+            query.where(
+              'created_at',
+              '>',
+              sqlTimestamp(
+                trx,
+                sessionExpiryCutoff(now, deps.config.sessionManagement.absoluteExpiry)
+              )
+            )
+          }
+        }
+        const rows = await query.orderBy('id', 'desc')
         return rows
           .map((row) => ({
             id: readStoredSignInId(row.id),
@@ -214,11 +234,13 @@ export function createSignInManagement(deps: Pick<ServiceDependencies, 'config' 
             createdAt: readIsoTimestamp(row.created_at),
             lastSeenAt: readIsoTimestamp(row.last_seen_at),
             expiresAt: sessionStrategy
-              ? readSessionExpiry(row, deps.config.sessionManagement.absoluteExpiry)
+              ? readSessionExpiry(row, deps.config.sessionManagement)
               : readIsoTimestamp(row.expires_at),
             current: isSameId(row.id, target.currentId),
           }))
-          .filter((row) => row.expiresAt === null || Date.parse(row.expiresAt) > now) as SignIn[]
+          .filter(
+            (row) => row.expiresAt === null || Date.parse(row.expiresAt) > nowMillis
+          ) as SignIn[]
       })
     },
 

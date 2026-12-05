@@ -15,7 +15,8 @@ import {
   E_ACCOUNT_KIT_THROTTLED,
   E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
 } from '../src/errors.ts'
-import { managedHandlers, type ManagedRoutesOptions } from '../src/http/managed.ts'
+import { type ManagedRoutesOptions } from '../src/http/managed.ts'
+import { managedHandlers } from '../src/http/managed_handlers.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
 import { generateManagedOpenApi } from '../src/http/openapi.ts'
 import { mapManagedErrorResponse } from '../src/http/responses.ts'
@@ -475,6 +476,7 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
       [409, new E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED()],
       [422, new E_ACCOUNT_KIT_INVALID_INPUT('bad')],
       [429, new E_ACCOUNT_KIT_THROTTLED(3)],
+      [500, new E_ACCOUNT_KIT_DELIVERY('follow-up failed after commit')],
     ]
     const operation: Record<number, string> = {
       400: 'auth.oauth.redirect',
@@ -484,6 +486,7 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
       409: 'account.invitation.send',
       422: 'account.invitation.send',
       429: 'account.invitation.send',
+      500: 'account.invitation.send',
     }
     for (const [status, error] of errors)
       for (const accept of [undefined, 'application/vnd.api+json']) {

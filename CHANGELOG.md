@@ -4,6 +4,9 @@
 
 ### Added
 
+- Add `maintenance.pruneWithStatus(input)` returning `{ counts, scans }` so scheduled jobs can detect capped (`partial` or `unvisited`) or `missing` table scans without going through the Ace command.
+- Add expired access-token pruning to `maintenance.prune`, `maintenance.pruneWithStatus` and `account-kit:prune` when `authentication.strategy` is `'access_tokens'`, scoped to `authentication.tokenTable` and `authentication.tokenType` and reported under `PruneCounts.accessTokens`.
+- Add tri-state `--keep-magic-link-login` / `--no-keep-magic-link-login` to `account-kit:retirement-impact` (defaults to the password-login policy when omitted). `account-kit:setup` now passes it from the selected features, exposes `currentMagicLinkLogin` on `SetupPlan['retirementImpact']`, and blocks magic-link retirement on `magicLinkLogin.retirement` when active passwordless accounts would lose their only sign-in method or without `--retirement-maintenance-window`.
 - Add `E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED`, a subclass of `E_ACCOUNT_KIT_INVALID_INPUT` thrown when confirm-only email verification reaches an account that needs joint provider confirmation. Its code, status and response are unchanged.
 - Add a `config` input to `generateManagedOpenApi` that reads the email verification completion mode from the resolved Account Kit config. `account-kit:openapi` passes it. Conflicting `config` and `emailVerificationCompletionMode` values throw `InvalidArgumentsException`.
 
@@ -11,6 +14,12 @@
 
 - Normalise `NODE_ENV` case-insensitively in the generated `config/session.ts` memory-store guard so `'prod'` and `'production'` (matching AdonisJS `app.nodeEnvironment`) both reject the memory store. Setup still recognises unedited, unmarked wrappers from 0.16.0 and earlier and updates them to the new guard with an ownership marker.
 - Stamp each setup-owned whole file and the marked `config/session.ts` block with a leading `account-kit:owned sha256=<digest>` comment covering its path and body, so setup recognises unedited files from earlier versions and updates them cleanly instead of reporting conflicts when templates change. Unmarked files from earlier versions fall back to matching the unmarked generator output and receive the marker on the next update.
+- Include private signup's `{ message }` body and `ManagedCommittedSuccess` (`{ committed: true }`) for every non-GET write and `auth.oauth.callback` in `ManagedSuccessBodies`, and include field rule-violation (`{ field, rule, message }`), JSON:API `source.pointer`, and `committed?: true` shapes in `ManagedErrorBody`.
+- Export `TokenId` for access-token row identifiers (`ManagedTokenCredential.identifier`, `CurrentAccountInput.tokenId`, and `keepCurrent.tokenId`) instead of reusing `UserId`.
+- Apply the configured `sessionManagement.idleExpiry` to existing browser sign-ins immediately. Access checks, `authentication.sessions.list`, `accountData.export`, `maintenance.prune`, `maintenance.pruneWithStatus` and `account-kit:prune` now use the earlier of the stored `expires_at` and `last_seen_at + idleExpiry`, then clamp by `absoluteExpiry`.
+- `account-kit:setup` reports `#database/schema` resolution and `BaseModel` origin or inheritance diagnostics under `user.model` instead of `user.connection`. Explicit model connection overrides and legacy `user.connection` fields still report `user.connection`.
+- `account-kit:doctor` now fails (exits 1) when `users.password` is `NOT NULL` and email-first signup (`registration` and `emailVerification` in `'set-password'` mode with registration not `'closed'`) is enabled, not only when social registration is enabled.
+- `account-kit:doctor` now checks that the MySQL session `time_zone` resolves to UTC, probes `encryption.blindIndex` when managed session magic-link routes are registered (and `resolveMagicLinkVerifier` reports driver failures as `E_ACCOUNT_KIT_INVALID_CONFIGURATION` for `encryption`), and fails in production when `@adonisjs/limiter` uses the per-process memory store. `account-kit:setup --production` reports an action for a memory limiter store.
 - `account-kit:setup` reports an origin variable with the same reason the application gives when it rejects that origin at boot.
 - A rejected configured origin now names the reason (not an absolute URL, not HTTP(S), credentials, a query, a fragment or a missing host name) without repeating the configured value. Boot, `account-kit:doctor`, notification readiness and `account-kit:setup` share these messages.
 - `account-kit:setup` reports an action when `'confirm-only'` email verification is chosen with reachable registration and without `passwordReset`, the recovery the security guide relies on in that mode.
@@ -21,6 +30,7 @@
 - **Breaking:** `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` now uses its parent's `code` (`'E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED'`) instead of `'E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED'`. The constructor export, HTTP status `422` and `field: 'email'` are unchanged.
 - **Breaking:** `E_ACCOUNT_KIT_CAPABILITY_DISABLED` now extends `@adonisjs/core/exceptions`'s `RuntimeException` instead of `E_ACCOUNT_KIT`, with its own `(message?, options?)` constructor, `identifier` and `handle`. `accountErrorResponse`, managed routes and operator commands still map and diagnose it; callers that caught it with `instanceof E_ACCOUNT_KIT` should catch `E_ACCOUNT_KIT_CAPABILITY_DISABLED` (or `RuntimeException`) instead.
 - The users adapter contract (`testing/adapter_contract`) is stricter: when an adapter has `listVisibleIds`, it pages through every user with `after` and fails on a repeated id, an oversized page or a missing seeded user; when it has `resolveMetadata`, it reads the user row from the named table under the package lock.
+- `trx.after('commit', ...)` hooks registered inside a package transaction (`TransactionManager.run` or an Account Kit transaction) now run after commit is confirmed, the connection is released and the nesting scope has cleared, so they may call Account Kit operations. Failing commit hooks now throw `E_ACCOUNT_KIT_POST_COMMIT` instead of being silently dropped by Lucid.
 
 ### Deprecated
 
@@ -28,6 +38,7 @@
 
 ### Fixed
 
+- Pre-filter expired sign-ins in SQL in `authentication.sessions.list` (`expires_at IS NULL OR expires_at > now`), binding a `Date` for the access-token table (matching `@adonisjs/auth`) and the driver timestamp string for `account_sessions`.
 - Delete pending social identities on password reset whenever the `social_identities` table exists, so a provider sign-in kept while social sign-in was disabled no longer blocks that provider later.
 - Cancel a pending email change and delete its proof in `authentication.changeRestriction`, so a change requested before access was restricted can no longer complete. Restoring access cancels a pending change too.
 - Delete the replaced sign-in row when a repeat sign-in in the same session is rejected after issuance, so it no longer stays in the sign-in list.

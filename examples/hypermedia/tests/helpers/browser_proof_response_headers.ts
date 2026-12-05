@@ -1,8 +1,9 @@
 /* eslint-disable @unicorn/no-await-expression-member -- Keep original responses beside their state and destination assertions. */
 import User from '#models/user'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { Session } from '@adonisjs/session'
 import type { Assert } from '@japa/assert'
+import type { TestContext } from '@japa/runner/core'
 import { createHash, randomBytes } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 
@@ -101,7 +102,7 @@ export async function proofFor(family: Family, expired = false) {
   const hash = createHash('sha256').update(token).digest('hex')
   const table = family === 'reset-password' ? 'password_reset_tokens' : 'email_verification_tokens'
   const now = new Date()
-  await db.table(table).insert({
+  await database.table(table).insert({
     tokenable_id: user.id,
     email: family === 'confirm-email' ? 'changed@example.test' : email,
     ...(family === 'reset-password'
@@ -142,10 +143,11 @@ export async function destination(
 
 export async function completed(
   assert: Assert,
+  db: TestContext['db'],
   family: Family,
   proof: Awaited<ReturnType<typeof proofFor>>
 ) {
-  assert.notExists(await db.from(proof.table).where('hash', proof.hash).first())
+  await db.assertMissing(proof.table, { hash: proof.hash })
   if (family === 'confirm-email')
     assert.equal((await User.findOrFail(proof.user.id)).email, 'changed@example.test')
   else assert.equal((await User.verifyCredentials(proof.user.email, password)).id, proof.user.id)

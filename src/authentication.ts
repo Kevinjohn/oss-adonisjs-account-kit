@@ -85,7 +85,7 @@ async function requireCurrentAccountAndSession(
         trx,
         input.userId,
         input.sessionHandle,
-        deps.config.sessionManagement.absoluteExpiry
+        deps.config.sessionManagement
       )
   } else {
     if (
@@ -136,7 +136,7 @@ async function lockSignIn(
     trx,
     input.userId,
     input.sessionHandle,
-    deps.config.sessionManagement.absoluteExpiry,
+    deps.config.sessionManagement,
     session.id
   )
 }

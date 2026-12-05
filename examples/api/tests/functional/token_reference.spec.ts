@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { AccountKit } from '@kevinjohn/adonisjs-account-kit'
 import User from '#models/user'
 import { notifications } from '#services/account_kit_notifications'
@@ -17,6 +17,7 @@ test.group('Token reference', (group) => {
   test('bearer logout revokes only the current token and repeat is unauthenticated', async ({
     client,
     assert,
+    db,
   }) => {
     const user = await User.create({
       fullName: 'Token Logout User',
@@ -35,7 +36,7 @@ test.group('Token reference', (group) => {
       if (index === 0) firstLoginWindow = { start, end }
       credentials.push((login.body() as unknown as { data: { token: string } }).data.token)
     }
-    const firstToken = await db
+    const firstToken = await database
       .from('auth_access_tokens')
       .where('tokenable_id', user.id)
       .orderBy('id', 'asc')
@@ -62,12 +63,13 @@ test.group('Token reference', (group) => {
       Object.keys((current.body() as unknown as { data: Record<string, unknown> }).data).sort(),
       ['active', 'email', 'hasPassword', 'id', 'unverifiedEmail']
     )
-    assert.lengthOf(await db.from('auth_access_tokens').where('tokenable_id', user.id), 1)
+    await db.assertHas('auth_access_tokens', { tokenable_id: user.id }, 1)
   }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
 
   test('password change keeps the calling bearer token and revokes the others', async ({
     client,
     assert,
+    db,
   }) => {
     const user = await User.create({
       fullName: 'Multi Token User',
@@ -90,7 +92,7 @@ test.group('Token reference', (group) => {
     assert.equal(change.status(), 200)
     assert.equal((await client.get('/api/v1/account/profile').bearerToken(tokens[0])).status(), 200)
     assert.equal((await client.get('/api/v1/account/profile').bearerToken(tokens[1])).status(), 401)
-    assert.lengthOf(await db.from('auth_access_tokens').where('tokenable_id', user.id), 1)
+    await db.assertHas('auth_access_tokens', { tokenable_id: user.id }, 1)
   }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
 
   test('account errors use stable JSON and JSON:API envelopes while Vine errors retain 422', async ({
@@ -172,7 +174,7 @@ test.group('Token reference', (group) => {
       email: `restricted-login-${randomUUID()}@example.test`,
       password: 'CorrectPass123!',
     })
-    await db.table('role_assignments').insert({ user_id: restricted.id, role: 'disabled' })
+    await database.table('role_assignments').insert({ user_id: restricted.id, role: 'disabled' })
     const passwordless = await User.create({
       fullName: 'Passwordless User',
       email: `passwordless-login-${randomUUID()}@example.test`,
@@ -202,7 +204,7 @@ test.group('Token reference', (group) => {
     const token = await User.accessTokens.create(user, ['profile:read'], { expiresIn: '1h' })
     const value = token.value!.release()
     assert.equal((await client.get('/api/v1/account/profile').bearerToken(value)).status(), 200)
-    await db
+    await database
       .from('auth_access_tokens')
       .where('tokenable_id', user.id)
       .update({ expires_at: new Date(0) })

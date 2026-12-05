@@ -7666,6 +7666,9 @@
                 "message": {
                   "type": "string"
                 },
+                "committed": {
+                  "const": true
+                },
                 "field": {
                   "type": "string"
                 }
@@ -7738,6 +7741,9 @@
                     },
                     "title": {
                       "type": "string"
+                    },
+                    "committed": {
+                      "const": true
                     }
                   },
                   "required": [
