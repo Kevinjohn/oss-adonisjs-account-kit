@@ -200,7 +200,7 @@ export class AccountKit {
       pruneExpired(
         this.#deps.db,
         input,
-        this.#deps.config.sessionManagement.absoluteExpiry,
+        this.#deps.config.sessionManagement,
         this.#deps.config.authentication
       ),
     /**
@@ -220,7 +220,7 @@ export class AccountKit {
       pruneExpiredWithScanStatus(
         this.#deps.db,
         input,
-        this.#deps.config.sessionManagement.absoluteExpiry,
+        this.#deps.config.sessionManagement,
         this.#deps.config.authentication
       ),
   }

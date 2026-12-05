@@ -19,12 +19,13 @@ Run `node ace configure @kevinjohn/adonisjs-account-kit` and `node ace migration
 `account_sessions` table.
 
 - `idleExpiry` (default `'30d'`) is how long a session sign-in lasts without use. It must be longer
-  than five minutes. It applies to the session strategy only; access tokens keep the expiry the
-  token guard gives them.
+  than five minutes. Shortening it takes effect on existing sign-ins immediately; access checks,
+  listing, exports and pruning use the earlier of the stored expiry and `last_seen_at + idleExpiry`.
+  It applies to the session strategy only; access tokens keep the expiry the token guard gives them.
 - Optional `absoluteExpiry` sets a hard deadline from the original browser sign-in, even when
   the user stays active. Set it to at least `idleExpiry`. Enabling or shortening it takes effect
-  on existing sign-ins immediately. Listing and pruning use the same deadline. Omit it to keep
-  sliding idle expiry alone. Access tokens keep their guard's expiry.
+  on existing sign-ins immediately. Listing, exports and pruning use the same deadline. Omit it to
+  keep sliding idle expiry alone. Access tokens keep their guard's expiry.
 - With the session strategy, turning the capability on signs out every existing browser session
   once: those sessions have no sign-in record, and `current` rejects them.
 - Turning the capability off signs no one out. Sessions signed in while it was on still carry

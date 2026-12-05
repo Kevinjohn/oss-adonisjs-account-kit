@@ -27,7 +27,7 @@ export default class PruneAccountKit extends BaseCommand {
         maxBatches: this.maxBatches,
         dryRun: this.dryRun,
       },
-      config?.sessionManagement.absoluteExpiry,
+      config?.sessionManagement,
       config?.authentication
     )
     this.logger.info(this.dryRun ? 'Expired rows (dry run, nothing deleted)' : 'Pruned rows')
