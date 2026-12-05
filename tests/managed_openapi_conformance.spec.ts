@@ -476,6 +476,7 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
       [409, new E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED()],
       [422, new E_ACCOUNT_KIT_INVALID_INPUT('bad')],
       [429, new E_ACCOUNT_KIT_THROTTLED(3)],
+      [500, new E_ACCOUNT_KIT_DELIVERY('follow-up failed after commit')],
     ]
     const operation: Record<number, string> = {
       400: 'auth.oauth.redirect',
@@ -485,6 +486,7 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
       409: 'account.invitation.send',
       422: 'account.invitation.send',
       429: 'account.invitation.send',
+      500: 'account.invitation.send',
     }
     for (const [status, error] of errors)
       for (const accept of [undefined, 'application/vnd.api+json']) {

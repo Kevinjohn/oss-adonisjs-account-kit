@@ -12,6 +12,8 @@
 
 ### Changed
 
+- Include private signup's `{ message }` body and `ManagedCommittedSuccess` (`{ committed: true }`) for every non-GET write and `auth.oauth.callback` in `ManagedSuccessBodies`, and include field rule-violation (`{ field, rule, message }`), JSON:API `source.pointer`, and `committed?: true` shapes in `ManagedErrorBody`.
+- Export `TokenId` for access-token row identifiers (`ManagedTokenCredential.identifier`, `CurrentAccountInput.tokenId`, and `keepCurrent.tokenId`) instead of reusing `UserId`.
 - Apply the configured `sessionManagement.idleExpiry` to existing browser sign-ins immediately. Access checks, `authentication.sessions.list`, `accountData.export`, `maintenance.prune`, `maintenance.pruneWithStatus` and `account-kit:prune` now use the earlier of the stored `expires_at` and `last_seen_at + idleExpiry`, then clamp by `absoluteExpiry`.
 - `account-kit:setup` reports `#database/schema` resolution and `BaseModel` origin or inheritance diagnostics under `user.model` instead of `user.connection`. Explicit model connection overrides and legacy `user.connection` fields still report `user.connection`.
 - `account-kit:doctor` now fails (exits 1) when `users.password` is `NOT NULL` and email-first signup (`registration` and `emailVerification` in `'set-password'` mode with registration not `'closed'`) is enabled, not only when social registration is enabled.

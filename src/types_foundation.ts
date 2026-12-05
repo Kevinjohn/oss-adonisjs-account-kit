@@ -11,6 +11,9 @@ export type Trx = TransactionClientContract
 /** A user's primary key: an integer, string or UUID. */
 export type UserId = number | string
 
+/** An access-token row's primary key: an integer or string. */
+export type TokenId = number | string
+
 /** The account fields Account Kit reads from your users table. */
 export interface AccountUser {
   /** The user's primary key. */

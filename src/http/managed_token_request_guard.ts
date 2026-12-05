@@ -1,8 +1,8 @@
 import { E_ACCOUNT_KIT_ADAPTER_CONTRACT, E_ACCOUNT_KIT_INVALID_SESSION } from '../errors.ts'
-import type { AuthenticationGuard, UserId } from '../types.ts'
+import type { AuthenticationGuard, TokenId } from '../types.ts'
 import type { ManagedTokenGuardOptions, ManagedTokenCredential } from './guard.ts'
 
-export function requireTokenIdentifierValue(value: unknown): UserId {
+export function requireTokenIdentifierValue(value: unknown): TokenId {
   if (typeof value === 'bigint') return value.toString()
   if (typeof value !== 'number' && typeof value !== 'string')
     throw new E_ACCOUNT_KIT_INVALID_SESSION()
@@ -46,7 +46,7 @@ export class ManagedTokenRequestGuard<User> implements ManagedTokenRequestGuardC
     )
     if (!token || typeof token !== 'object')
       throw new E_ACCOUNT_KIT_ADAPTER_CONTRACT('Token guard did not return a token')
-    let identifier: UserId
+    let identifier: TokenId
     try {
       identifier = requireTokenIdentifierValue(token.identifier)
     } catch (error) {

@@ -145,6 +145,49 @@ test.group('shared access token table', (group) => {
     })
   }
 
+  test('colliding user and token ids stay scoped on authentication and keepCurrent', async ({
+    assert,
+  }) => {
+    const first = await insertUser(kit, { email: 'first@example.test' })
+    const second = await insertUser(kit, { email: 'second@example.test' })
+    const { account } = service()
+
+    // Insert a token for `second` whose row id collides with `first.id`, and a token for `first`
+    // whose row id collides with `second.id`. `second` also owns a token with an unrelated id, so
+    // dropping the owner scope from the password change would delete it.
+    const unrelatedId = 1_000_000
+    await kit.db.table(table).insert([
+      { id: first.id, tokenable_id: second.id, type: userTokenType, name: 'Second colliding' },
+      { id: second.id, tokenable_id: first.id, type: userTokenType, name: 'First colliding' },
+      { id: unrelatedId, tokenable_id: second.id, type: userTokenType, name: 'Second unrelated' },
+    ])
+
+    // Swapping `userId` and `tokenId` fails closed: neither user owns the token matching their own id.
+    await assert.rejects(
+      () => account.authentication.current({ userId: first.id, tokenId: first.id }),
+      E_ACCOUNT_KIT_INVALID_SESSION
+    )
+    await assert.rejects(
+      () => account.authentication.current({ userId: second.id, tokenId: second.id }),
+      E_ACCOUNT_KIT_INVALID_SESSION
+    )
+
+    // Passing `second`'s token id (which equals `first.id`) to `first`'s `keepCurrent` ends all of
+    // `first`'s tokens and leaves both of `second`'s tokens intact.
+    await account.emailPasswordManagement.changePassword({
+      actorId: first.id,
+      currentPassword: 'password123',
+      newPassword: 'new-password123',
+      keepCurrent: { tokenId: first.id },
+    })
+    assert.deepEqual(await remainingIds(), [Number(first.id), unrelatedId])
+    const surviving = await account.authentication.current({
+      userId: second.id,
+      tokenId: first.id,
+    })
+    assert.equal(surviving.id, second.id)
+  })
+
   test('locking rechecks token ownership if the type changes after the first read', async ({
     assert,
   }) => {
