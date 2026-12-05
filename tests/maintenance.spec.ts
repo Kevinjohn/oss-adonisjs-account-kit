@@ -3,10 +3,12 @@ import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import type { Database } from '@adonisjs/lucid/database'
 import PruneAccountKit from '../commands/prune.ts'
+import { defineConfig } from '../src/config.ts'
 import { pruneExpired, pruneExpiredWithScanStatus } from '../src/maintenance.ts'
 import { aceKernel } from './helpers/ace_kernel.ts'
 import { bootTestApp, useTestApp } from './helpers/app.ts'
-import { insertUser } from './helpers/fakes.ts'
+import { accessTokenDefaults } from './helpers/access_tokens.ts'
+import { insertUser, makeConfig, makeService, makeUsersAdapter } from './helpers/fakes.ts'
 import { dbTime } from './helpers/db_time.ts'
 import { resetSchema } from './helpers/schema.ts'
 
@@ -220,6 +222,7 @@ test.group('expired-token pruning', (group) => {
       socialHandoffCodes: 0,
       loginLinks: 1,
       sessions: 0,
+      accessTokens: 0,
       socialIdentities: 0,
     }
     assert.deepEqual(await pruneExpired(kit.db, { batchSize: 1, dryRun: true }), expected)
@@ -234,6 +237,7 @@ test.group('expired-token pruning', (group) => {
       socialHandoffCodes: 0,
       loginLinks: 0,
       sessions: 0,
+      accessTokens: 0,
       socialIdentities: 0,
     })
     assert.lengthOf(await kit.db.from('password_reset_tokens'), 1)
@@ -328,6 +332,7 @@ test.group('expired-token pruning', (group) => {
       socialHandoffCodes: 0,
       loginLinks: 0,
       sessions: 0,
+      accessTokens: 0,
       socialIdentities: 0,
     })
     assert.deepEqual(await pruneExpired(kit.db, { batchSize: 1, maxBatches: 1 }), {
@@ -339,6 +344,7 @@ test.group('expired-token pruning', (group) => {
       socialHandoffCodes: 0,
       loginLinks: 0,
       sessions: 0,
+      accessTokens: 0,
       socialIdentities: 0,
     })
   })
@@ -355,6 +361,141 @@ test.group('expired-token pruning', (group) => {
     for (const maxBatches of [0, -1, 1.5, 1001, Number.NaN])
       await assert.rejects(() => pruneExpired(untouched, { maxBatches }), InvalidArgumentsException)
     await assert.rejects(() => pruneExpired(untouched, {}), 'database used')
+  })
+
+  test('service maintenance.pruneWithStatus reports partial scans when capped by maxBatches', async ({
+    assert,
+  }) => {
+    const first = await insertUser(kit)
+    const second = await insertUser(kit, { email: 'second@example.test' })
+    const expired = dbTime(kit, '2020-01-01T00:00:00.000Z')
+    await kit.db.table('password_reset_tokens').insert(
+      [first, second].map((user, index) => ({
+        tokenable_id: user.id,
+        email: user.email,
+        hash: `recovery-${index}`,
+        expires_at: expired,
+        created_at: expired,
+      }))
+    )
+    const { account } = makeService(kit)
+    const capped = await account.maintenance.pruneWithStatus({ batchSize: 1, maxBatches: 1 })
+    assert.equal(capped.counts.recovery, 1)
+    assert.deepEqual(capped.scans.slice(0, 2), [
+      { key: 'recovery', status: 'partial' },
+      { key: 'invitations', status: 'unvisited' },
+    ])
+
+    const finished = await account.maintenance.pruneWithStatus({ batchSize: 1, maxBatches: 1 })
+    assert.equal(finished.counts.recovery, 1)
+    assert.deepEqual(finished.scans[0], { key: 'recovery', status: 'complete' })
+  })
+
+  test('prunes only expired auth-issued access tokens of the configured type and lists only live ones', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit)
+    const now = new Date()
+    const past = new Date(now.getTime() - 60_000)
+    const future = new Date(now.getTime() + 3_600_000)
+    const insertToken = async (
+      name: string,
+      expiresAt: Date | null,
+      type: string = accessTokenDefaults.type
+    ) => {
+      const [row] = await kit.db
+        .table('auth_access_tokens')
+        .insert({
+          tokenable_id: user.id,
+          ...accessTokenDefaults,
+          type,
+          name,
+          hash: `hash-${name}`,
+          created_at: now,
+          updated_at: now,
+          last_used_at: null,
+          expires_at: expiresAt,
+        })
+        .returning('id')
+      return typeof row === 'object' ? (row as { id: number }).id : (row as number)
+    }
+
+    const expiringId = await insertToken('Expiring', future)
+    const permanentId = await insertToken('Permanent', null)
+    const expiredId = await insertToken('Expired', past)
+    const otherTypeId = await insertToken('OtherTypeExpired', past, 'organisation_token')
+
+    const { account } = makeService(kit, {
+      enabled: ['sessionManagement'],
+      authentication: { strategy: 'access_tokens', guard: 'api' },
+    })
+
+    const listed = await account.authentication.sessions.list({
+      current: { userId: user.id, tokenId: expiringId },
+    })
+    assert.deepEqual(
+      listed.map(({ id, label }) => [id, label]),
+      [
+        [permanentId, 'Permanent'],
+        [expiringId, 'Expiring'],
+      ]
+    )
+
+    const dryRun = await account.maintenance.pruneWithStatus({ dryRun: true })
+    assert.equal(dryRun.counts.accessTokens, 1)
+    assert.deepInclude(dryRun.scans, { key: 'accessTokens', status: 'complete' })
+    assert.lengthOf(await kit.db.from('auth_access_tokens'), 4)
+
+    const pruned = await account.maintenance.prune()
+    assert.equal(pruned.accessTokens, 1)
+    const remaining = await kit.db.from('auth_access_tokens').select('id').orderBy('id', 'asc')
+    assert.deepEqual(
+      remaining.map((row) => Number(row.id)),
+      [expiringId, permanentId, otherTypeId]
+    )
+    assert.notInclude(
+      remaining.map((row) => Number(row.id)),
+      expiredId
+    )
+  })
+
+  test('Ace command prunes expired access tokens when access-token authentication is configured', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit)
+    const past = new Date(Date.now() - 60_000)
+    await kit.db.table('auth_access_tokens').insert({
+      tokenable_id: user.id,
+      ...accessTokenDefaults,
+      name: 'Expired',
+      hash: 'hash-expired-cmd',
+      created_at: past,
+      updated_at: past,
+      last_used_at: null,
+      expires_at: past,
+    })
+
+    kit.app.config.set(
+      'account_kit',
+      defineConfig(
+        makeConfig({
+          users: makeUsersAdapter(kit.db, kit.hash),
+          authentication: { strategy: 'access_tokens', guard: 'api' },
+        })
+      )
+    )
+    try {
+      const { kernel } = aceKernel(kit, [PruneAccountKit])
+      const result = await kernel.exec('account-kit:prune', [])
+      assert.equal(result.exitCode, 0)
+      assert.include(
+        kernel.ui.logger.getLogs().map((log) => log.message),
+        'accessTokens|1'
+      )
+      assert.lengthOf(await kit.db.from('auth_access_tokens'), 0)
+    } finally {
+      kit.app.config.set('account_kit', undefined)
+    }
   })
 })
 

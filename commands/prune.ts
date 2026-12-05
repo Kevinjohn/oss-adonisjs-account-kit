@@ -1,11 +1,11 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { resolveAccountKitConfig } from '../src/config_resolution.ts'
-import { pruneExpiredWithScanStatus } from '../src/maintenance.ts'
+import { pruneExpiredWithScanStatus, type PruneScanStatus } from '../src/maintenance.ts'
 
 export default class PruneAccountKit extends BaseCommand {
   static commandName = 'account-kit:prune'
   static description =
-    'Remove expired password-reset, invitation, email-verification, magic-link, social authentication and session rows'
+    'Remove expired password-reset, invitation, email-verification, magic-link, social authentication, session and access-token rows'
   static options = { startApp: true }
 
   @flags.number({ description: 'Maximum rows inspected in each batch (1–1000)' })
@@ -27,7 +27,8 @@ export default class PruneAccountKit extends BaseCommand {
         maxBatches: this.maxBatches,
         dryRun: this.dryRun,
       },
-      config?.sessionManagement.absoluteExpiry
+      config?.sessionManagement.absoluteExpiry,
+      config?.authentication
     )
     this.logger.info(this.dryRun ? 'Expired rows (dry run, nothing deleted)' : 'Pruned rows')
     const table = this.ui.table()
@@ -37,10 +38,8 @@ export default class PruneAccountKit extends BaseCommand {
   }
 }
 
-type ScanStatus = Awaited<ReturnType<typeof pruneExpiredWithScanStatus>>['scans'][number]['status']
-
 // No default branch: a new scan status fails the typecheck until it gets a case here.
-function renderScanRows(status: ScanStatus, count: number): string {
+function renderScanRows(status: PruneScanStatus, count: number): string {
   switch (status) {
     case 'complete':
       return String(count)

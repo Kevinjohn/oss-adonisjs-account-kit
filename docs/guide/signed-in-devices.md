@@ -209,4 +209,4 @@ is on and must make `current` return it as `sessionHandle`. The token adapter's
 
 ## Pruning
 
-`account-kit:prune` deletes expired rows from `account_sessions` and reports them as `sessions`.
+`account-kit:prune` (and `kit.maintenance.prune` / `kit.maintenance.pruneWithStatus`) deletes expired rows from `account_sessions` and reports them as `sessions`. When `authentication.strategy` is `'access_tokens'`, it also deletes expired access tokens of the configured `authentication.tokenType` from `authentication.tokenTable` and reports them as `accessTokens`.

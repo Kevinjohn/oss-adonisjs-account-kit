@@ -449,9 +449,9 @@ test.group('sign-in management with access tokens', (group) => {
         ...accessTokenDefaults,
         name,
         hash: `hash-${name}`,
-        created_at: dbTime(kit, DateTime.utc()),
+        created_at: DateTime.utc().toJSDate(),
         last_used_at: null,
-        expires_at: expiresAt && dbTime(kit, expiresAt),
+        expires_at: expiresAt?.toJSDate() ?? null,
       })
       .returning('id')
     const id = typeof row === 'object' ? (row as { id: number }).id : (row as number)
@@ -609,7 +609,7 @@ test.group('sign-in management with a custom access-token id', (group) => {
         ...accessTokenDefaults,
         name: `token-${id}`,
         hash: `hash-${id}`,
-        created_at: dbTime(kit, DateTime.utc()),
+        created_at: DateTime.utc().toJSDate(),
       })
     const { account } = makeService(kit, {
       enabled: ['sessionManagement'],
@@ -625,6 +625,47 @@ test.group('sign-in management with a custom access-token id', (group) => {
       await assert.rejects(
         () => account.authentication.sessions.list({ current }),
         E_ACCOUNT_KIT_INVALID_CONFIGURATION
+      )
+    })
+  })
+
+  test('excludes expired access tokens in SQL before mapping stored ids', async ({ assert }) => {
+    await withTokenTable('text', async () => {
+      const user = await insertUser(kit)
+      const now = DateTime.utc()
+      await kit.db.table(tokenTable).insert([
+        {
+          id: '1',
+          tokenable_id: user.id,
+          ...accessTokenDefaults,
+          name: 'Live',
+          hash: 'hash-live',
+          created_at: now.toJSDate(),
+          expires_at: later(1).toJSDate(),
+        },
+        {
+          id: '3f1c2a54-7a1b-4c5e-9d2f-0b6a8e4c1d77',
+          tokenable_id: user.id,
+          ...accessTokenDefaults,
+          name: 'Expired',
+          hash: 'hash-expired',
+          created_at: now.toJSDate(),
+          expires_at: now.minus({ minutes: 5 }).toJSDate(),
+        },
+      ])
+      const { account } = makeService(kit, {
+        enabled: ['sessionManagement'],
+        authentication: { strategy: 'access_tokens', guard: 'api', tokenTable },
+        minRequestMs: 0,
+      })
+      // If SQL pre-filtering did not exclude the expired row, mapping its UUID id would throw
+      // E_ACCOUNT_KIT_INVALID_CONFIGURATION before the JS expiry fallback filter runs.
+      const list = await account.authentication.sessions.list({
+        current: { userId: user.id, tokenId: '1' },
+      })
+      assert.deepEqual(
+        list.map(({ id, label, current }) => [id, label, current]),
+        [[1, 'Live', true]]
       )
     })
   })

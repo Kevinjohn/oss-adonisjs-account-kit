@@ -1,11 +1,17 @@
 import { DateTime } from 'luxon'
-import type { PruneInput, PruneCounts } from './types_maintenance.ts'
+import type { PruneCounts, PruneInput, PruneResult, PruneTableScan } from './types_maintenance.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { sessionCreationCutoff } from './session_expiry.ts'
 import { sqlTimestamp } from './timestamps.ts'
 import type { Database } from '@adonisjs/lucid/database'
 import { countDeletedRowsFromResult } from './consume_rows.ts'
 import { packageTables, type PackageTable } from './package_tables.ts'
+import type { ResolvedAuthenticationConfig } from './types_authentication.ts'
+
+export type PruneAuthentication = Pick<
+  ResolvedAuthenticationConfig,
+  'strategy' | 'tokenTable' | 'tokenType'
+>
 
 type ScanState =
   | { status: 'unvisited' }
@@ -13,7 +19,9 @@ type ScanState =
   | { status: 'complete' }
   | { status: 'missing' }
 
-const TABLES: Array<[Exclude<keyof PruneCounts, 'socialIdentities'>, PackageTable]> = [
+type ScannedKey = Exclude<keyof PruneCounts, 'socialIdentities'>
+
+const TABLES: Array<[Exclude<ScannedKey, 'accessTokens'>, PackageTable]> = [
   ['recovery', packageTables.passwordResetTokens],
   ['invitations', packageTables.accountInvitations],
   ['emailVerifications', packageTables.emailVerificationTokens],
@@ -35,9 +43,10 @@ const TABLES: Array<[Exclude<keyof PruneCounts, 'socialIdentities'>, PackageTabl
 export async function pruneExpired(
   db: Database,
   input: PruneInput = {},
-  absoluteExpiry?: string | number
+  absoluteExpiry?: string | number,
+  authentication?: PruneAuthentication
 ): Promise<PruneCounts> {
-  const { counts } = await pruneExpiredWithScanStatus(db, input, absoluteExpiry)
+  const { counts } = await pruneExpiredWithScanStatus(db, input, absoluteExpiry, authentication)
   return counts
 }
 
@@ -47,9 +56,10 @@ export async function pruneExpired(
  */
 export async function pruneExpiredWithScanStatus(
   db: Database,
-  input: PruneInput,
-  absoluteExpiry?: string | number
-) {
+  input: PruneInput = {},
+  absoluteExpiry?: string | number,
+  authentication?: PruneAuthentication
+): Promise<PruneResult> {
   const batchSize = input.batchSize ?? 100
   if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 1000)
     throw new InvalidArgumentsException('batchSize must be an integer from 1 to 1000')
@@ -58,13 +68,23 @@ export async function pruneExpiredWithScanStatus(
     throw new InvalidArgumentsException('maxBatches must be an integer from 1 to 1000')
   const now = DateTime.utc()
   const cutoff = sqlTimestamp(db, now)
+  const tokenCutoff = now.toJSDate()
   const createdCutoff =
     absoluteExpiry === undefined
       ? undefined
       : sqlTimestamp(db, sessionCreationCutoff(now, absoluteExpiry))
-  function selectExpiredRows(table: PackageTable) {
-    const rows = db.from(table)
-    if (table !== packageTables.accountSessions || createdCutoff === undefined)
+  const tokenTarget = authentication?.strategy === 'access_tokens' ? authentication : undefined
+
+  type TableEntry = { key: ScannedKey; table: string; scan: ScanState }
+
+  function selectExpiredRows(entry: Pick<TableEntry, 'key' | 'table'>) {
+    const rows = db.from(entry.table)
+    if (entry.key === 'accessTokens')
+      return rows
+        .where('type', tokenTarget!.tokenType)
+        .whereNotNull('expires_at')
+        .where('expires_at', '<=', tokenCutoff)
+    if (entry.table !== packageTables.accountSessions || createdCutoff === undefined)
       return rows.where('expires_at', '<=', cutoff)
     return rows.where((query) =>
       query.where('expires_at', '<=', cutoff).orWhere('created_at', '<=', createdCutoff)
@@ -79,11 +99,13 @@ export async function pruneExpiredWithScanStatus(
     socialHandoffCodes: 0,
     loginLinks: 0,
     sessions: 0,
+    accessTokens: 0,
     socialIdentities: 0,
   }
-  const tables: Array<{ key: (typeof TABLES)[number][0]; table: PackageTable; scan: ScanState }> =
-    []
-  for (const [key, table] of TABLES) {
+  const targets: Array<[ScannedKey, string]> = [...TABLES]
+  if (tokenTarget) targets.push(['accessTokens', tokenTarget.tokenTable])
+  const tables: TableEntry[] = []
+  for (const [key, table] of targets) {
     const scan: ScanState = (await db.connection().schema.hasTable(table))
       ? { status: 'unvisited' }
       : { status: 'missing' }
@@ -93,11 +115,11 @@ export async function pruneExpiredWithScanStatus(
     scan.status === 'unvisited' || scan.status === 'partial'
   for (let batch = 0; batch < maxBatches && tables.some(pending);) {
     for (const entry of tables) {
-      const { key, table, scan } = entry
+      const { key, scan } = entry
       if (!pending(entry) || batch >= maxBatches) continue
       const cursor = scan.status === 'partial' ? scan.cursor : 0
       // One extra row tells us whether a full batch exhausted the table.
-      const selected = await selectExpiredRows(table)
+      const selected = await selectExpiredRows(entry)
         .select('id')
         .where('id', '>', cursor)
         .orderBy('id', 'asc')
@@ -109,11 +131,11 @@ export async function pruneExpiredWithScanStatus(
       batch++
       const ids = selected.slice(0, batchSize).map((row) => row.id as number)
       if (input.dryRun) {
-        const [{ total }] = await selectExpiredRows(table).whereIn('id', ids).count('* as total')
+        const [{ total }] = await selectExpiredRows(entry).whereIn('id', ids).count('* as total')
         counts[key] += Number(total)
       } else {
         counts[key] += countDeletedRowsFromResult(
-          await selectExpiredRows(table).whereIn('id', ids).delete()
+          await selectExpiredRows(entry).whereIn('id', ids).delete()
         )
       }
       entry.scan =
@@ -122,12 +144,16 @@ export async function pruneExpiredWithScanStatus(
           : { status: 'partial', cursor: ids[ids.length - 1] }
     }
   }
-  const scans: Array<{ key: keyof PruneCounts; status: ScanState['status'] }> = tables.map(
-    ({ key, scan }) => ({ key, status: scan.status })
-  )
+  const scans: PruneTableScan[] = tables.map(({ key, scan }) => ({ key, status: scan.status }))
   // Keep the command's count row for compatibility. Pending identities survive proof expiry.
   scans.push({ key: 'socialIdentities', status: 'complete' })
   return { counts, scans }
 }
 
-export type { PruneInput, PruneCounts } from './types_maintenance.ts'
+export type {
+  PruneCounts,
+  PruneInput,
+  PruneResult,
+  PruneScanStatus,
+  PruneTableScan,
+} from './types_maintenance.ts'
