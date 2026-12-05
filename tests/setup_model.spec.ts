@@ -41,9 +41,7 @@ test.group('setup model inspection', (group) => {
     )
     const plan = await planSetup(choices, await inspectSetup(root), { timestamp: 1234 })
     assert.isTrue(
-      plan.diagnostics.some(
-        ({ field, severity }) => field === 'user.connection' && severity === 'error'
-      )
+      plan.diagnostics.some(({ field, severity }) => field === 'user.model' && severity === 'error')
     )
   })
 
@@ -60,7 +58,12 @@ test.group('setup model inspection', (group) => {
       )
     )
     const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
-    manifest.imports = { '#models/*': './app/models/*.js', '#database/*': './database/*.js' }
+    manifest.imports = {
+      '#models/*': './app/models/*.js',
+      '#database/*': './database/*.js',
+      '#services/*': './app/services/*.js',
+      '#middleware/*': './app/middleware/*.js',
+    }
     await writeFile(join(root, 'package.json'), JSON.stringify(manifest))
     const target = join(outside, 'schema.ts')
     await writeFile(
@@ -401,7 +404,7 @@ export default class User extends BaseModel { static table = 'users'; static '\u
       const unresolved = await planSetup(choices, state)
       assert.isTrue(
         unresolved.diagnostics.some(
-          ({ field, severity }) => field === 'user.connection' && severity === 'error'
+          ({ field, severity }) => field === 'user.model' && severity === 'error'
         )
       )
       await writeFile(
@@ -411,7 +414,59 @@ export default class User extends BaseModel { static table = 'users'; static '\u
       const composed = await planSetup(choices, state)
       assert.isTrue(
         composed.diagnostics.some(
-          ({ field, severity }) => field === 'user.connection' && severity === 'error'
+          ({ field, severity }) => field === 'user.model' && severity === 'error'
+        )
+      )
+    })
+  })
+
+  test('reports schema alias and BaseModel origin or inheritance diagnostics under user.model while keeping user.connection for connection overrides', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state, root) => {
+      const model = join(root, 'app/models/user.ts')
+
+      await writeFile(
+        model,
+        "import { BaseModel, column } from '@adonisjs/lucid/orm'\nexport default class User extends BaseModel { @column({ isPrimary: true }) declare id: number }\nBaseModel.table = 'other'\n"
+      )
+      const origin = await planSetup(choices, state)
+      assert.isTrue(
+        origin.diagnostics.some(
+          ({ field, severity, message }) =>
+            field === 'user.model' &&
+            severity === 'error' &&
+            message.includes('Resolve imported BaseModel origins')
+        )
+      )
+      assert.isFalse(origin.diagnostics.some(({ field }) => field === 'user.connection'))
+
+      await writeFile(
+        model,
+        "import { BaseModel, column } from '@adonisjs/lucid/orm'\nexport default class User extends OtherBase { @column({ isPrimary: true }) declare id: number }\n"
+      )
+      const inheritance = await planSetup(choices, state)
+      assert.isTrue(
+        inheritance.diagnostics.some(
+          ({ field, severity, message }) =>
+            field === 'user.model' &&
+            severity === 'error' &&
+            message.includes('Resolve the imported Lucid BaseModel inheritance')
+        )
+      )
+      assert.isFalse(inheritance.diagnostics.some(({ field }) => field === 'user.connection'))
+
+      await writeFile(
+        model,
+        "import { BaseModel, column } from '@adonisjs/lucid/orm'\nexport default class User extends BaseModel { static connection = 'archive'; @column({ isPrimary: true }) declare id: number }\n"
+      )
+      const connectionOverride = await planSetup(choices, state)
+      assert.isTrue(
+        connectionOverride.diagnostics.some(
+          ({ field, severity, message }) =>
+            field === 'user.connection' &&
+            severity === 'error' &&
+            message.includes('explicit connection override')
         )
       )
     })

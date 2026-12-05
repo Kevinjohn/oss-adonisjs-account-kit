@@ -9,6 +9,7 @@
 
 ### Changed
 
+- `account-kit:setup` reports `#database/schema` resolution and `BaseModel` origin or inheritance diagnostics under `user.model` instead of `user.connection`. Explicit model connection overrides and legacy `user.connection` fields still report `user.connection`.
 - `account-kit:setup` reports an origin variable with the same reason the application gives when it rejects that origin at boot.
 - A rejected configured origin now names the reason (not an absolute URL, not HTTP(S), credentials, a query, a fragment or a missing host name) without repeating the configured value. Boot, `account-kit:doctor`, notification readiness and `account-kit:setup` share these messages.
 - `account-kit:setup` reports an action when `'confirm-only'` email verification is chosen with reachable registration and without `passwordReset`, the recovery the security guide relies on in that mode.

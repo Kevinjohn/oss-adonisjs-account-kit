@@ -1,7 +1,7 @@
 // Setup planning phase: Shield CSRF and session store diagnostics for managed session guards.
 import type { SetupChoices, SetupInspection, SetupDiagnostic } from './types.ts'
 import { addSetupDiagnostic } from './shared.ts'
-import { classifyShieldCsrfSetting } from './config_inspection.ts'
+import { inspectShieldCsrfSetting } from './config_inspection.ts'
 import type { SessionPlan } from './plan_session_config.ts'
 
 export async function planSession(
@@ -13,20 +13,56 @@ export async function planSession(
 ): Promise<void> {
   if (choices.authentication?.strategy !== 'session') return
   const shieldConfig = state.files['config/shield.ts']
-  const csrf = shieldConfig ? await classifyShieldCsrfSetting(shieldConfig) : 'missing'
-  if (csrf === 'missing' || csrf === 'false')
+  const csrf = shieldConfig
+    ? await inspectShieldCsrfSetting(shieldConfig)
+    : {
+        enabled: 'missing' as const,
+        exceptRoutes: 'none' as const,
+        methods: { kind: 'covered' as const },
+      }
+  if (csrf.enabled === 'missing' || csrf.enabled === 'false')
     addSetupDiagnostic(
       diagnostics,
       'config/shield.ts',
       'Session managed POSTs require configured Shield CSRF protection'
     )
-  else if (csrf === 'dynamic')
-    addSetupDiagnostic(
-      diagnostics,
-      'config/shield.ts',
-      'Verify that Shield csrf.enabled resolves true at runtime for the selected session guard',
-      'action'
-    )
+  else {
+    if (csrf.enabled === 'dynamic')
+      addSetupDiagnostic(
+        diagnostics,
+        'config/shield.ts',
+        'Verify that Shield csrf.enabled resolves true at runtime for the selected session guard',
+        'action'
+      )
+    if (csrf.exceptRoutes === 'configured')
+      addSetupDiagnostic(
+        diagnostics,
+        'config/shield.ts',
+        'Verify that Shield csrf.exceptRoutes does not exclude managed Account Kit write routes',
+        'action'
+      )
+    else if (csrf.exceptRoutes === 'dynamic')
+      addSetupDiagnostic(
+        diagnostics,
+        'config/shield.ts',
+        'Shield csrf.exceptRoutes is dynamic and cannot be verified statically; confirm it does not exclude managed Account Kit write routes',
+        'action'
+      )
+    if (csrf.methods.kind === 'missing-methods')
+      addSetupDiagnostic(
+        diagnostics,
+        'config/shield.ts',
+        `Shield csrf.methods omits ${csrf.methods.missing.join(', ')}; include all write methods so managed Account Kit writes stay CSRF-protected`,
+        'action'
+      )
+    else if (csrf.methods.kind === 'dynamic')
+      addSetupDiagnostic(
+        diagnostics,
+        'config/shield.ts',
+        'Shield csrf.methods is dynamic and cannot be verified statically; confirm it covers POST, PUT, PATCH and DELETE',
+        'action'
+      )
+  }
   const path = 'config/session.ts'
   if (selection.kind === 'missing')
     addSetupDiagnostic(
