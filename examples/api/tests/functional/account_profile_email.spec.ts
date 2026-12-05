@@ -2,7 +2,6 @@
 
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
-import db from '@adonisjs/lucid/services/db'
 import User from '#models/user'
 import { notifications } from '#services/account_kit_notifications'
 import { tokenFrom } from '#tests/helpers/link_tokens'
@@ -14,6 +13,7 @@ test.group('Account profile email', (group) => {
   test('profile email change over HTTP confirms the new address and revokes tokens', async ({
     client,
     assert,
+    db,
   }) => {
     notifications.reset()
 
@@ -29,18 +29,7 @@ test.group('Account profile email', (group) => {
     })
     assert.equal(clearedProfile.status(), 200)
     assert.isNull((await User.findByOrFail('id', emailUser.id)).fullName)
-    assert.equal(
-      Number(
-        (
-          await db
-            .from('auth_access_tokens')
-            .where('tokenable_id', emailUser.id)
-            .count('* as count')
-            .first()
-        ).count
-      ),
-      1
-    )
+    await db.assertHas('auth_access_tokens', { tokenable_id: emailUser.id }, 1)
     const emailRequest = await client.patch('/api/v1/account/profile').loginAs(emailUser).json({
       currentPassword: 'EmailPass123!',
       email: 'New-Address@example.test',
@@ -66,24 +55,11 @@ test.group('Account profile email', (group) => {
       notifications.events.find((event) => event.kind === 'emailChanged')!.recipient,
       'old-address@example.test'
     )
-    const emailChangeOutbox = await db
-      .from('account_kit_outbox')
-      .where('user_id', emailUser.id)
-      .where('operation', 'email_change')
-      .first()
-    assert.isNull(emailChangeOutbox)
+    await db.assertMissing('account_kit_outbox', {
+      user_id: emailUser.id,
+      operation: 'email_change',
+    })
     assert.equal((await client.post(emailPath).json({})).status(), 400)
-    assert.equal(
-      Number(
-        (
-          await db
-            .from('auth_access_tokens')
-            .where('tokenable_id', emailUser.id)
-            .count('* as count')
-            .first()
-        ).count
-      ),
-      0
-    )
+    await db.assertMissing('auth_access_tokens', { tokenable_id: emailUser.id })
   })
 })

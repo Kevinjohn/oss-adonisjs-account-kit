@@ -15,12 +15,16 @@ package guarantees about readiness, delivery and revocation.
 - Do not wrap Account Kit calls in your own transaction; each operation owns its transaction and
   passes `trx` to your callbacks. See [transactions and callbacks](usage.md#transactions-and-callbacks).
 - On SQLite, enable foreign keys on every connection.
-- Schedule `node ace account-kit:prune` to delete expired tokens.
+- Schedule `node ace account-kit:prune` (or `kit.maintenance.pruneWithStatus`) to delete expired
+  proofs, browser sign-ins and, with access-token authentication, expired access tokens.
 - Keep proof links out of access logs and analytics.
 
 Doctor checks the backend origin used by guided action URLs and the `APP_URL` setting in
-conventional installations. If the configured users table is missing, check the mapping and
-restore the table or apply the application's own users migration before applying package migrations.
+conventional installations, flags the per-process `memory` limiter store in production, verifies
+that MySQL sessions use UTC (`+00:00`) `time_zone`, and verifies `encryption.blindIndex` support
+when managed session magic-link routes are mounted. If the configured users table is missing, check
+the mapping and restore the table or apply the application's own users migration before applying
+package migrations.
 
 With access-token authentication, doctor checks the configured token table even when account
 export and deletion are disabled. If it is missing, apply the application's Auth migration as
@@ -105,12 +109,14 @@ record a private, redacted failure; do not treat queue acceptance as successful 
 
 The explicit `account-kit:prune` Ace command removes expired password reset, invitation,
 email-verification (activation and email change), social transaction, sensitive-action proof,
-social handoff-code, sign-in link and session sign-in rows in bounded batches. Schedule the command
-through the application’s maintenance mechanism. Defaults are
-100 rows per batch and at most 100 batches; each setting accepts a value from 1 through 1000. Use
-the command's dry-run option to estimate eligible rows before deletion. A daily run is a
-reasonable starting schedule if expired proofs should be removed. Tune frequency and batch limits
-to retention and database load.
+social handoff-code, sign-in link, session sign-in and (when `authentication.strategy` is
+`'access_tokens'`) expired access-token rows scoped to `authentication.tokenType` in bounded
+batches. Schedule the command through the application’s maintenance mechanism, or call
+`kit.maintenance.pruneWithStatus` from a scheduled job that needs per-table scan completeness.
+Defaults are 100 rows per batch and at most 100 batches; each setting accepts a value from 1
+through 1000. Use the command's dry-run option to estimate eligible rows before deletion. A daily
+run is a reasonable starting schedule if expired proofs should be removed. Tune frequency and batch
+limits to retention and database load.
 
 ```sh
 pnpm exec node ace account-kit:prune --dry-run
@@ -130,14 +136,16 @@ URL), after the activation proof expires. Signing in again with that exact provi
 requests a fresh activation email. Joint confirmation confirms the association. An email and
 password claim, credential cleanup or account deletion can remove the pending association.
 
-Pruning leaves users, access tokens, web sessions, team memberships and application-owned records
-in place. If a run reaches its batch cap, consider the database load before raising the cap.
+Pruning leaves users, live and non-expiring access tokens, access tokens of other types, web
+sessions, team memberships and application-owned records in place. If a run reaches its batch cap,
+consider the database load before raising the cap.
 
 Each invocation starts with recovery tokens again; rotation does not carry across runs. If an
 operator lowers the batch budget while earlier tables have a continuous backlog, later tables can
-receive no turn on every scheduled run. Keep `maxBatches` at least eight (one batch per scanned table)
-for sustained-load schedules. The default is 100. This gives every nonempty table a turn, but a
-schedule still needs enough total throughput to keep up with arriving expired rows.
+receive no turn on every scheduled run. Keep `maxBatches` at least nine (one batch per scanned
+table, including access tokens) for sustained-load schedules. The default is 100. This gives every
+nonempty table a turn, but a schedule still needs enough total throughput to keep up with arriving
+expired rows.
 
 Run `pnpm exec node ace account-kit:prune --help` in the configured application to see the
 installed command options.
@@ -145,10 +153,14 @@ installed command options.
 ### Login-method retirement inventory
 
 `node ace account-kit:retirement-impact` counts accounts affected by a proposed retirement.
-Omit `--providers` to keep the configured providers, supply a comma-separated list to keep only
-those providers, or use `--providers=none` to retire all of them. Empty lists are rejected.
-`--only-when-retiring` requires `--quiet` and skips account enumeration if the proposal keeps
-every current login method.
+
+| Flag                                                    | Behaviour                                                                                                                                                                    |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--keep-password-login`                                 | Password login remains enabled after the change. Omit to treat password login as retired.                                                                                    |
+| `--keep-magic-link-login`, `--no-keep-magic-link-login` | Whether magic-link login remains enabled after the change. Omit to follow the password-login policy. `account-kit:setup` always passes this flag from the selected features. |
+| `--providers=<list\|none>`                              | Comma-separated provider names remaining after the change, or `none` to retire all of them. Omit to keep the configured providers. Empty lists are rejected.                 |
+| `--quiet`                                               | Return the structured result without printing it.                                                                                                                            |
+| `--only-when-retiring`                                  | Requires `--quiet`. Skip account enumeration if the proposal keeps every current login method.                                                                               |
 
 ### Operator commands
 

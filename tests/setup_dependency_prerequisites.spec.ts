@@ -1,5 +1,7 @@
+import { readFile } from 'node:fs/promises'
 import { test } from '@japa/runner'
 import { planSetup } from '../src/setup/plan.ts'
+import { supportedDependencyRanges } from '../src/setup/plan_dependencies.ts'
 import { withFixture } from './helpers/setup_prerequisites.ts'
 
 test.group('setup dependency prerequisites', () => {
@@ -69,6 +71,52 @@ test.group('setup dependency prerequisites', () => {
       assert.notInclude(fields, 'dependencies.@adonisjs/mail')
       assert.include(fields, 'mail.destinations.passwordReset')
       assert.include(fields, 'mail.destinations.emailVerification')
+    })
+  })
+
+  test('matches every setup dependency floor to the published peer dependency floor', async ({
+    assert,
+  }) => {
+    const manifest = JSON.parse(
+      await readFile(new URL('../package.json', import.meta.url), 'utf8')
+    ) as { peerDependencies: Record<string, string> }
+    for (const [name, setupRange] of Object.entries(supportedDependencyRanges)) {
+      const peerRange = manifest.peerDependencies[name]
+      if (!peerRange) continue
+      assert.equal(setupRange.range, peerRange, `${name} setup range must match peerDependencies`)
+      for (const branch of peerRange.split('||').map((part) => part.trim())) {
+        const match = branch.match(/^\^(\d+)\.(\d+)\.(\d+)$/)
+        assert.isNotNull(match, `Expected caret range for ${name}: ${branch}`)
+        const [major, minor, patch] = match!.slice(1).map(Number)
+        assert.isTrue(
+          setupRange.supports(`${major}.${minor}.${patch}`),
+          `${name} must support peer floor ${major}.${minor}.${patch}`
+        )
+        const below =
+          patch > 0
+            ? `${major}.${minor}.${patch - 1}`
+            : minor > 0
+              ? `${major}.${minor - 1}.99`
+              : `${major - 1}.99.99`
+        assert.isFalse(
+          setupRange.supports(below),
+          `${name} must reject version below peer floor ${below}`
+        )
+      }
+    }
+    await withFixture(async (choices, state) => {
+      state.installedVersions['@adonisjs/auth'] = '10.0.0'
+      const supported = await planSetup(choices, state)
+      assert.notInclude(
+        supported.diagnostics.map(({ field }) => field),
+        'dependencies.@adonisjs/auth'
+      )
+      state.installedVersions['@adonisjs/auth'] = '9.9.9'
+      const unsupported = await planSetup(choices, state)
+      assert.include(
+        unsupported.diagnostics.map(({ field }) => field),
+        'dependencies.@adonisjs/auth'
+      )
     })
   })
 })

@@ -65,7 +65,7 @@ Social creation uses the selected `open`, `closed`, or trusted `application` reg
 
 ### Flags and state
 
-Setup flags control the operation, committed choices control runtime settings, and environment references supply deployment values. There is no remembered wizard state apart from the target choices of an interrupted apply (below). Noninteractive setup requires `--input`; missing or unsupported fields produce a nonzero result with the field name. Unknown JSON fields are rejected so a secret cannot be silently persisted. `--retirement-maintenance-window` applies to password-login or provider retirement and records the operator's assertion that credential changes are stopped during the transition.
+Setup flags control the operation, committed choices control runtime settings, and environment references supply deployment values. There is no remembered wizard state apart from the target choices of an interrupted apply (below). Noninteractive setup requires `--input`; missing or unsupported fields produce a nonzero result with the field name. Unknown JSON fields are rejected so a secret cannot be silently persisted. `--retirement-maintenance-window` applies to password-login, magic-link or provider retirement and records the operator's assertion that credential changes are stopped during the transition.
 
 ## Generated files
 

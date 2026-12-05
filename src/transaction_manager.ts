@@ -24,6 +24,11 @@ export class TransactionManager {
   /**
    * Run database work in a package transaction. Send notifications after it resolves.
    *
+   * Hooks registered with `trx.after('commit', ...)` run after the commit is confirmed, the
+   * database connection is released and the nesting scope has cleared, so they may call Account Kit
+   * operations. Retry and rolled-back attempts discard their registered commit hooks. A failing
+   * commit hook surfaces as `E_ACCOUNT_KIT_POST_COMMIT` instead of being swallowed by Lucid.
+   *
    * When the writes commit and a later step fails, `run` throws `E_ACCOUNT_KIT_POST_COMMIT` and does
    * not return the callback's value. This is intended: the error carries no result, so a committed
    * result is never mistaken for a rolled-back one. To keep the value, assign it from inside the

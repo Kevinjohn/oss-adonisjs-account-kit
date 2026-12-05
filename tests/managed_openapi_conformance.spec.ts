@@ -15,7 +15,8 @@ import {
   E_ACCOUNT_KIT_THROTTLED,
   E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
 } from '../src/errors.ts'
-import { managedHandlers, type ManagedRoutesOptions } from '../src/http/managed.ts'
+import { type ManagedRoutesOptions } from '../src/http/managed.ts'
+import { managedHandlers } from '../src/http/managed_handlers.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
 import { generateManagedOpenApi } from '../src/http/openapi.ts'
 import { mapManagedErrorResponse } from '../src/http/responses.ts'

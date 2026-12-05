@@ -1,4 +1,10 @@
-import { pruneExpired, type PruneInput } from './maintenance.ts'
+import {
+  pruneExpired,
+  pruneExpiredWithScanStatus,
+  type PruneCounts,
+  type PruneInput,
+  type PruneResult,
+} from './maintenance.ts'
 import { E_ACCOUNT_KIT_CAPABILITY_DISABLED, E_ACCOUNT_KIT_INVALID_CONFIGURATION } from './errors.ts'
 import type { Database } from '@adonisjs/lucid/database'
 import type { LimiterService } from '@adonisjs/limiter/types'
@@ -181,16 +187,42 @@ export class AccountKit {
   /** Housekeeping for scheduled jobs. */
   readonly maintenance = {
     /**
-     * Deletes expired tokens, invitations, social states and sign-ins in batches. `account-
-     * kit:prune` calls it.
+     * Deletes expired proofs, invitations, social states, browser sign-ins and (with access-token
+     * authentication) expired access tokens in batches, returning the per-table counts. Use
+     * `pruneWithStatus` to inspect whether a run reached its batch cap.
      *
      * @example
      * ```ts
      * await kit.maintenance.prune({ batchSize: 100 })
      * ```
      */
-    prune: (input: PruneInput = {}) =>
-      pruneExpired(this.#deps.db, input, this.#deps.config.sessionManagement.absoluteExpiry),
+    prune: (input: PruneInput = {}): Promise<PruneCounts> =>
+      pruneExpired(
+        this.#deps.db,
+        input,
+        this.#deps.config.sessionManagement,
+        this.#deps.config.authentication
+      ),
+    /**
+     * Deletes expired proofs, invitations, social states, browser sign-ins and (with access-token
+     * authentication) expired access tokens in batches, returning both counts and per-table scan
+     * completeness. `account-kit:prune` uses the same scan-status runner.
+     *
+     * @example
+     * ```ts
+     * const { counts, scans } = await kit.maintenance.pruneWithStatus({ batchSize: 100 })
+     * if (scans.some((scan) => scan.status === 'partial' || scan.status === 'unvisited')) {
+     *   // Schedule another pass or alert on a growing backlog.
+     * }
+     * ```
+     */
+    pruneWithStatus: (input: PruneInput = {}): Promise<PruneResult> =>
+      pruneExpiredWithScanStatus(
+        this.#deps.db,
+        input,
+        this.#deps.config.sessionManagement,
+        this.#deps.config.authentication
+      ),
   }
 
   /**

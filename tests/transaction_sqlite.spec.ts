@@ -2,7 +2,9 @@ import { performance } from 'node:perf_hooks'
 import { test } from '@japa/runner'
 import { transaction } from '../src/db.ts'
 import { E_ACCOUNT_KIT_POST_COMMIT } from '../src/errors.ts'
+import { TransactionManager } from '../src/transaction/main.ts'
 import { bootTestApp, useTestApp } from './helpers/app.ts'
+import { makeService } from './helpers/fakes.ts'
 import { resetSchema } from './helpers/schema.ts'
 import { locksRows } from './helpers/dialect.ts'
 import { dbTime } from './helpers/db_time.ts'
@@ -513,4 +515,85 @@ test.group('managed transaction wrapper', (group) => {
     assert.equal(attempts, 1)
     assert.lengthOf(await kit.db.from('users').where('email', 'once@example.test'), 1)
   }).skip(locksRows, 'SQLite serializes writers instead of locking rows')
+
+  test('runs trx.after commit hooks after releasing a pool-one SQLite connection and surfaces failures', async ({
+    assert,
+  }) => {
+    const customKit = await bootTestApp({ sqlitePoolMax: 1 })
+    try {
+      await resetSchema(customKit)
+      const transactions = new TransactionManager(customKit.db)
+      const { account, recorder, users } = makeService(customKit)
+
+      let attempts = 0
+      let commitHookRuns = 0
+      const userId = await transactions.run(async (trx) => {
+        attempts++
+        const user = await users.create(
+          { email: 'hook-commit@example.test', password: null, unverifiedEmail: null },
+          trx
+        )
+        trx.after('commit', async () => {
+          commitHookRuns++
+          await account.emailVerification.send({ userId: user.id })
+        })
+        if (attempts === 1)
+          throw Object.assign(new Error('synthetic busy'), { code: 'SQLITE_BUSY' })
+        return user.id
+      })
+
+      assert.equal(attempts, 2)
+      assert.equal(commitHookRuns, 1)
+      assert.lengthOf(recorder.calls, 1)
+      const proof = await customKit.db
+        .from('email_verification_tokens')
+        .where('tokenable_id', userId)
+        .first()
+      assert.isNotNull(proof)
+      assert.equal(proof.email, 'hook-commit@example.test')
+
+      let rollbackCommitHooks = 0
+      await assert.rejects(
+        () =>
+          transactions.run(async (trx) => {
+            trx.after('commit', () => {
+              rollbackCommitHooks++
+            })
+            throw new Error('rollback work')
+          }),
+        /rollback work/
+      )
+      assert.equal(rollbackCommitHooks, 0)
+
+      const hookFailure = new Error('commit hook failed')
+      try {
+        await transactions.run(async (trx) => {
+          await trx
+            .table('users')
+            .insert({ email: 'hook-failed@example.test', created_at: dbTime(customKit) })
+          trx.after('commit', () => {
+            throw hookFailure
+          })
+        })
+        assert.fail('expected post-commit failure')
+      } catch (error) {
+        assert.instanceOf(error, E_ACCOUNT_KIT_POST_COMMIT)
+        assert.strictEqual(
+          (error as InstanceType<typeof E_ACCOUNT_KIT_POST_COMMIT>).cause,
+          hookFailure
+        )
+      }
+      assert.isNotNull(
+        await customKit.db.from('users').where('email', 'hook-failed@example.test').first()
+      )
+
+      await transactions.run(async () => {
+        await assert.rejects(() => transactions.run(async () => {}), /cannot be nested/)
+      })
+    } finally {
+      await customKit.close()
+    }
+  })
+    .skip(locksRows, 'SQLite serializes writers instead of locking rows')
+    .timeout(5000)
 })

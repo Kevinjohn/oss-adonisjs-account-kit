@@ -1,6 +1,9 @@
+import type { EncryptionService } from '@adonisjs/core/types'
 import type { Database } from '@adonisjs/lucid/database'
 import { ActionUrls, requireTrustedOrigin } from './action_urls.ts'
+import { isClientVerifier } from './client_challenge.ts'
 import { requireUserMetadata } from './db.ts'
+import { magicLinkVerifierPurpose } from './http/magic_link_session.ts'
 import { packageTables } from './package_tables.ts'
 import { isSQLiteDialect } from './transaction.ts'
 import { userOwnedRows } from './user_rows.ts'
@@ -17,8 +20,25 @@ export interface DoctorInput {
   config: ResolvedConfig | undefined
   db: Database
   limiterBound: boolean
+  /** Active default limiter store name, such as `'memory'`, `'database'` or `'redis'`. */
+  limiterStore?: string
   appUrl: string | undefined
   environment: 'development' | 'test' | 'production'
+  encryption?: Pick<EncryptionService, 'blindIndex'>
+  managedSessionMagicLink?: boolean
+}
+
+const utcMysqlSessionZones = new Set(['+00:00', 'UTC', 'Z', 'Etc/UTC'])
+
+/** Whether the configuration can create accounts without a local password. */
+export function allowsPasswordlessAccountCreation(config: ResolvedConfig): boolean {
+  if (config.registration.availability === 'closed') return false
+  if (config.enabled.includes('socialAuthentication')) return true
+  return (
+    config.enabled.includes('registration') &&
+    config.enabled.includes('emailVerification') &&
+    config.emailVerification.completionMode === 'set-password'
+  )
 }
 
 // Each proof flow clears the other kind of recovery token, so each needs both tables.
@@ -163,20 +183,95 @@ async function checkUsersTable(db: Database, config: ResolvedConfig): Promise<Do
       detail: `${table} is missing ${missing.join(', ')}`,
       fix: migrationFix,
     }
-  if (
-    config.enabled.includes('socialAuthentication') &&
-    config.registration.availability !== 'closed'
-  ) {
+  if (allowsPasswordlessAccountCreation(config)) {
     const password = await db.connection().columnsInfo(table, 'password')
     if (!password.nullable)
       return {
         name,
         ok: false,
-        detail: `${table}.password must allow NULL for social registration`,
-        fix: `Make ${table}.password nullable before allowing passwordless social accounts`,
+        detail: `${table}.password must allow NULL for passwordless accounts`,
+        fix: `Make ${table}.password nullable before allowing passwordless accounts`,
       }
   }
   return { name, ok: true, detail: `${table} has the required columns` }
+}
+
+function isUtcMysqlTimeZone(sessionZone: unknown, systemZone: unknown): boolean {
+  if (typeof sessionZone !== 'string') return false
+  if (utcMysqlSessionZones.has(sessionZone)) return true
+  return (
+    sessionZone === 'SYSTEM' &&
+    typeof systemZone === 'string' &&
+    utcMysqlSessionZones.has(systemZone)
+  )
+}
+
+/**
+ * Account Kit writes and compares MySQL timestamps as UTC wall time without an offset, so every
+ * MySQL session must run in UTC (`+00:00` or `UTC`) in addition to mysql2's `timezone: 'Z'`.
+ */
+async function checkMysqlTimeZone(db: Database): Promise<DoctorCheck> {
+  const name = 'MySQL time zone'
+  const result: unknown = await db
+    .connection()
+    .rawQuery('select @@session.time_zone as sessionZone, @@system_time_zone as systemZone')
+  const rows = Array.isArray(result) ? result[0] : (result as { rows?: unknown[] } | null)?.rows
+  const row = Array.isArray(rows)
+    ? (rows[0] as { sessionZone?: unknown; systemZone?: unknown } | undefined)
+    : undefined
+  const sessionZone = typeof row?.sessionZone === 'string' ? row.sessionZone : undefined
+  const systemZone = typeof row?.systemZone === 'string' ? row.systemZone : undefined
+  if (isUtcMysqlTimeZone(sessionZone, systemZone)) {
+    return {
+      name,
+      ok: true,
+      detail: sessionZone === 'SYSTEM' ? `SYSTEM (${systemZone})` : sessionZone!,
+    }
+  }
+  const reported =
+    sessionZone === 'SYSTEM' && systemZone ? `SYSTEM (${systemZone})` : (sessionZone ?? 'unknown')
+  return {
+    name,
+    ok: false,
+    detail: `session time_zone is ${reported}, expected UTC (+00:00)`,
+    fix: "Configure MySQL default-time-zone = '+00:00' or run SET time_zone = '+00:00' in the pool afterCreate hook",
+  }
+}
+
+function checkMagicLinkEncryption(encryption: DoctorInput['encryption']): DoctorCheck {
+  const name = 'Encryption'
+  const fix =
+    'Configure an AdonisJS encryption driver that supports blindIndex (for example chacha20, aes256gcm, aes256cbc, or aessiv)'
+  if (!encryption)
+    return {
+      name,
+      ok: false,
+      detail: 'encryption service is not registered for managed session magic links',
+      fix,
+    }
+  try {
+    const derived = encryption.blindIndex('account-kit-doctor-probe', magicLinkVerifierPurpose)
+    if (!isClientVerifier(derived))
+      return {
+        name,
+        ok: false,
+        detail: 'encryption driver blindIndex did not return a valid magic-link verifier',
+        fix,
+      }
+  } catch {
+    return {
+      name,
+      ok: false,
+      detail:
+        'encryption driver does not support blindIndex required by managed session magic links',
+      fix,
+    }
+  }
+  return {
+    name,
+    ok: true,
+    detail: 'encryption driver supports blindIndex for managed session magic links',
+  }
 }
 
 /** Read-only installation checks; each failure names the step that fixes it. */
@@ -192,16 +287,23 @@ export async function runDoctor(input: DoctorInput): Promise<DoctorCheck[]> {
   } else {
     checks.push({ name: 'Config', ok: true, detail: `enabled: ${input.config.enabled.join(', ')}` })
   }
-  checks.push(
-    input.limiterBound
-      ? { name: 'Limiter', ok: true, detail: '@adonisjs/limiter is registered' }
-      : {
-          name: 'Limiter',
-          ok: false,
-          detail: '@adonisjs/limiter is not registered',
-          fix: 'Run `node ace add @adonisjs/limiter`',
-        }
-  )
+  if (!input.limiterBound) {
+    checks.push({
+      name: 'Limiter',
+      ok: false,
+      detail: '@adonisjs/limiter is not registered',
+      fix: 'Run `node ace add @adonisjs/limiter`',
+    })
+  } else if (input.environment === 'production' && input.limiterStore === 'memory') {
+    checks.push({
+      name: 'Limiter',
+      ok: false,
+      detail: 'per-process memory store is not shared across production instances or restarts',
+      fix: 'Configure a shared @adonisjs/limiter store such as database or redis in config/limiter.ts',
+    })
+  } else {
+    checks.push({ name: 'Limiter', ok: true, detail: '@adonisjs/limiter is registered' })
+  }
   const backendOrigin = input.config && ActionUrls.backendOriginOf(input.config.urls)
   checks.push(
     backendOrigin
@@ -216,6 +318,14 @@ export async function runDoctor(input: DoctorInput): Promise<DoctorCheck[]> {
   if (input.config) {
     checks.push(...(await checkPackageTables(input.db, input.config)))
     checks.push(await checkUsersTable(input.db, input.config))
+    if (input.db.connection().dialect.name === 'mysql')
+      checks.push(await checkMysqlTimeZone(input.db))
+    if (
+      input.config.authentication?.strategy === 'session' &&
+      input.config.enabled.includes('magicLinkLogin') &&
+      input.managedSessionMagicLink
+    )
+      checks.push(checkMagicLinkEncryption(input.encryption))
   }
   return checks
 }

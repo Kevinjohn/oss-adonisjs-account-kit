@@ -3,6 +3,7 @@ import type { SetupChoices, SetupInspection, SetupDiagnostic } from './types.ts'
 import { hasEmailFlow, addSetupDiagnostic } from './shared.ts'
 
 type SupportedRange = {
+  range: string
   /** Without a readable installed version the package is skipped unless this says otherwise. */
   unknownVersion?: 'report' | 'reportIfInstalled'
   supports: (version: string) => boolean
@@ -13,7 +14,9 @@ function createSupportedCaretRange(
   name: string,
   minimum: readonly [number, number, number]
 ): SupportedRange {
+  const range = `^${minimum.join('.')}`
   return {
+    range,
     supports: (version) => {
       const parts = version
         .match(/^(\d+)\.(\d+)\.(\d+)(?:\+[^\s]+)?$/)
@@ -25,13 +28,13 @@ function createSupportedCaretRange(
         (parts[1] > minimum[1] || (parts[1] === minimum[1] && parts[2] >= minimum[2]))
       )
     },
-    message: (version) =>
-      `Installed ${name}@${version} is outside supported ^${minimum.join('.')} range`,
+    message: (version) => `Installed ${name}@${version} is outside supported ${range} range`,
   }
 }
 
-const supportedRanges: Record<string, SupportedRange> = {
+export const supportedDependencyRanges: Record<string, SupportedRange> = {
   'typescript': {
+    range: '^5.9.3 || ^6.0.3',
     unknownVersion: 'report',
     supports: (version) => {
       const parts = version
@@ -50,12 +53,13 @@ const supportedRanges: Record<string, SupportedRange> = {
   '@adonisjs/core': createSupportedCaretRange('@adonisjs/core', [7, 0, 0]),
   '@adonisjs/lucid': createSupportedCaretRange('@adonisjs/lucid', [22, 4, 2]),
   '@adonisjs/limiter': createSupportedCaretRange('@adonisjs/limiter', [3, 0, 0]),
-  '@adonisjs/auth': createSupportedCaretRange('@adonisjs/auth', [10, 1, 0]),
+  '@adonisjs/auth': createSupportedCaretRange('@adonisjs/auth', [10, 0, 0]),
   '@adonisjs/session': createSupportedCaretRange('@adonisjs/session', [8, 1, 0]),
   '@adonisjs/shield': createSupportedCaretRange('@adonisjs/shield', [9, 0, 0]),
   '@vinejs/vine': createSupportedCaretRange('@vinejs/vine', [4, 4, 0]),
   '@adonisjs/mail': createSupportedCaretRange('@adonisjs/mail', [10, 0, 0]),
   '@adonisjs/ally': {
+    range: '>=6.3.2 <6.4.0',
     unknownVersion: 'reportIfInstalled',
     supports: (version) => {
       const patch = version.match(/^6\.3\.(\d+)$/)?.[1]
@@ -94,7 +98,7 @@ export async function planDependencies(
       `Install ${name} explicitly before applying`
     )
   for (const name of selectedPackages) {
-    const range = supportedRanges[name]
+    const range = supportedDependencyRanges[name]
     if (!range || missingPackages.includes(name)) continue
     const version = state.installedVersions[name]
     const reportUnknown =

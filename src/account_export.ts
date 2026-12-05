@@ -13,6 +13,7 @@ import type {
   AccountExport,
   AccountUser,
   ResolvedAuthenticationConfig,
+  SessionManagementConfig,
   Trx,
   UserId,
 } from './types.ts'
@@ -83,7 +84,11 @@ async function listExportedAccessTokens(
   }))
 }
 
-async function listExportedSessions(trx: Trx, userId: UserId, absoluteExpiry?: string | number) {
+async function listExportedSessions(
+  trx: Trx,
+  userId: UserId,
+  sessionPolicy?: SessionManagementConfig
+) {
   const rows = await trx
     .from(packageTables.accountSessions)
     .select('id', 'label', 'created_at', 'last_seen_at', 'expires_at')
@@ -94,7 +99,7 @@ async function listExportedSessions(trx: Trx, userId: UserId, absoluteExpiry?: s
     label: row.label ?? null,
     createdAt: readIsoTimestamp(row.created_at)!,
     lastSeenAt: readIsoTimestamp(row.last_seen_at)!,
-    expiresAt: readSessionExpiry(row, absoluteExpiry),
+    expiresAt: readSessionExpiry(row, sessionPolicy),
   }))
 }
 
@@ -169,11 +174,7 @@ export async function exportAccountData(
           : {}),
         ...(isSessionTrackingEnabled(config)
           ? {
-              sessions: await listExportedSessions(
-                trx,
-                user.id,
-                config.sessionManagement.absoluteExpiry
-              ),
+              sessions: await listExportedSessions(trx, user.id, config.sessionManagement),
             }
           : {}),
         pending: await readPendingAccountOperations(trx, user, now),

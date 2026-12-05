@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { test } from '@japa/runner'
 import limiter from '@adonisjs/limiter/services/main'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import app from '@adonisjs/core/services/app'
 import { AccountKit } from '@kevinjohn/adonisjs-account-kit'
 import { notifications } from '#services/account_kit_notifications'
@@ -53,7 +53,10 @@ test.group('Bearer revocation', (group) => {
     const token = responseBody<{ data: { token: string; user: Record<string, unknown> } }>(login)
       .data.token
     assert.isString(token)
-    const storedToken = await db.from('auth_access_tokens').where('tokenable_id', user.id).first()
+    const storedToken = await database
+      .from('auth_access_tokens')
+      .where('tokenable_id', user.id)
+      .first()
     assert.isNotNull(storedToken.expires_at)
     assert.deepEqual(JSON.parse(storedToken.abilities), ['*'])
     assert.notProperty(
@@ -147,6 +150,7 @@ test.group('Bearer revocation', (group) => {
   test('real token issuance cannot survive a reset committed on either side of creation', async ({
     client,
     assert,
+    db,
   }) => {
     const kit = await app.container.make(AccountKit)
     for (const order of ['token-first', 'reset-first'] as const) {
@@ -194,15 +198,16 @@ test.group('Bearer revocation', (group) => {
         }
       )
       await atIssuance
-      assert.lengthOf(
-        await db.from('auth_access_tokens').where('tokenable_id', user.id),
-        order === 'token-first' ? 1 : 0
-      )
+      if (order === 'token-first') {
+        await db.assertHas('auth_access_tokens', { tokenable_id: user.id }, 1)
+      } else {
+        await db.assertMissing('auth_access_tokens', { tokenable_id: user.id })
+      }
       await kit.passwordReset.reset({ token: proof, password: 'ReplacementPass123!' })
       release()
       await assert.rejects(() => pending, 'Invalid email or password')
       assert.isString(tokenValue)
-      assert.lengthOf(await db.from('auth_access_tokens').where('tokenable_id', user.id), 0)
+      await db.assertMissing('auth_access_tokens', { tokenable_id: user.id })
       const replay = await client.get('/api/v1/account/profile').bearerToken(tokenValue!)
       assert.equal(replay.status(), 401)
     }
