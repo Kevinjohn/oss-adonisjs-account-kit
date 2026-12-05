@@ -1,9 +1,11 @@
 import { test } from '@japa/runner'
 import { transaction } from '../src/db.ts'
 import { resolveConfig as defineConfig } from '../src/config.ts'
+import { E_ACCOUNT_KIT_POST_COMMIT } from '../src/errors.ts'
+import { TransactionManager } from '../src/transaction/main.ts'
 import { DateTime } from 'luxon'
 import { useTestApp } from './helpers/app.ts'
-import { accountKit, makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
+import { accountKit, makeConfig, makeService, makeUsersAdapter } from './helpers/fakes.ts'
 import { testEngine } from './helpers/dialect.ts'
 import { dbTime } from './helpers/db_time.ts'
 
@@ -119,5 +121,73 @@ test.group('managed transaction wrapper', (group) => {
     } finally {
       await kit.db.connection().schema.dropTableIfExists('test_deferred_commit')
     }
+  }).skip(testEngine !== 'pg', 'PostgreSQL only')
+
+  test('runs trx.after commit hooks outside the nesting scope and surfaces failures', async ({
+    assert,
+  }) => {
+    const transactions = new TransactionManager(kit.db)
+    const { account, recorder, users } = makeService(kit)
+
+    let commitHookRuns = 0
+    const userId = await transactions.run(async (trx) => {
+      const user = await users.create(
+        { email: 'pg-hook-commit@example.test', password: null, unverifiedEmail: null },
+        trx
+      )
+      trx.after('commit', async () => {
+        commitHookRuns++
+        await account.emailVerification.send({ userId: user.id })
+      })
+      return user.id
+    })
+
+    assert.equal(commitHookRuns, 1)
+    assert.lengthOf(recorder.calls, 1)
+    const proof = await kit.db
+      .from('email_verification_tokens')
+      .where('tokenable_id', userId)
+      .first()
+    assert.isNotNull(proof)
+    assert.equal(proof.email, 'pg-hook-commit@example.test')
+
+    let rollbackCommitHooks = 0
+    await assert.rejects(
+      () =>
+        transactions.run(async (trx) => {
+          trx.after('commit', () => {
+            rollbackCommitHooks++
+          })
+          throw new Error('rollback work')
+        }),
+      /rollback work/
+    )
+    assert.equal(rollbackCommitHooks, 0)
+
+    const hookFailure = new Error('commit hook failed')
+    try {
+      await transactions.run(async (trx) => {
+        await trx
+          .table('users')
+          .insert({ email: 'pg-hook-failed@example.test', created_at: dbTime(kit, DateTime.utc()) })
+        trx.after('commit', () => {
+          throw hookFailure
+        })
+      })
+      assert.fail('expected post-commit failure')
+    } catch (error) {
+      assert.instanceOf(error, E_ACCOUNT_KIT_POST_COMMIT)
+      assert.strictEqual(
+        (error as InstanceType<typeof E_ACCOUNT_KIT_POST_COMMIT>).cause,
+        hookFailure
+      )
+    }
+    assert.isNotNull(
+      await kit.db.from('users').where('email', 'pg-hook-failed@example.test').first()
+    )
+
+    await transactions.run(async () => {
+      await assert.rejects(() => transactions.run(async () => {}), /cannot be nested/)
+    })
   }).skip(testEngine !== 'pg', 'PostgreSQL only')
 })

@@ -10,7 +10,6 @@ import {
   replayPassword,
 } from '#tests/helpers/functional_reset_proof_journey'
 import { errors as authErrors } from '@adonisjs/auth'
-import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { notifyOverrides } from '../../config/account_kit.js'
 import { setupAccountDatabase } from '../helpers/account_database.js'
@@ -20,6 +19,7 @@ test.group('reset proof HTTP journey', (group) => {
 
   test('a guest inspects a valid proof without consuming it and completes once', async ({
     assert,
+    db,
   }) => {
     const owner = await User.create({
       fullName: 'Proof Owner',
@@ -30,18 +30,19 @@ test.group('reset proof HTTP journey', (group) => {
     const session = new HttpSession()
     assert.equal((await page(session, proof.path)).body.props.valid, true)
     assert.equal((await page(session, proof.path)).body.props.valid, true)
-    assert.exists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+    await db.assertHas('password_reset_tokens', { hash: proof.hash })
 
     const done = await session.request(proof.path, { password, passwordConfirmation: password })
     assert.equal(done.status, 302)
     assert.include(done.headers.get('location')!, '/login')
-    assert.notExists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+    await db.assertMissing('password_reset_tokens', { hash: proof.hash })
     assert.equal((await page(session, proof.path)).body.props.valid, false)
   })
 
   for (const sameAccount of [true, false]) {
     test(`a signed-in ${sameAccount ? 'owner' : 'different user'} keeps identity during inspection then signs out on completion`, async ({
       assert,
+      db,
     }) => {
       const owner = await User.create({
         fullName: 'Proof Owner',
@@ -61,12 +62,12 @@ test.group('reset proof HTTP journey', (group) => {
       assert.equal(inspect.status, 200)
       assert.equal(inspect.body.props.valid, true)
       assert.equal(inspect.body.props.user?.id, signedIn.id)
-      assert.exists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+      await db.assertHas('password_reset_tokens', { hash: proof.hash })
 
       const done = await session.request(proof.path, { password, passwordConfirmation: password })
       assert.equal(done.status, 302)
       assert.include(done.headers.get('location')!, '/login')
-      assert.notExists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+      await db.assertMissing('password_reset_tokens', { hash: proof.hash })
       assert.equal((await page(session, proof.path)).body.props.valid, false)
       const dashboard = await session.request('/dashboard')
       assert.include(dashboard.headers.get('location')!, '/login')
@@ -107,6 +108,7 @@ test.group('reset proof HTTP journey', (group) => {
 
   test('malformed and expired proofs render invalid without consuming unrelated proof', async ({
     assert,
+    db,
   }) => {
     const owner = await User.create({
       fullName: 'Proof Owner',
@@ -117,7 +119,7 @@ test.group('reset proof HTTP journey', (group) => {
     const session = new HttpSession()
     assert.equal((await page(session, '/reset-password/not-a-proof')).body.props.valid, false)
     assert.equal((await page(session, expired.path)).body.props.valid, false)
-    assert.exists(await db.from('password_reset_tokens').where('hash', expired.hash).first())
+    await db.assertHas('password_reset_tokens', { hash: expired.hash })
   })
 
   test('signup and login remain guest-only for an authenticated browser', async ({ assert }) => {
@@ -137,6 +139,7 @@ test.group('reset proof HTTP journey', (group) => {
 
   test('a committed notification failure still ends a different account session', async ({
     assert,
+    db,
   }) => {
     const owner = await User.create({
       fullName: 'Proof Owner',
@@ -165,7 +168,7 @@ test.group('reset proof HTTP journey', (group) => {
       notify.passwordResetCompleted = previous
     }
 
-    assert.notExists(await db.from('password_reset_tokens').where('hash', proof.hash).first())
+    await db.assertMissing('password_reset_tokens', { hash: proof.hash })
     assert.equal((await page(session, proof.path)).body.props.valid, false)
     assert.include((await session.request('/dashboard')).headers.get('location')!, '/login')
   })

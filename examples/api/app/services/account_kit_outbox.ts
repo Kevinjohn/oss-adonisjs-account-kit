@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import db from '@adonisjs/lucid/services/db'
+import app from '@adonisjs/core/services/app'
+import { Database } from '@adonisjs/lucid/database'
 import { notifications } from '#services/account_kit_notifications'
 
 const table = 'account_kit_outbox'
@@ -31,7 +32,7 @@ function claimPrefix(deadline: number): string {
   return `claim:${String(deadline).padStart(16, '0')}:`
 }
 
-async function claimNotice(notice: PendingNotice): Promise<NoticeClaim> {
+async function claimNotice(db: Database, notice: PendingNotice): Promise<NoticeClaim> {
   const value = claimPrefix(Date.now() + claimLeaseMs) + randomUUID()
   const pending = db.from(table).where('id', notice.id).whereNull('sent_at')
   if (notice.last_error === null) pending.whereNull('last_error')
@@ -56,6 +57,7 @@ export async function dispatchAccountKitOutbox(
   limit = 100,
   deliver: DeliverCredentialNotice = deliverToNotifications
 ): Promise<number> {
+  const db = await app.container.make(Database)
   const expiredBefore = claimPrefix(Date.now() + 1)
   const pending: PendingNotice[] = await db
     .from(table)
@@ -73,7 +75,7 @@ export async function dispatchAccountKitOutbox(
 
   let delivered = 0
   for (const row of pending) {
-    const claim = await claimNotice(row)
+    const claim = await claimNotice(db, row)
     if (claim.kind === 'skipped') continue
 
     // The claim is committed before the transport is called. Only its owner settles the row.

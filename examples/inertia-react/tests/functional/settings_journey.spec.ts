@@ -2,7 +2,6 @@
 import User from '#models/user'
 import { BrowserSession, currentPassword } from '#tests/helpers/functional_settings_journey'
 import { errors as authErrors } from '@adonisjs/auth'
-import db from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { notifyOverrides } from '../../config/account_kit.js'
 import { setupAccountDatabase } from '../helpers/account_database.js'
@@ -162,6 +161,7 @@ test.group('profile and email settings HTTP journey', (group) => {
 
   test('an unconfirmed account must verify its current address before requesting a change', async ({
     assert,
+    db,
   }) => {
     const owner = await User.create({
       id: 3501,
@@ -181,9 +181,7 @@ test.group('profile and email settings HTTP journey', (group) => {
     assert.equal(response.status, 302)
     assert.equal((await User.findOrFail(owner.id)).email, 'owner@example.test')
     assert.equal((await User.findOrFail(owner.id)).unverifiedEmail, 'owner@example.test')
-    assert.notExists(
-      await db.from('email_verification_tokens').where('tokenable_id', owner.id).first()
-    )
+    await db.assertMissing('email_verification_tokens', { tokenable_id: owner.id })
   })
 
   test('owner can cancel pending address with fresh proof and invalidate its link', async ({

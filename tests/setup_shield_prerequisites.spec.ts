@@ -55,6 +55,35 @@ test.group('setup shield prerequisites', () => {
     })
   })
 
+  test('memory limiter store produces an action in production and none in development', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      state.files['config/limiter.ts'] =
+        "import { defineConfig, stores } from '@adonisjs/limiter'\nexport default defineConfig({ default: 'memory', stores: { memory: stores.memory({}) } })"
+      const development = await planSetup(choices, state, { production: false })
+      assert.deepEqual(
+        development.diagnostics.filter(({ field }) => field === 'config/limiter.ts'),
+        []
+      )
+      const production = await planSetup(choices, state, { production: true })
+      const limiterDiagnostics = production.diagnostics.filter(
+        ({ field }) => field === 'config/limiter.ts'
+      )
+      assert.lengthOf(limiterDiagnostics, 1)
+      assert.equal(limiterDiagnostics[0].severity, 'action')
+      assert.match(limiterDiagnostics[0].message, /memory/)
+
+      state.files['config/limiter.ts'] =
+        "import { defineConfig, stores } from '@adonisjs/limiter'\nexport default defineConfig({ default: 'database', stores: { database: stores.database({}) } })"
+      const sharedProduction = await planSetup(choices, state, { production: true })
+      assert.deepEqual(
+        sharedProduction.diagnostics.filter(({ field }) => field === 'config/limiter.ts'),
+        []
+      )
+    })
+  })
+
   test('session CSRF guidance uses selected path or application-owned bootstrap', async ({
     assert,
   }) => {

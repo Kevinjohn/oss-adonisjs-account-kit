@@ -1,6 +1,6 @@
 import { errors as authErrors } from '@adonisjs/auth'
 import { test } from '@japa/runner'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import { E_ACCOUNT_KIT_INVALID_TOKEN } from '@kevinjohn/adonisjs-account-kit'
 import kit from '@kevinjohn/adonisjs-account-kit/services/main'
 import User from '#models/user'
@@ -10,7 +10,7 @@ import { lifecycleOverrides, notifyOverrides } from '../../config/account_kit.js
 test.group('Signup recovery in the browser', (group) => {
   group.each.setup(setupAccountDatabase)
 
-  test('recovers a failed first delivery on the first resend', async ({ visit, assert }) => {
+  test('recovers a failed first delivery on the first resend', async ({ visit, assert, db }) => {
     const email = `delivery-${Date.now()}@example.test`
     const originalProvision = notifyOverrides.accountActivationProvision
     let deliveries = 0
@@ -44,8 +44,8 @@ test.group('Signup recovery in the browser', (group) => {
       assert.equal(user.unverifiedEmail, email)
       assert.isNull(user.emailVerifiedAt)
       const tokensForUser = () =>
-        db.from('email_verification_tokens').where('tokenable_id', user.id)
-      assert.lengthOf(await tokensForUser(), 1)
+        database.from('email_verification_tokens').where('tokenable_id', user.id)
+      await db.assertHas('email_verification_tokens', { tokenable_id: user.id }, 1)
       const originalToken = (await tokensForUser().first())!.hash
       assert.equal(deliveries, 1)
 
@@ -124,6 +124,7 @@ test.group('Signup recovery in the browser', (group) => {
   test('resend delivery errors reach the real global handler with committed proof feedback', async ({
     visit,
     assert,
+    db,
   }) => {
     const email = `global-delivery-${Date.now()}@example.test`
     const owner = await User.create({ email, unverifiedEmail: email, password: 'GlobalPass123!' })
@@ -144,7 +145,7 @@ test.group('Signup recovery in the browser', (group) => {
         .getByText('Your change was saved, but the email could not be sent.', { exact: false })
         .waitFor()
       assert.equal(deliveries, 1)
-      assert.lengthOf(await db.from('email_verification_tokens').where('tokenable_id', owner.id), 1)
+      await db.assertHas('email_verification_tokens', { tokenable_id: owner.id }, 1)
       assert.notInclude(await page.locator('body').innerText(), 'private global transport detail')
     } finally {
       notifyOverrides.accountActivationProvision = previous

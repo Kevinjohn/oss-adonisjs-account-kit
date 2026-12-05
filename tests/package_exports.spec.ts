@@ -1,8 +1,14 @@
+import { execFile } from 'node:child_process'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { DateTime } from 'luxon'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { Kernel } from '@adonisjs/core/ace'
 import { test } from '@japa/runner'
+
+const execFileAsync = promisify(execFile)
 import type { VerificationInspectInput } from '../src/types.ts'
 import type {
   CurrentAccount,
@@ -12,6 +18,7 @@ import type {
 import type { AccountKitCommandsLoader } from '../src/types_commands.ts'
 import { bootTestApp } from './helpers/app.ts'
 import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
+import { stubGuard } from './helpers/managed_http_fakes.ts'
 import { resetSchema } from './helpers/schema.ts'
 
 if (process.env.TEST_BUILT_EXPORTS === '1')
@@ -227,3 +234,111 @@ void accountKitSessionGuard
       []
     )
   }).timeout(30_000)
+
+if (process.env.TEST_BUILT_EXPORTS === '1')
+  test('built proof-headers middleware and provider serve an ordinary request without VineJS', async ({
+    assert,
+  }) => {
+    const repoRoot = fileURLToPath(new URL('../', import.meta.url))
+    const script = `
+      import module from 'node:module'
+      module.registerHooks({
+        resolve(specifier, context, nextResolve) {
+          if (specifier === '@vinejs/vine' || specifier.startsWith('@vinejs/vine/')) {
+            const error = new Error("Cannot find package '@vinejs/vine'")
+            error.code = 'ERR_MODULE_NOT_FOUND'
+            throw error
+          }
+          return nextResolve(specifier, context)
+        },
+      })
+
+      const { IgnitorFactory } = await import('@adonisjs/core/factories')
+      const { HttpContextFactory, RouterFactory } = await import('@adonisjs/core/factories/http')
+      const { default: ManagedProofHeadersMiddleware } = await import(
+        '@kevinjohn/adonisjs-account-kit/middleware/proof_headers'
+      )
+
+      const ignitor = new IgnitorFactory().withCoreProviders().withCoreConfig().merge({
+        rcFileContents: {
+          providers: [() => import('@kevinjohn/adonisjs-account-kit/account_kit_provider')],
+        },
+      }).create(new URL('./', import.meta.url))
+      const app = ignitor.createApp('web')
+      try {
+        await app.init()
+        await app.boot()
+
+        const router = new RouterFactory().create()
+        const context = new HttpContextFactory().merge({ method: 'GET', url: '/health' }).create()
+        const resolver = app.container.createResolver()
+        resolver.bindValue('router', router)
+        context.containerResolver = resolver
+
+        const middleware = new ManagedProofHeadersMiddleware()
+        const result = await middleware.handle(context, async () => 'ok')
+        if (result !== 'ok') throw new Error('Expected next() result')
+        if (context.response.getHeader('Cache-Control') !== undefined) {
+          throw new Error('Unexpected Cache-Control header on ordinary route')
+        }
+        console.log('BUILT_SERVED_WITHOUT_VINE')
+      } finally {
+        await ignitor.terminate()
+      }
+    `
+
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      ['--input-type=module', '-e', script],
+      {
+        cwd: repoRoot,
+      }
+    )
+    assert.include(stdout, 'BUILT_SERVED_WITHOUT_VINE')
+  }).timeout(30_000)
+
+if (process.env.TEST_BUILT_EXPORTS === '1')
+  test('built managed routes load the lazy handlers chunk on first dispatch', async ({
+    assert,
+    cleanup,
+  }) => {
+    const root = await import('@kevinjohn/adonisjs-account-kit')
+    const built = await bootTestApp({ accountKitProvider: 'build' })
+    cleanup(() => built.close())
+
+    await resetSchema(built)
+    await built.limiter.clear()
+    built.app.config.set(
+      'account_kit',
+      root.defineConfig(
+        makeConfig({
+          users: makeUsersAdapter(built.db, built.hash),
+          authentication: { strategy: 'session', guard: 'web' },
+        })
+      )
+    )
+
+    const router = await built.app.container.make('router')
+    const managedRoutes = await built.app.container.make('account_kit.managed_routes')
+    managedRoutes.register(router, {
+      prefix: '/api/v1',
+      enabled: ['emailVerification'],
+      kit: () => built.app.container.make(root.AccountKit),
+      guard: stubGuard(),
+    })
+
+    const server = await built.app.container.make('server')
+    await server.boot()
+    const listener = createServer(server.handle.bind(server))
+    await new Promise<void>((resolve) => listener.listen(0, '127.0.0.1', resolve))
+    cleanup(() => new Promise<void>((resolve) => listener.close(() => resolve())))
+
+    const url = `http://127.0.0.1:${(listener.address() as AddressInfo).port}/api/v1/auth/email-verification/unissued-token`
+    const response = await fetch(url, { headers: { accept: 'application/json' } })
+    assert.equal(response.status, 400)
+    assert.deepEqual(await response.json(), {
+      errors: [
+        { code: 'E_ACCOUNT_KIT_INVALID_EMAIL_TOKEN', message: 'This link is invalid or expired.' },
+      ],
+    })
+  })

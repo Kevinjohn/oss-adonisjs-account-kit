@@ -19,8 +19,11 @@ package guarantees about readiness, delivery and revocation.
 - Keep proof links out of access logs and analytics.
 
 Doctor checks the backend origin used by guided action URLs and the `APP_URL` setting in
-conventional installations. If the configured users table is missing, check the mapping and
-restore the table or apply the application's own users migration before applying package migrations.
+conventional installations, flags the per-process `memory` limiter store in production, verifies
+that MySQL sessions use UTC (`+00:00`) `time_zone`, and verifies `encryption.blindIndex` support
+when managed session magic-link routes are mounted. If the configured users table is missing, check
+the mapping and restore the table or apply the application's own users migration before applying
+package migrations.
 
 With access-token authentication, doctor checks the configured token table even when account
 export and deletion are disabled. If it is missing, apply the application's Auth migration as
@@ -145,10 +148,14 @@ installed command options.
 ### Login-method retirement inventory
 
 `node ace account-kit:retirement-impact` counts accounts affected by a proposed retirement.
-Omit `--providers` to keep the configured providers, supply a comma-separated list to keep only
-those providers, or use `--providers=none` to retire all of them. Empty lists are rejected.
-`--only-when-retiring` requires `--quiet` and skips account enumeration if the proposal keeps
-every current login method.
+
+| Flag                                                    | Behaviour                                                                                                                                                                    |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--keep-password-login`                                 | Password login remains enabled after the change. Omit to treat password login as retired.                                                                                    |
+| `--keep-magic-link-login`, `--no-keep-magic-link-login` | Whether magic-link login remains enabled after the change. Omit to follow the password-login policy. `account-kit:setup` always passes this flag from the selected features. |
+| `--providers=<list\|none>`                              | Comma-separated provider names remaining after the change, or `none` to retire all of them. Omit to keep the configured providers. Empty lists are rejected.                 |
+| `--quiet`                                               | Return the structured result without printing it.                                                                                                                            |
+| `--only-when-retiring`                                  | Requires `--quiet`. Skip account enumeration if the proposal keeps every current login method.                                                                               |
 
 ### Operator commands
 

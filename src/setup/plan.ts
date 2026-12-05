@@ -417,7 +417,7 @@ export async function planParsedSetup(
     : []
   const endpoints = endpointLocations.map(({ name }) => name)
   const missingPackages = await planDependencies(choices, state, diagnostics)
-  await planLimiter(state, diagnostics, env)
+  await planLimiter(state, diagnostics, env, options.production)
   const requiredPaths = [
     savedSetupChoicesPath,
     'config/account_kit.ts',
