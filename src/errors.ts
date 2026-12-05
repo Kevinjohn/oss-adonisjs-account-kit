@@ -368,11 +368,11 @@ class EmailAlreadyRegisteredException extends AccountKitException {
 export const E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED = EmailAlreadyRegisteredException
 
 /**
- * Registration used an address that already has an account. Has `field: 'email'` so it can be shown
- * as a field error.
+ * Registration used an address that already has an account. Keeps the parent's
+ * `E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED` code with status 422 and `field: 'email'` so it can be
+ * shown as a field error.
  */
 class RegistrationEmailAlreadyRegisteredException extends EmailAlreadyRegisteredException {
-  static code = 'E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED'
   static status = 422
   /** The request field to attach the error to. */
   readonly field = 'email'
