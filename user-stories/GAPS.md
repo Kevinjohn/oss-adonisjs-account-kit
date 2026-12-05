@@ -16,7 +16,7 @@ The [catalogue baseline](README.md) reconciles these boundaries with package sou
 
 ## Resolved guide discrepancy
 
-At source revision `592e3464`, [`account-kit:setup`](../commands/setup.ts) supplies only explicit `--env=NAME=value` overrides to selected-value inspection. [`environmentOverrides`](../commands/environment_overrides.ts) does not read ambient variables; the selected-value resolver then falls back to application environment files using the explicit `NODE_ENV` and `ENV_PATH` selectors when supplied. This refresh corrected the [setup choices reference](../docs/reference/setup-choices.md#generated-files) and [application-owned integration guide](../docs/guide/application-owned-integration.md#before-deployment) to match that behaviour. [US-ACCOUNT-31](US-ACCOUNT-31-configure-account-kit.md) records the command inputs and resolution order.
+At source revision `c6d33d4e`, [`account-kit:setup`](../commands/setup.ts) supplies only explicit `--env=NAME=value` overrides to selected-value inspection. [`environmentOverrides`](../commands/environment_overrides.ts) does not read ambient variables; the selected-value resolver then falls back to application environment files using the explicit `NODE_ENV` and `ENV_PATH` selectors when supplied. This refresh corrected the [setup choices reference](../docs/reference/setup-choices.md#generated-files) and [application-owned integration guide](../docs/guide/application-owned-integration.md#before-deployment) to match that behaviour. [US-ACCOUNT-31](US-ACCOUNT-31-configure-account-kit.md) records the command inputs and resolution order.
 
 ## Recovery after a verification-mode change
 

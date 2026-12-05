@@ -1,6 +1,6 @@
 # User story catalogue
 
-The catalogue contains 56 Account Kit stories, including three stories for testing helpers shipped by the package. This refresh reconciles the package’s public operations and all 56 story flows against source at `592e3464`. The source includes changes after the published [v0.16.0 GitHub pre-release archive](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.16.0); `Current` describes this source revision and does not mean every detail is available from that archive. See the [Unreleased changelog](../CHANGELOG.md#unreleased) for release differences. Application-owned screens, routes and policies depend on the host integration.
+The catalogue contains 56 Account Kit stories, including three stories for testing helpers shipped by the package. This refresh reconciles the package’s public operations and all 56 story flows against source at `c6d33d4e`. The source includes changes after the published [v0.16.0 GitHub pre-release archive](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.16.0); `Current` describes this source revision and does not mean every detail is available from that archive. See the [Unreleased changelog](../CHANGELOG.md#unreleased) for release differences. Application-owned screens, routes and policies depend on the host integration.
 
 [Find a story by managed HTTP path, public import or Ace command](PATHS.md).
 

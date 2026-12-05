@@ -4,7 +4,7 @@
 
 ### Documentation
 
-- Reconciled all 56 Account Kit stories with source at `592e3464`, including the new access-token pruning API; corrected setup environment-resolution guidance and verified catalogue links and references, Mermaid flows, and the documentation build.
+- Reconciled the Account Kit stories with source at `c6d33d4e`, including effective idle and absolute expiry in tracked-session checks, listings, exports and pruning; corrected setup environment-resolution guidance and verified the affected catalogue references, flows and documentation build.
 
 ### Added
 
