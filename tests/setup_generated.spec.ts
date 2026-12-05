@@ -22,6 +22,7 @@ import { fixture, registerSetupTeardown } from './helpers/setup_project_fixture.
 import { withFixture } from './helpers/setup_prerequisites.ts'
 import { interactive } from './helpers/interactive_choices.ts'
 import { requireSetupChoices } from '../src/setup/parse.ts'
+import { stripOwnedFileMarker } from '../src/setup/owned_file_marker.ts'
 
 test.group('setup generated sources', (group) => {
   registerSetupTeardown(group)
@@ -193,6 +194,7 @@ test.group('setup generated sources', (group) => {
           socialIdentities: 0,
           loginLinks: 0,
           sessions: 0,
+          accessTokens: 0,
         })
       } finally {
         await kit.close()
@@ -657,7 +659,7 @@ test.group('setup generated sources', (group) => {
     assert.include(selected.content, `${choices.mail.backendOriginEnv}=`)
     await applySetup(root, plan)
 
-    const legacy = selected.content + 'OLD_MAILER=\nOLD_MAIL_FROM=\n'
+    const legacy = stripOwnedFileMarker(path, selected.content) + 'OLD_MAILER=\nOLD_MAIL_FROM=\n'
     await writeFile(join(root, path), legacy)
     const update = await planSetup(choices, await inspectSetup(root), { timestamp: 1234 })
     assert.equal(update.changes.find((change) => change.path === path)?.action, 'update')

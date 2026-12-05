@@ -13,7 +13,7 @@ As a signed-in account holder, I want the application to check my current accoun
 
 - `CurrentAccountInput` includes `userId` and the strategy-specific credential data: an explicit `revision` (initially `null`) for session guards, plus `sessionHandle` when session management is enabled, or `tokenId` for access-token guards. `current` returns only id, email, unverifiedEmail, hasPassword and active.
 - A missing account, stale revision, invalid sign-in row or denied `canAccess(user, trx)` produces `E_ACCOUNT_KIT_INVALID_SESSION`. An invalid decision value raises `E_ACCOUNT_KIT_INVALID_ACCESS_DECISION`. In the access-token strategy, the row must match both the user and configured `authentication.tokenType` (default `auth_token`). The selected host guard authenticates the incoming request and checks token expiry.
-- With `sessionManagement` enabled, a tracked browser session expires at its stored idle deadline or the configured maximum age since sign-in, whichever comes first. A newly set or shortened cap applies to existing registry rows on the next check. Valid activity can refresh the stored deadline up to the cap.
+- With `sessionManagement` enabled, `requireLiveSession` enforces the earliest of a tracked browser session’s stored expiry, `last_seen_at + idleExpiry`, and any configured maximum age since sign-in (`absoluteExpiry`). A newly set or shortened `idleExpiry` or `absoluteExpiry` applies to existing registry rows immediately on the next check. Valid activity can refresh the stored deadline up to the cap.
 - The optional `sessionManagement.absoluteExpiry` accepts a positive duration string or seconds and must be at least `idleExpiry` (defaults to `'30d'`). Omission uses sliding idle expiry alone. See [session expiry configuration](../docs/guide/signed-in-devices.md#configuration).
 
 ## User flow
@@ -34,7 +34,7 @@ flowchart TD
  A["authentication.current calls requireCurrentAccountInTransaction"] --> B["requireCurrentAccountAndSession locks and loads account"]
  B --> S{"Configured strategy?"}
  S -->|Session| R["Check captured revision"]
- R -->|Tracking enabled| L["requireLiveSession matches user and handle and checks the earlier stored and absolute expiry"]
+ R -->|Tracking enabled| L["requireLiveSession matches user and handle and checks effectiveSessionExpiry (stored expiry, last_seen_at + idleExpiry, and optional absoluteExpiry)"]
  R -->|Tracking disabled| P["Evaluate canAccess under the same transaction"]
  S -->|Access tokens| T["Check tokenId names a row for this user and configured provider type"]
  L --> P

@@ -50,6 +50,13 @@ export default class RetirementImpact extends BaseCommand {
   @flags.boolean({ description: 'Password login remains enabled after this change' })
   declare keepPasswordLogin: boolean
 
+  @flags.boolean({
+    description:
+      'Magic-link login remains enabled after this change (defaults to password-login policy)',
+    showNegatedVariantInHelp: true,
+  })
+  declare keepMagicLinkLogin?: boolean
+
   @flags.string({
     description: 'Comma-separated provider names remaining after this change, or none',
     allowEmptyValue: true,
@@ -68,6 +75,9 @@ export default class RetirementImpact extends BaseCommand {
     const kit = await this.app.container.make(AccountKit)
     this.impact = await kit.authentication.retirementImpact({
       passwordLogin: this.keepPasswordLogin === true,
+      ...(typeof this.keepMagicLinkLogin === 'boolean'
+        ? { magicLinkLogin: this.keepMagicLinkLogin }
+        : {}),
       providers,
       ...(this.onlyWhenRetiring ? { onlyWhenRetiring: true } : {}),
     })

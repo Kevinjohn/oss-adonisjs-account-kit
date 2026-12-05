@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { test } from '@japa/runner'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import User from '#models/user'
 import { notifications } from '#services/account_kit_notifications'
 import { SESSION_ONLY, isSessionStrategy } from '#tests/helpers/strategy'
@@ -29,7 +29,7 @@ test.group('Reference session', (group) => {
       email: `restricted-session-${suffix}@example.test`,
       password: 'RestrictedPass123!',
     })
-    await db.table('role_assignments').insert({ user_id: restricted.id, role: 'disabled' })
+    await database.table('role_assignments').insert({ user_id: restricted.id, role: 'disabled' })
     const passwordless = await User.create({
       fullName: 'Passwordless Session User',
       email: `passwordless-session-${suffix}@example.test`,
@@ -245,6 +245,7 @@ test.group('Reference session', (group) => {
   test('session owner can send, inspect, resend, accept and revoke invitations', async ({
     client,
     assert,
+    db,
   }) => {
     notifications.reset()
     const owner = await User.create({
@@ -306,12 +307,7 @@ test.group('Reference session', (group) => {
       })
     assert.equal(acceptance.status(), 201, JSON.stringify(acceptance.body()))
     const invited = await User.findByOrFail('email', recipient)
-    const assignment = await db
-      .from('role_assignments')
-      .where('user_id', invited.id)
-      .where('role', 'member')
-      .first()
-    assert.isDefined(assignment)
+    await db.assertHas('role_assignments', { user_id: invited.id, role: 'member' })
     const replay = await client
       .post(currentPath)
       .header('cookie', cookies(acceptCsrf))

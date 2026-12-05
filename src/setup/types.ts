@@ -183,6 +183,7 @@ export interface SetupPlan {
     /** Booted login methods observed by the inventory, independent of persisted setup choices. */
     currentProviders?: SocialProviderName[]
     currentPasswordLogin?: boolean
+    currentMagicLinkLogin?: boolean
   } | null
   prerequisites: string[]
   endpoints: string[]

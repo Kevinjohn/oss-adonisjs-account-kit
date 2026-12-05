@@ -1,9 +1,9 @@
-import type { UserId } from '../types_foundation.ts'
+import type { TokenId, UserId } from '../types_foundation.ts'
 
 /** The user fields the managed guard reads. */
 export interface ManagedUser {
   id: UserId
-  currentAccessToken?: { identifier: UserId | BigInt }
+  currentAccessToken?: { identifier: TokenId | BigInt }
 }
 
 /** A user model the managed guard can load users from. */
@@ -21,7 +21,7 @@ export interface ManagedTokenModel<User> extends ManagedUserModel<User> {
       abilities: string[],
       options?: { expiresIn?: string | number; name?: string }
     ): Promise<{
-      identifier: UserId | BigInt
+      identifier: TokenId | BigInt
       /** Set when a token was just created; `release` returns its plaintext once. */
       value?: {
         /** The plaintext token; AdonisJS lets it be read once. */
@@ -29,7 +29,7 @@ export interface ManagedTokenModel<User> extends ManagedUserModel<User> {
       } | null
     }>
     /** Revoke one of the user's tokens by its identifier. */
-    delete(user: User, identifier: UserId | BigInt): Promise<unknown>
+    delete(user: User, identifier: TokenId | BigInt): Promise<unknown>
   }
 }
 
@@ -41,7 +41,7 @@ export interface ManagedTokenCredential {
   /** The user the token belongs to. */
   userId: UserId
   /** The token row id. */
-  identifier: UserId
+  identifier: TokenId
   /** The bearer secret. Present only right after issuance; return it once and never log it. */
   value?: string
 }

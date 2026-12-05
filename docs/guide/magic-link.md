@@ -81,6 +81,10 @@ With `managedRoutes.register`, add `magicLinkLogin` to `enabled`:
   its own expiry and single use. Reissues replace that account’s previous link. A dated legacy
   binding remains valid until its recorded deadline or until a new request replaces it.
   Request a fresh link if an older browser session stores a bare verifier string.
+  Deriving the server-side verifier uses AdonisJS's `encryption.blindIndex`, so the configured
+  encryption driver must support `blindIndex` (not the legacy driver); `node ace account-kit:doctor`
+  checks this when managed session magic-link routes are registered, and an unsupported driver raises
+  `E_ACCOUNT_KIT_INVALID_CONFIGURATION` for `encryption` on request.
 - **Access-token guards** require `clientChallenge` on request and `verifier` on completion, and
   the mount requires `publicCredential`.
 - The request route answers `202` with the same body for known and unknown addresses, including

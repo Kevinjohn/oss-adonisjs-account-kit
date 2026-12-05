@@ -4,6 +4,12 @@ import {
   type SetupFileChange,
   type SetupInspection,
 } from './types.ts'
+import {
+  hasValidOwnedFileMarker,
+  parseOwnedFileMarker,
+  stampOwnedFile,
+  stripOwnedFileMarker,
+} from './owned_file_marker.ts'
 
 export { generateEnvironmentTemplate } from './generated_sources.ts'
 export { migrationContent, requireMigrationTemplatePath } from './migration_source.ts'
@@ -58,19 +64,30 @@ export function recordOwnedChange(
   oldGenerated: string | null,
   reason: string
 ) {
+  const stamped = stampOwnedFile(path, content)
   const existing = state.files[path]
+  let action: SetupFileChange['action']
+  if (existing === undefined) {
+    action = 'create'
+  } else if (existing === stamped) {
+    action = 'unchanged'
+  } else if (hasValidOwnedFileMarker(path, existing)) {
+    action = 'update'
+  } else if (parseOwnedFileMarker(path, existing) !== null) {
+    action = 'conflict'
+  } else if (
+    existing === stripOwnedFileMarker(path, stamped) ||
+    (oldGenerated !== null && existing === stripOwnedFileMarker(path, oldGenerated))
+  ) {
+    action = 'update'
+  } else {
+    action = 'conflict'
+  }
   changes.push({
     path,
-    action:
-      existing === undefined
-        ? 'create'
-        : existing === content
-          ? 'unchanged'
-          : oldGenerated !== null && existing === oldGenerated
-            ? 'update'
-            : 'conflict',
+    action,
     expected: existing,
-    content,
+    content: stamped,
     reason,
   })
 }

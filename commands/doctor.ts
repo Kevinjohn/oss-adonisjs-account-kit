@@ -17,12 +17,56 @@ export default class AccountKitDoctor extends BaseCommand {
       nodeEnvironment === 'production' || nodeEnvironment === 'test'
         ? nodeEnvironment
         : 'development'
+    const limiterBound = this.app.container.hasBinding('limiter.manager')
+    let limiterStore: string | undefined
+    if (limiterBound) {
+      const limiter = await this.app.container.make('limiter.manager')
+      const limiterConfig = (
+        limiter as {
+          config?: {
+            default?: string
+            stores?: Record<
+              string,
+              (options: { requests: number; duration: string }) => { name?: string }
+            >
+          }
+        }
+      ).config
+      const factory = limiterConfig?.default
+        ? limiterConfig.stores?.[limiterConfig.default]
+        : undefined
+      if (typeof factory === 'function') {
+        try {
+          limiterStore = factory({ requests: 1, duration: '1 min' }).name
+        } catch {
+          // Leave store unknown if the store factory cannot be instantiated during diagnosis.
+        }
+      }
+    }
+    let managedSessionMagicLink = false
+    if (
+      this.app.container.hasBinding('router') &&
+      this.app.container.hasBinding('account_kit.managed_routes')
+    ) {
+      const router = await this.app.container.make('router')
+      const managedRoutes = await this.app.container.make('account_kit.managed_routes')
+      const registration = managedRoutes.registration(router)
+      managedSessionMagicLink =
+        registration?.strategy === 'session' &&
+        registration.routes.some((route) => route.name === 'auth.magicLink.request')
+    }
+    const encryption = this.app.container.hasBinding('encryption')
+      ? await this.app.container.make('encryption')
+      : undefined
     const checks = await runDoctor({
       config,
       db: await this.app.container.make('lucid.db'),
-      limiterBound: this.app.container.hasBinding('limiter.manager'),
+      limiterBound,
+      limiterStore,
       appUrl: this.appUrl,
       environment,
+      encryption,
+      managedSessionMagicLink,
     })
     for (const check of checks) {
       if (check.ok) this.logger.success(`${check.name}: ${check.detail}`)

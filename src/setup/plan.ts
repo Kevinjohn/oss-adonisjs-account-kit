@@ -34,12 +34,18 @@ import { planSession } from './plan_session.ts'
 import { planMail } from './plan_mail.ts'
 import { planDependencies } from './plan_dependencies.ts'
 import { planLimiter } from './plan_limiter.ts'
+import { planGeneratedPackageImports } from './package_imports.ts'
 import { planSummary } from './plan_summary.ts'
 import { resolveSelectedEnvironmentValue } from './selected_environment.ts'
 import { E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE } from '../errors.ts'
 import type { SelectedSetupOrigins } from './diagnostics.ts'
 
 import { retiredAllyConfigSource } from './generated_ally_config.ts'
+import {
+  hasValidOwnedFileMarker,
+  parseOwnedFileMarker,
+  stampOwnedFile,
+} from './owned_file_marker.ts'
 
 type PlanOptions = {
   apply?: boolean
@@ -222,18 +228,17 @@ export async function planParsedSetup(
   const allyConfig = state.files['config/ally.ts']
   const planAllyConfig =
     choices.social.status === 'enabled' &&
-    (allyConfig === undefined ||
-      allyConfig === retiredAllyConfigSource ||
-      ownsAllyConfig(state, choices, previousChoices))
+    (allyConfig === undefined || ownsAllyConfig(state, choices, previousChoices))
   if (choices.social.status === 'enabled') {
     if (allyConfig === undefined) {
       const ally = await generateIfInputsAllow(['social'], () => generateAllyConfigSource(choices))
       if (ally !== null)
-        addChange(
+        recordOwnedChange(
           changes,
           state,
           'config/ally.ts',
           ally,
+          null,
           'Configure selected Ally providers using deployment references and exact callbacks'
         )
     } else if (planAllyConfig) {
@@ -257,7 +262,12 @@ export async function planParsedSetup(
   } else {
     const path = 'config/ally.ts'
     const existing = state.files[path]
-    if (existing !== undefined && existing !== retiredAllyConfigSource) {
+    const stampedRetired = stampOwnedFile(path, retiredAllyConfigSource)
+    if (
+      existing !== undefined &&
+      existing !== retiredAllyConfigSource &&
+      existing !== stampedRetired
+    ) {
       if (ownsAllyConfig(state, previousChoices, retainedChoices))
         recordOwnedChange(
           changes,
@@ -402,6 +412,8 @@ export async function planParsedSetup(
       }
     }
   }
+  if (!state.inspectionErrors?.['package.json'])
+    await planGeneratedPackageImports(changes, state.files['package.json'], diagnostics)
   let plannedEndpointLocations: Array<{ name: string; method: string; path: string }> = []
   try {
     plannedEndpointLocations = planSelectedManagedRoutes(choices).map(({ name, method, path }) => ({
@@ -417,7 +429,7 @@ export async function planParsedSetup(
     : []
   const endpoints = endpointLocations.map(({ name }) => name)
   const missingPackages = await planDependencies(choices, state, diagnostics)
-  await planLimiter(state, diagnostics, env)
+  await planLimiter(state, diagnostics, env, options.production)
   const requiredPaths = [
     savedSetupChoicesPath,
     'config/account_kit.ts',
@@ -466,12 +478,17 @@ export async function planParsedSetup(
   })
 }
 
-/** Setup owns Ally configuration only when it exactly matches a known generated selection. */
+/** Setup owns Ally configuration when it carries a valid marker or matches a known generated selection. */
 function ownsAllyConfig(
   state: SetupInspection,
   ...selections: Array<SetupChoices | null>
 ): boolean {
-  const existing = state.files['config/ally.ts']
+  const path = 'config/ally.ts'
+  const existing = state.files[path]
+  if (existing === undefined) return false
+  if (hasValidOwnedFileMarker(path, existing)) return true
+  if (parseOwnedFileMarker(path, existing) !== null) return false
+  if (existing === retiredAllyConfigSource) return true
   for (const selection of selections) {
     const social = selection?.social
     if (social?.status !== 'enabled') continue

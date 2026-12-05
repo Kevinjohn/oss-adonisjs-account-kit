@@ -41,7 +41,12 @@ export async function fixture() {
         '@vinejs/vine': '4',
         '@kevinjohn/adonisjs-account-kit': '0',
       },
-      imports: { '#models/*': './app/models/*.js', '#database/*': './database/*.js' },
+      imports: {
+        '#models/*': './app/models/*.js',
+        '#database/*': './database/*.js',
+        '#services/*': './app/services/*.js',
+        '#middleware/*': './app/middleware/*.js',
+      },
     })
   )
   for (const [name, version] of Object.entries(setupVersions)) {

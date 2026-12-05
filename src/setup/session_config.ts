@@ -1,6 +1,7 @@
 import { sourceComments } from './strip_source_comments.ts'
 import type { SetupSource } from './ts_source.ts'
 import { resolveEnvironmentNameFromGetter } from './selected_environment.ts'
+import { computeOwnedDigest, parseOwnedFileMarker } from './owned_file_marker.ts'
 import {
   getDefaultImportName,
   getDirectProperty,
@@ -14,8 +15,12 @@ import {
 
 export { inspectSelectedSessionStore } from './session_diagnostics.ts'
 
-const sessionImport =
-  "// account-kit:session-import:start\nimport { protectManagedSessionConfig } from '@kevinjohn/adonisjs-account-kit/http'\n// account-kit:session-import:end\n"
+const sessionConfigPath = 'config/session.ts'
+
+const sessionImportBody =
+  "import { protectManagedSessionConfig } from '@kevinjohn/adonisjs-account-kit/http'\n"
+
+const sessionImport = `// account-kit:session-import:start\n${sessionImportBody}// account-kit:session-import:end\n`
 
 const selectionStart = '// account-kit:session-selection:start\n'
 
@@ -143,15 +148,25 @@ async function inspectNativeSessionSource(
   }
 }
 
+export function computeSessionBlocksDigest(
+  importBody: string,
+  selectionBody: string,
+  exportBody: string
+): string {
+  return computeOwnedDigest(sessionConfigPath, `${importBody}\0${selectionBody}\0${exportBody}`)
+}
+
 export function renderManagedSessionConfig(
   source: string,
   inspected: NativeSessionConfiguration,
-  importAt = 0
+  importAt = 0,
+  options: { includeMarker?: boolean } = {}
 ): string {
   const { configStart, exportStartIndex, exportNameEnd, originalStore, storeStart, allowedStores } =
     inspected
   const selector = 'accountKitSelectedSessionStore'
-  const selection = `${selectionStart}const ${selector} = ${originalStore}${selectionEnd}`
+  const selectionBody = `const ${selector} = ${originalStore}`
+  const selection = `${selectionStart}${selectionBody}${selectionEnd}`
   const verify = allowedStores
     .map(({ name, kind }) =>
       kind === 'memory'
@@ -159,7 +174,7 @@ export function renderManagedSessionConfig(
         : `${selector} === ${JSON.stringify(name)}`
     )
     .join(' || ')
-  const wrappedExport = `${exportStart}export default protectManagedSessionConfig(sessionConfig, {
+  const exportBody = `export default protectManagedSessionConfig(sessionConfig, {
   verifyStore: (actual) =>
     (${verify}) &&
     actual !== null &&
@@ -168,7 +183,12 @@ export function renderManagedSessionConfig(
       (method) => typeof (actual as Record<string, unknown>)[method] === 'function'
     ),
 })
-${exportEnd}`
+`
+  const marker =
+    options.includeMarker === false
+      ? ''
+      : `// account-kit:owned sha256=${computeSessionBlocksDigest(sessionImportBody, `${selectionBody}\n`, exportBody)}\n`
+  const wrappedExport = `${exportStart}${marker}${exportBody}${exportEnd}`
   return (
     source.slice(0, importAt) +
     sessionImport +
@@ -187,7 +207,7 @@ type SessionBaseline =
   | { kind: 'managed'; base: string; inspected: NativeSessionConfiguration; importAt: number }
   | { kind: 'edited' }
 
-/** Locate generated blocks by real comment trivia and verify ownership by exact regeneration. */
+/** Locate generated blocks by real comment trivia; marked blocks verify ownership by SHA-256 marker digest and unmarked blocks fall back to exact regeneration. */
 export async function inspectSessionBaseline(
   parsed: SetupSource,
   root: string,
@@ -223,7 +243,15 @@ export async function inspectSessionBaseline(
   )
     return { kind: 'edited' }
   const [importStart, importEnd, selectedStart, selectedEnd, wrappedStart, wrappedEnd] = markers
-  if (text.slice(importStart.start, importEnd.end + 1) !== sessionImport) return { kind: 'edited' }
+  const importBody = text.slice(importStart.end + 1, importEnd.start)
+  const selectionBody = text.slice(selectedStart.end + 1, selectedEnd.start)
+  const exportRaw = text.slice(wrappedStart.end + 1, wrappedEnd.start)
+  const parsedMarker = parseOwnedFileMarker(sessionConfigPath, exportRaw)
+  if (
+    parsedMarker !== null &&
+    parsedMarker.digest !== computeSessionBlocksDigest(importBody, selectionBody, parsedMarker.body)
+  )
+    return { kind: 'edited' }
   const declarations = file.statements
     .filter(ts.isVariableStatement)
     .flatMap((node) => [...node.declarationList.declarations])
@@ -260,7 +288,12 @@ export async function inspectSessionBaseline(
     'export default sessionConfig' +
     text.slice(wrappedEnd.end + 1)
   const inspected = await inspectNativeSessionConfiguration(base, root, env)
-  return inspected && renderManagedSessionConfig(base, inspected, importStart.start) === text
+  if (!inspected) return { kind: 'edited' }
+  if (parsedMarker !== null)
+    return { kind: 'managed', base, inspected, importAt: importStart.start }
+  return renderManagedSessionConfig(base, inspected, importStart.start, {
+    includeMarker: false,
+  }) === text
     ? { kind: 'managed', base, inspected, importAt: importStart.start }
     : { kind: 'edited' }
 }
