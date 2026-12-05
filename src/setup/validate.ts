@@ -148,8 +148,13 @@ function addRetirementDiagnostics(
   const passwordRetirement =
     (retirementImpact?.currentPasswordLogin ?? Boolean(state.existingChoices?.authentication)) &&
     !choices.authentication
+  const magicLinkRetirement =
+    (retirementImpact?.currentMagicLinkLogin ??
+      Boolean(state.existingChoices?.features.includes('magicLinkLogin'))) &&
+    !choices.features.includes('magicLinkLogin')
   const retiringFields = [
     ...(passwordRetirement ? ['authentication.retirement'] : []),
+    ...(magicLinkRetirement ? ['magicLinkLogin.retirement'] : []),
     ...(providerRetirement ? ['social.retirement'] : []),
   ]
   for (const field of retiringFields) {

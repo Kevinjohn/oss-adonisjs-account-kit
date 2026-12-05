@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { errors as authErrors } from '@adonisjs/auth'
-import db from '@adonisjs/lucid/services/db'
+import database from '@adonisjs/lucid/services/db'
 import kit from '@kevinjohn/adonisjs-account-kit/services/main'
 import { DateTime } from 'luxon'
 import User from '#models/user'
@@ -14,6 +14,7 @@ test.group('Signup recovery in the browser', (group) => {
     test(`signup preserves committed state after ${failure} failure and recovers by resend`, async ({
       visit,
       assert,
+      db,
     }) => {
       const email = `${failure}-signup@example.test`
       const originalProvision = notifyOverrides.accountActivationProvision
@@ -53,8 +54,9 @@ test.group('Signup recovery in the browser', (group) => {
         const user = await User.findByOrFail('email', email)
         assert.equal(user.unverifiedEmail, email)
         assert.isNull(user.emailVerifiedAt)
-        const tokens = () => db.from('email_verification_tokens').where('tokenable_id', user.id)
-        assert.lengthOf(await tokens(), 1)
+        const tokens = () =>
+          database.from('email_verification_tokens').where('tokenable_id', user.id)
+        await db.assertHas('email_verification_tokens', { tokenable_id: user.id }, 1)
         const originalHash = (await tokens().first())!.hash
         assert.equal(deliveries, 1)
         await page.getByRole('button', { name: 'Resend link' }).click()
@@ -91,7 +93,7 @@ test.group('Signup recovery in the browser', (group) => {
         await page.waitForURL('**/login')
         const confirmed = await User.findOrFail(user.id)
         assert.isNotNull(confirmed.emailVerifiedAt)
-        assert.lengthOf(await tokens(), 0)
+        await db.assertMissing('email_verification_tokens', { tokenable_id: user.id })
       } finally {
         notifyOverrides.accountActivationProvision = originalProvision
         lifecycleOverrides.run = originalObserver
@@ -102,6 +104,7 @@ test.group('Signup recovery in the browser', (group) => {
   test('resend delivery failure uses the real global handler without exposing its cause', async ({
     visit,
     assert,
+    db,
   }) => {
     const user = await User.create({
       email: 'global-delivery@example.test',
@@ -128,7 +131,7 @@ test.group('Signup recovery in the browser', (group) => {
         )
         .waitFor()
       assert.equal(deliveries, 1)
-      assert.lengthOf(await db.from('email_verification_tokens').where('tokenable_id', user.id), 1)
+      await db.assertHas('email_verification_tokens', { tokenable_id: user.id }, 1)
       assert.notInclude(await page.locator('body').innerText(), 'private global transport detail')
     } finally {
       notifyOverrides.accountActivationProvision = original

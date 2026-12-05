@@ -4,19 +4,22 @@ import { pathToFileURL } from 'node:url'
 import SetupAccountKit from '../../commands/setup.ts'
 import RetirementImpact from '../../commands/retirement_impact.ts'
 import { AccountKit } from '../../src/account_kit.ts'
+import type { SocialProviderName } from '../../src/types.ts'
 
 export function retirementIgnitor(
   root: string,
   impact: (input?: {
     passwordLogin: boolean
-    providers?: readonly string[]
+    magicLinkLogin?: boolean
+    providers?: readonly SocialProviderName[]
     onlyWhenRetiring?: boolean
   }) => Promise<{
     inspectedAccounts: number
     affectedAccounts: number
     checkedAt: string
-    currentProviders?: Array<'google' | 'github'>
+    currentProviders?: SocialProviderName[]
     currentPasswordLogin?: boolean
+    currentMagicLinkLogin?: boolean
   }>,
   setupCommand: typeof SetupAccountKit = SetupAccountKit
 ) {

@@ -36,7 +36,8 @@ export default class AccountKitProvider {
       return fakes.wrap(new AccountKit({ config, db, limiter }))
     })
     this.app.container.singleton(AccountKit, (resolver) => resolver.make('account_kit.manager'))
-    // Imported on first use: the HTTP entry needs VineJS, which service-only applications omit.
+    // Imported on first use so service-only applications skip loading the HTTP module; managed
+    // handlers and VineJS are loaded lazily on the first managed dispatch.
     this.app.container.singleton('account_kit.managed_routes', async () => {
       const { ManagedRoutes } = await import('../src/http/route_registration.js')
       return new ManagedRoutes()

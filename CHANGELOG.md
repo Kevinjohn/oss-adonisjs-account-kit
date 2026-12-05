@@ -6,11 +6,14 @@
 
 - Add `maintenance.pruneWithStatus(input)` returning `{ counts, scans }` so scheduled jobs can detect capped (`partial` or `unvisited`) or `missing` table scans without going through the Ace command.
 - Add expired access-token pruning to `maintenance.prune`, `maintenance.pruneWithStatus` and `account-kit:prune` when `authentication.strategy` is `'access_tokens'`, scoped to `authentication.tokenTable` and `authentication.tokenType` and reported under `PruneCounts.accessTokens`.
+- Add tri-state `--keep-magic-link-login` / `--no-keep-magic-link-login` to `account-kit:retirement-impact` (defaults to the password-login policy when omitted). `account-kit:setup` now passes it from the selected features, exposes `currentMagicLinkLogin` on `SetupPlan['retirementImpact']`, and blocks magic-link retirement on `magicLinkLogin.retirement` when active passwordless accounts would lose their only sign-in method or without `--retirement-maintenance-window`.
 - Add `E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED`, a subclass of `E_ACCOUNT_KIT_INVALID_INPUT` thrown when confirm-only email verification reaches an account that needs joint provider confirmation. Its code, status and response are unchanged.
 - Add a `config` input to `generateManagedOpenApi` that reads the email verification completion mode from the resolved Account Kit config. `account-kit:openapi` passes it. Conflicting `config` and `emailVerificationCompletionMode` values throw `InvalidArgumentsException`.
 
 ### Changed
 
+- `account-kit:doctor` now fails (exits 1) when `users.password` is `NOT NULL` and email-first signup (`registration` and `emailVerification` in `'set-password'` mode with registration not `'closed'`) is enabled, not only when social registration is enabled.
+- `account-kit:doctor` now checks that the MySQL session `time_zone` resolves to UTC, probes `encryption.blindIndex` when managed session magic-link routes are registered (and `resolveMagicLinkVerifier` reports driver failures as `E_ACCOUNT_KIT_INVALID_CONFIGURATION` for `encryption`), and fails in production when `@adonisjs/limiter` uses the per-process memory store. `account-kit:setup --production` reports an action for a memory limiter store.
 - `account-kit:setup` reports an origin variable with the same reason the application gives when it rejects that origin at boot.
 - A rejected configured origin now names the reason (not an absolute URL, not HTTP(S), credentials, a query, a fragment or a missing host name) without repeating the configured value. Boot, `account-kit:doctor`, notification readiness and `account-kit:setup` share these messages.
 - `account-kit:setup` reports an action when `'confirm-only'` email verification is chosen with reachable registration and without `passwordReset`, the recovery the security guide relies on in that mode.
@@ -21,6 +24,7 @@
 - **Breaking:** `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` now uses its parent's `code` (`'E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED'`) instead of `'E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED'`. The constructor export, HTTP status `422` and `field: 'email'` are unchanged.
 - **Breaking:** `E_ACCOUNT_KIT_CAPABILITY_DISABLED` now extends `@adonisjs/core/exceptions`'s `RuntimeException` instead of `E_ACCOUNT_KIT`, with its own `(message?, options?)` constructor, `identifier` and `handle`. `accountErrorResponse`, managed routes and operator commands still map and diagnose it; callers that caught it with `instanceof E_ACCOUNT_KIT` should catch `E_ACCOUNT_KIT_CAPABILITY_DISABLED` (or `RuntimeException`) instead.
 - The users adapter contract (`testing/adapter_contract`) is stricter: when an adapter has `listVisibleIds`, it pages through every user with `after` and fails on a repeated id, an oversized page or a missing seeded user; when it has `resolveMetadata`, it reads the user row from the named table under the package lock.
+- `trx.after('commit', ...)` hooks registered inside a package transaction (`TransactionManager.run` or an Account Kit transaction) now run after commit is confirmed, the connection is released and the nesting scope has cleared, so they may call Account Kit operations. Failing commit hooks now throw `E_ACCOUNT_KIT_POST_COMMIT` instead of being silently dropped by Lucid.
 
 ### Deprecated
 

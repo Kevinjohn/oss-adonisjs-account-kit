@@ -123,8 +123,8 @@ node ace account-kit:doctor
 ```
 
 Every installation check should be green. A red line names the step that fixes it. The doctor
-checks required tables and columns, including password nullability when social registration may
-create passwordless users. Its final **Unverified** summary is informational: it does not run
+checks required tables and columns, including password nullability when social registration or
+email-first signup may create passwordless accounts. Its final **Unverified** summary is informational: it does not run
 notification callbacks, application policy, or credential revocation. The reset and protected-route
 checks below supply that smoke test.
 

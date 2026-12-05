@@ -15,6 +15,10 @@ import { collectSetupChoices } from '../src/setup/prompts.ts'
 import type { SetupChoices, SetupPlan } from '../src/setup/types.ts'
 import { retirementIgnitor } from './helpers/retirement_ignitor.ts'
 import { fixture, registerSetupTeardown } from './helpers/setup_project_fixture.ts'
+import { aceKernel } from './helpers/ace_kernel.ts'
+import { useTestApp } from './helpers/app.ts'
+import { insertUser, makeService } from './helpers/fakes.ts'
+import { AccountKit } from '../src/account_kit.ts'
 
 /** Capture the actual Ace outcome, the stdout report and stderr warnings before restoring the exit code. */
 async function runSetup(ignitor: ReturnType<typeof retirementIgnitor>, argv: string[]) {
@@ -266,7 +270,7 @@ test.group('setup Ace command', (group) => {
     assert.isUndefined(outcome.error)
     assert.lengthOf(outcome.reports, 1)
     assert.deepEqual(inventoryInputs, [
-      { passwordLogin: true, providers: [], onlyWhenRetiring: true },
+      { passwordLogin: true, magicLinkLogin: false, providers: [], onlyWhenRetiring: true },
     ])
     const report = outcome.reports[0]
     assert.isTrue(report.preview)
@@ -488,7 +492,7 @@ test.group('setup Ace command', (group) => {
       '--retirement-maintenance-window',
     ])
     assert.deepEqual(inventoryInputs, [
-      { passwordLogin: false, providers: [], onlyWhenRetiring: true },
+      { passwordLogin: false, magicLinkLogin: false, providers: [], onlyWhenRetiring: true },
     ])
     assert.equal(outcome.exitCode, 1)
     assert.equal(outcome.commandExitCode, 1)
@@ -531,7 +535,7 @@ test.group('setup Ace command', (group) => {
       '--retirement-maintenance-window',
     ])
     assert.deepEqual(inventoryInputs, [
-      { passwordLogin: false, providers: [], onlyWhenRetiring: true },
+      { passwordLogin: false, magicLinkLogin: false, providers: [], onlyWhenRetiring: true },
     ])
     assert.equal(outcome.exitCode, 1)
     assert.equal(outcome.commandExitCode, 1)
@@ -648,7 +652,9 @@ test.group('setup Ace command', (group) => {
         '--apply',
         '--retirement-maintenance-window',
       ])
-      assert.deepEqual(calls, [{ passwordLogin: false, providers: [], onlyWhenRetiring: true }])
+      assert.deepEqual(calls, [
+        { passwordLogin: false, magicLinkLogin: false, providers: [], onlyWhenRetiring: true },
+      ])
       assert.equal(outcome.exitCode, 1)
       assert.lengthOf(outcome.reports, 1)
       assert.deepEqual(outcome.reports[0].retirementImpact, impact)
@@ -755,6 +761,7 @@ test.group('setup Ace command', (group) => {
     }
     assert.deepEqual(proposed, {
       passwordLogin: true,
+      magicLinkLogin: false,
       providers: ['google'],
       onlyWhenRetiring: true,
     })
@@ -799,6 +806,7 @@ test.group('setup Ace command', (group) => {
     }
     assert.deepEqual(proposed, {
       passwordLogin: true,
+      magicLinkLogin: false,
       providers: [],
       onlyWhenRetiring: true,
     })
@@ -834,4 +842,167 @@ test.group('setup Ace command', (group) => {
       )
     })
   }
+})
+
+test.group('setup Ace magic-link retirement', (group) => {
+  const kit = useTestApp(group)
+  registerSetupTeardown(group)
+
+  test('magic-link-only retirement with password kept counts an active passwordless account and blocks setup', async ({
+    assert,
+  }) => {
+    await insertUser(kit, { email: 'password@example.test' })
+    await insertUser(kit, { email: 'magic@example.test', password: null })
+    const { account } = makeService(kit, {
+      authentication: { strategy: 'session', guard: 'web' },
+      enabled: ['magicLinkLogin'],
+    })
+
+    const { root, choices } = await fixture()
+    const saved = structuredClone(choices)
+    saved.features.push('magicLinkLogin')
+    saved.mail.destinations.magicLink = 'account/magic-link'
+    await writeFile(join(root, 'config/account_kit_setup.json'), `${JSON.stringify(saved)}\n`)
+
+    const input = join(root, 'retire-magic-link.json')
+    await writeFile(input, `${JSON.stringify(choices)}\n`)
+
+    const calls: unknown[] = []
+    const ignitor = retirementIgnitor(root, async (value) => {
+      calls.push(value)
+      return account.authentication.retirementImpact(value!)
+    })
+
+    const outcome = await runSetup(ignitor, [
+      `--input=${input}`,
+      '--apply',
+      '--retirement-maintenance-window',
+    ])
+
+    assert.deepEqual(calls, [
+      { passwordLogin: true, magicLinkLogin: false, providers: [], onlyWhenRetiring: true },
+    ])
+    assert.equal(outcome.exitCode, 1)
+    assert.equal(outcome.commandExitCode, 1)
+    assert.isUndefined(outcome.error)
+    assert.lengthOf(outcome.reports, 1)
+    assert.equal(outcome.reports[0].retirementImpact?.inspectedAccounts, 2)
+    assert.equal(outcome.reports[0].retirementImpact?.affectedAccounts, 1)
+    assert.equal(outcome.reports[0].retirementImpact?.currentPasswordLogin, true)
+    assert.equal(outcome.reports[0].retirementImpact?.currentMagicLinkLogin, true)
+    assert.includeDeepMembers(outcome.reports[0].diagnostics, [
+      {
+        field: 'magicLinkLogin.retirement',
+        severity: 'error',
+        message:
+          '1 of 2 accounts would lose their last usable login; complete an owner-managed credential migration before retrying',
+      },
+    ])
+    assert.deepEqual(
+      JSON.parse(await readFile(join(root, 'config/account_kit_setup.json'), 'utf8')),
+      saved
+    )
+    assert.notInclude(await readdir(join(root, 'config')), 'account_kit.ts')
+  })
+
+  test('magic-link-only retirement with zero affected accounts requires a maintenance window and applies inside one', async ({
+    assert,
+  }) => {
+    await insertUser(kit, { email: 'password@example.test' })
+    const { account } = makeService(kit, {
+      authentication: { strategy: 'session', guard: 'web' },
+      enabled: ['magicLinkLogin'],
+    })
+
+    const { root, choices } = await fixture()
+    const saved = structuredClone(choices)
+    saved.features.push('magicLinkLogin')
+    saved.mail.destinations.magicLink = 'account/magic-link'
+    await writeFile(join(root, 'config/account_kit_setup.json'), `${JSON.stringify(saved)}\n`)
+
+    const input = join(root, 'retire-magic-link-zero.json')
+    await writeFile(input, `${JSON.stringify(choices)}\n`)
+
+    const ignitor = retirementIgnitor(root, async (value) =>
+      account.authentication.retirementImpact(value!)
+    )
+
+    const withoutWindow = await runSetup(ignitor, [`--input=${input}`, '--apply'])
+    assert.equal(withoutWindow.exitCode, 1)
+    assert.includeDeepMembers(withoutWindow.reports[0].diagnostics, [
+      {
+        field: 'magicLinkLogin.retirement',
+        severity: 'error',
+        message:
+          'Zero affected accounts were found, but retirement requires --retirement-maintenance-window to prevent concurrent credential changes',
+      },
+    ])
+    assert.notInclude(await readdir(join(root, 'config')), 'account_kit.ts')
+
+    const withWindow = await runSetup(ignitor, [
+      `--input=${input}`,
+      '--apply',
+      '--retirement-maintenance-window',
+    ])
+    assert.equal(withWindow.exitCode, 0)
+    assert.notInclude(
+      withWindow.reports[0].diagnostics.map(({ field }) => field),
+      'magicLinkLogin.retirement'
+    )
+    assert.include(await readdir(join(root, 'config')), 'account_kit.ts')
+    assert.deepEqual(
+      JSON.parse(await readFile(join(root, 'config/account_kit_setup.json'), 'utf8')),
+      choices
+    )
+  })
+
+  test('retirement-impact CLI treats --keep-magic-link-login as tri-state and keeps omitted behavior unchanged', async ({
+    assert,
+  }) => {
+    await insertUser(kit, { email: 'password@example.test' })
+    await insertUser(kit, { email: 'magic@example.test', password: null })
+    const { account } = makeService(kit, {
+      authentication: { strategy: 'session', guard: 'web' },
+      enabled: ['magicLinkLogin'],
+    })
+    const calls: unknown[] = []
+    const retirementImpact = account.authentication.retirementImpact.bind(account.authentication)
+    kit.app.container.bindValue(AccountKit, {
+      authentication: {
+        retirementImpact: async (input: Parameters<typeof retirementImpact>[0]) => {
+          calls.push(input)
+          return retirementImpact(input)
+        },
+      },
+    } as unknown as AccountKit)
+
+    const { kernel } = aceKernel(kit, [RetirementImpact])
+
+    const omitted = await kernel.exec<typeof RetirementImpact>('account-kit:retirement-impact', [
+      '--quiet',
+      '--keep-password-login',
+    ])
+    assert.isNull(omitted.failure)
+    assert.equal(omitted.impact?.inspectedAccounts, 2)
+    assert.equal(omitted.impact?.affectedAccounts, 0)
+    assert.notProperty(calls[0] as object, 'magicLinkLogin')
+
+    const retireMagicLink = await kernel.exec<typeof RetirementImpact>(
+      'account-kit:retirement-impact',
+      ['--quiet', '--keep-password-login', '--no-keep-magic-link-login']
+    )
+    assert.isNull(retireMagicLink.failure)
+    assert.equal(retireMagicLink.impact?.inspectedAccounts, 2)
+    assert.equal(retireMagicLink.impact?.affectedAccounts, 1)
+    assert.equal((calls[1] as { magicLinkLogin?: boolean }).magicLinkLogin, false)
+
+    const keepMagicLinkOnly = await kernel.exec<typeof RetirementImpact>(
+      'account-kit:retirement-impact',
+      ['--quiet', '--keep-magic-link-login']
+    )
+    assert.isNull(keepMagicLinkOnly.failure)
+    assert.equal(keepMagicLinkOnly.impact?.inspectedAccounts, 2)
+    assert.equal(keepMagicLinkOnly.impact?.affectedAccounts, 0)
+    assert.equal((calls[2] as { magicLinkLogin?: boolean }).magicLinkLogin, true)
+  })
 })
