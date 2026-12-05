@@ -1,6 +1,7 @@
 import type { SetupChoices, SetupInspection } from './types.ts'
 import { requireSetupChoices } from './parse.ts'
 import { listManagedExclusions } from './shared.ts'
+import { computeOwnedDigest, parseOwnedFileMarker } from './owned_file_marker.ts'
 
 export function generateManagedRoutesSource(choices: SetupChoices): string {
   const social =
@@ -43,8 +44,13 @@ export function resolveRouteSource(choices: SetupChoices): string {
 }
 
 export function readRetainedSetupChoices(state: SetupInspection): SetupChoices | null {
-  const marker = state.files['start/account_kit_routes.ts']
-  const encoded = marker?.match(
+  const path = 'start/account_kit_routes.ts'
+  const file = state.files[path]
+  if (file === undefined) return null
+  const parsed = parseOwnedFileMarker(path, file)
+  if (parsed && parsed.digest !== computeOwnedDigest(path, parsed.body)) return null
+  const marker = parsed ? parsed.body : file
+  const encoded = marker.match(
     /^\/\/ Account Kit managed endpoints are disabled by setup\.\n\/\/ Previous generated selection: ([A-Za-z0-9_-]+)\n$/
   )?.[1]
   if (!encoded) return null

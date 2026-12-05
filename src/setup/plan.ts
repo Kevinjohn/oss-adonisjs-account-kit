@@ -40,6 +40,11 @@ import { E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE } from '../errors.ts'
 import type { SelectedSetupOrigins } from './diagnostics.ts'
 
 import { retiredAllyConfigSource } from './generated_ally_config.ts'
+import {
+  hasValidOwnedFileMarker,
+  parseOwnedFileMarker,
+  stampOwnedFile,
+} from './owned_file_marker.ts'
 
 type PlanOptions = {
   apply?: boolean
@@ -222,18 +227,17 @@ export async function planParsedSetup(
   const allyConfig = state.files['config/ally.ts']
   const planAllyConfig =
     choices.social.status === 'enabled' &&
-    (allyConfig === undefined ||
-      allyConfig === retiredAllyConfigSource ||
-      ownsAllyConfig(state, choices, previousChoices))
+    (allyConfig === undefined || ownsAllyConfig(state, choices, previousChoices))
   if (choices.social.status === 'enabled') {
     if (allyConfig === undefined) {
       const ally = await generateIfInputsAllow(['social'], () => generateAllyConfigSource(choices))
       if (ally !== null)
-        addChange(
+        recordOwnedChange(
           changes,
           state,
           'config/ally.ts',
           ally,
+          null,
           'Configure selected Ally providers using deployment references and exact callbacks'
         )
     } else if (planAllyConfig) {
@@ -257,7 +261,12 @@ export async function planParsedSetup(
   } else {
     const path = 'config/ally.ts'
     const existing = state.files[path]
-    if (existing !== undefined && existing !== retiredAllyConfigSource) {
+    const stampedRetired = stampOwnedFile(path, retiredAllyConfigSource)
+    if (
+      existing !== undefined &&
+      existing !== retiredAllyConfigSource &&
+      existing !== stampedRetired
+    ) {
       if (ownsAllyConfig(state, previousChoices, retainedChoices))
         recordOwnedChange(
           changes,
@@ -463,12 +472,17 @@ export async function planParsedSetup(
   })
 }
 
-/** Setup owns Ally configuration only when it exactly matches a known generated selection. */
+/** Setup owns Ally configuration when it carries a valid marker or matches a known generated selection. */
 function ownsAllyConfig(
   state: SetupInspection,
   ...selections: Array<SetupChoices | null>
 ): boolean {
-  const existing = state.files['config/ally.ts']
+  const path = 'config/ally.ts'
+  const existing = state.files[path]
+  if (existing === undefined) return false
+  if (hasValidOwnedFileMarker(path, existing)) return true
+  if (parseOwnedFileMarker(path, existing) !== null) return false
+  if (existing === retiredAllyConfigSource) return true
   for (const selection of selections) {
     const social = selection?.social
     if (social?.status !== 'enabled') continue
