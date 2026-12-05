@@ -6,13 +6,13 @@ As a signed-in account holder, I want the application to check my current accoun
 **Access:** The host passes identifiers from its authenticated guard; Account Kit validates credential revision and sign-in state.
 **Entry:** Host calls `authentication.current({ userId, revision?, tokenId?, sessionHandle? })`.
 **Documentation:** [Authentication](../docs/guide/authentication.md)
-**Source:** [`src/authentication.ts`](../src/authentication.ts), [`src/session_expiry.ts`](../src/session_expiry.ts)
+**Source:** [`src/authentication.ts`](../src/authentication.ts), [`CurrentAccountInput`](../src/types_authentication.ts), [`TokenId`](../src/types_foundation.ts), [`src/session_expiry.ts`](../src/session_expiry.ts)
 **Coverage:** [`tests/authentication.spec.ts`](../tests/authentication.spec.ts)
 
 ## Acceptance criteria
 
-- `CurrentAccountInput` includes `userId` and the strategy-specific credential data: an explicit `revision` (initially `null`) for session guards, plus `sessionHandle` when session management is enabled, or `tokenId` for access-token guards. `current` returns only id, email, unverifiedEmail, hasPassword and active.
-- A missing account, stale revision, invalid sign-in row or denied `canAccess(user, trx)` produces `E_ACCOUNT_KIT_INVALID_SESSION`. An invalid decision value raises `E_ACCOUNT_KIT_INVALID_ACCESS_DECISION`. In the access-token strategy, the row must match both the user and configured `authentication.tokenType` (default `auth_token`). The selected host guard authenticates the incoming request and checks token expiry.
+- `CurrentAccountInput` includes `userId` and the strategy-specific credential data: an explicit `revision` (initially `null`) for session guards, plus `sessionHandle` when session management is enabled, or a `TokenId` (`number | string`) for access-token guards. `current` returns only id, email, unverifiedEmail, hasPassword and active.
+- A missing account, stale revision, invalid sign-in row or denied `canAccess(user, trx)` produces `E_ACCOUNT_KIT_INVALID_SESSION`. An invalid decision value raises `E_ACCOUNT_KIT_INVALID_ACCESS_DECISION`. In the access-token strategy, the token row ID must match `tokenId` and the row must match both the user and configured `authentication.tokenType` (default `auth_token`); colliding user and token IDs do not substitute for ownership. The selected host guard authenticates the incoming request and checks token expiry.
 - With `sessionManagement` enabled, `requireLiveSession` enforces the earliest of a tracked browser session’s stored expiry, `last_seen_at + idleExpiry`, and any configured maximum age since sign-in (`absoluteExpiry`). A newly set or shortened `idleExpiry` or `absoluteExpiry` applies to existing registry rows immediately on the next check. Valid activity can refresh the idle deadline up to the absolute cap.
 - The optional `sessionManagement.absoluteExpiry` accepts a positive duration string or seconds and must be at least `idleExpiry` (defaults to `'30d'`). Omission uses sliding idle expiry alone. See [session expiry configuration](../docs/guide/signed-in-devices.md#configuration).
 
@@ -51,4 +51,4 @@ flowchart TD
  A1 --> E
 ```
 
-**Code references:** [`current`](../src/authentication.ts), [session checks](../src/session_tracking.ts), [effective expiry and cutoffs](../src/session_expiry.ts), [token owner scope](../src/access_token_owner.ts), [expiry configuration validation](../src/config_session_management.ts), [decision validation](../src/account_access_decision.ts), [account projection](../src/account_projection.ts), [`authentication tests`](../tests/authentication.spec.ts)
+**Code references:** [`current`](../src/authentication.ts), [`CurrentAccountInput`](../src/types_authentication.ts), [`TokenId`](../src/types_foundation.ts), [session checks](../src/session_tracking.ts), [effective expiry and cutoffs](../src/session_expiry.ts), [token owner scope](../src/access_token_owner.ts), [expiry configuration validation](../src/config_session_management.ts), [decision validation](../src/account_access_decision.ts), [account projection](../src/account_projection.ts), [`authentication tests`](../tests/authentication.spec.ts), [owner/type collision coverage](../tests/access_token_scope.spec.ts)

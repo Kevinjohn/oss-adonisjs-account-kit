@@ -4,7 +4,7 @@
 
 ### Documentation
 
-- Reconciled the Account Kit stories with source at `c6d33d4e`, including effective idle and absolute expiry in tracked-session checks, listings, exports and pruning; corrected setup environment-resolution guidance and verified the affected catalogue references, flows and documentation build.
+- Reconciled the Account Kit catalogue to source at `8b0bf003`, covering current tracked-session expiry, setup-owned file compatibility, and token-ID ownership; corrected setup environment-resolution guidance and verified affected references, flows and the documentation build.
 
 ### Added
 
