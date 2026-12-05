@@ -211,7 +211,9 @@ an inactive account with `email` and `unverifiedEmail` equal. `password` may be 
 `emailVerification` is enabled with `completionMode: 'set-password'`; otherwise a valid password is
 required. The account and a hashed one-use
 activation proof commit in one transaction. A unique email constraint decides concurrent attempts;
-all duplicate account states produce `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` (422). An HTTP
+all duplicate account states throw an instance of the exported
+`E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` constructor. Its inherited `code` is
+`E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED`, with status 422 and `field: 'email'`. An HTTP
 controller should translate it to the same `email` field error using the `unique` rule, regardless
 of whether the account is verified, inactive, passwordless, or restricted.
 
