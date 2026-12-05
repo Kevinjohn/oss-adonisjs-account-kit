@@ -4,6 +4,7 @@
 
 ### Added
 
+- Add tri-state `--keep-magic-link-login` / `--no-keep-magic-link-login` to `account-kit:retirement-impact` (defaults to the password-login policy when omitted). `account-kit:setup` now passes it from the selected features, exposes `currentMagicLinkLogin` on `SetupPlan['retirementImpact']`, and blocks magic-link retirement on `magicLinkLogin.retirement` when active passwordless accounts would lose their only sign-in method or without `--retirement-maintenance-window`.
 - Add `E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED`, a subclass of `E_ACCOUNT_KIT_INVALID_INPUT` thrown when confirm-only email verification reaches an account that needs joint provider confirmation. Its code, status and response are unchanged.
 - Add a `config` input to `generateManagedOpenApi` that reads the email verification completion mode from the resolved Account Kit config. `account-kit:openapi` passes it. Conflicting `config` and `emailVerificationCompletionMode` values throw `InvalidArgumentsException`.
 

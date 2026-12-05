@@ -145,10 +145,14 @@ installed command options.
 ### Login-method retirement inventory
 
 `node ace account-kit:retirement-impact` counts accounts affected by a proposed retirement.
-Omit `--providers` to keep the configured providers, supply a comma-separated list to keep only
-those providers, or use `--providers=none` to retire all of them. Empty lists are rejected.
-`--only-when-retiring` requires `--quiet` and skips account enumeration if the proposal keeps
-every current login method.
+
+| Flag                                                    | Behaviour                                                                                                                                                                    |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--keep-password-login`                                 | Password login remains enabled after the change. Omit to treat password login as retired.                                                                                    |
+| `--keep-magic-link-login`, `--no-keep-magic-link-login` | Whether magic-link login remains enabled after the change. Omit to follow the password-login policy. `account-kit:setup` always passes this flag from the selected features. |
+| `--providers=<list\|none>`                              | Comma-separated provider names remaining after the change, or `none` to retire all of them. Omit to keep the configured providers. Empty lists are rejected.                 |
+| `--quiet`                                               | Return the structured result without printing it.                                                                                                                            |
+| `--only-when-retiring`                                  | Requires `--quiet`. Skip account enumeration if the proposal keeps every current login method.                                                                               |
 
 ### Operator commands
 
