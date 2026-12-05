@@ -1,4 +1,9 @@
-import type { SetupChoices, SetupFileChange, SetupInspection } from './types.ts'
+import {
+  unverifiedActionNames,
+  type SetupChoices,
+  type SetupFileChange,
+  type SetupInspection,
+} from './types.ts'
 
 export { generateEnvironmentTemplate } from './generated_sources.ts'
 export { migrationContent, requireMigrationTemplatePath } from './migration_source.ts'
@@ -10,10 +15,14 @@ export const pendingSetupChoicesPath = 'config/account_kit_setup.pending.json'
 
 /**
  * The persisted form of the saved and pending choices files. The default completion mode is
- * omitted so Account Kit 0.16.0, which rejects that field, can still read the file.
+ * omitted so Account Kit 0.16.0, which rejects that field, can still read the file, and
+ * `policy.unverifiedActions` always writes all three actions because 0.16.0 requires the key.
  */
 export function serializeSetupChoices(choices: SetupChoices): string {
-  const policy = { ...choices.policy }
+  const policy = {
+    ...choices.policy,
+    unverifiedActions: [...unverifiedActionNames],
+  }
   if (policy.emailVerificationCompletionMode === 'set-password')
     delete policy.emailVerificationCompletionMode
   return `${JSON.stringify({ ...choices, policy }, null, 2)}\n`

@@ -102,6 +102,10 @@ export interface SetupChoices {
       rejectAccountEmail?: boolean
     }
     verificationRequired: boolean
+    /**
+     * @deprecated Retained in version 1 setup files for compatibility with Account Kit 0.16.0;
+     * setup always writes all three actions and no longer prompts for or enforces a subset here.
+     */
     unverifiedActions: Array<(typeof unverifiedActionNames)[number]>
     emailVerificationCompletionMode?: (typeof emailVerificationCompletionModes)[number]
     invitationPermissionHook: boolean
@@ -137,7 +141,6 @@ export interface SetupInspection {
   guardTokenProviders: Record<string, string>
   installedVersions: Record<string, string>
   database: 'sqlite' | 'postgres' | 'mysql' | 'unsupported' | 'unknown'
-  connection: 'default' | 'unknown'
   installedPackages: string[]
   migrationNames: string[]
   migrationDirectory?: string
@@ -145,7 +148,6 @@ export interface SetupInspection {
   /** The diagnostic field for `migrationDirectoryError`: a directory or `config/database.ts`. */
   migrationDirectoryErrorField?: string
   existingPrefix: string | null
-  routePaths: string[]
   routeDefinitions: ExistingRoute[]
   existingChoices: SetupChoices | null
   /** Target choices of an interrupted apply, from `config/account_kit_setup.pending.json`. */

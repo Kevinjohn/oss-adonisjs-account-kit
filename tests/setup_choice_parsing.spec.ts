@@ -175,4 +175,20 @@ test.group('setup choice parsing', () => {
       'policy.emailVerificationCompletionMode: expected a string'
     )
   })
+
+  test('parses any valid unverifiedActions subset and always serializes the full list', ({
+    assert,
+  }) => {
+    for (const subset of [[], ['logout'], ['logout', 'passwordReset']] as const) {
+      const choices = buildDefaultSetupChoices()
+      choices.policy.unverifiedActions = [...subset]
+      assert.deepEqual(requireSetupChoices(choices), choices)
+      const serialized = JSON.parse(serializeSetupChoices(choices)) as SetupChoices
+      assert.deepEqual(serialized.policy.unverifiedActions, [
+        'logout',
+        'verificationResend',
+        'passwordReset',
+      ])
+    }
+  })
 })

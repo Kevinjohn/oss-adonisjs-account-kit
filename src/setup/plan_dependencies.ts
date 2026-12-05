@@ -3,8 +3,8 @@ import type { SetupChoices, SetupInspection, SetupDiagnostic } from './types.ts'
 import { hasEmailFlow, addSetupDiagnostic } from './shared.ts'
 
 type SupportedRange = {
-  /** Without a readable installed version the package is skipped unless this says otherwise. */
-  unknownVersion?: 'report' | 'reportIfInstalled'
+  /** Without a readable installed version the package is skipped unless this is true. */
+  reportUnknownVersion?: boolean
   supports: (version: string) => boolean
   message: (version: string | undefined) => string
 }
@@ -32,7 +32,7 @@ function createSupportedCaretRange(
 
 const supportedRanges: Record<string, SupportedRange> = {
   'typescript': {
-    unknownVersion: 'report',
+    reportUnknownVersion: true,
     supports: (version) => {
       const parts = version
         .match(/^(\d+)\.(\d+)\.(\d+)$/)
@@ -45,7 +45,7 @@ const supportedRanges: Record<string, SupportedRange> = {
       )
     },
     message: (version) =>
-      `Installed TypeScript version ${version ?? 'unknown'} is outside supported ^5.9.3 || ^6.0.3 range`,
+      `Installed TypeScript version ${version || 'unknown'} is outside supported ^5.9.3 || ^6.0.3 range`,
   },
   '@adonisjs/core': createSupportedCaretRange('@adonisjs/core', [7, 0, 0]),
   '@adonisjs/lucid': createSupportedCaretRange('@adonisjs/lucid', [22, 4, 2]),
@@ -56,7 +56,7 @@ const supportedRanges: Record<string, SupportedRange> = {
   '@vinejs/vine': createSupportedCaretRange('@vinejs/vine', [4, 4, 0]),
   '@adonisjs/mail': createSupportedCaretRange('@adonisjs/mail', [10, 0, 0]),
   '@adonisjs/ally': {
-    unknownVersion: 'reportIfInstalled',
+    reportUnknownVersion: true,
     supports: (version) => {
       const patch = version.match(/^6\.3\.(\d+)$/)?.[1]
       return patch !== undefined && Number(patch) >= 2
@@ -97,10 +97,7 @@ export async function planDependencies(
     const range = supportedRanges[name]
     if (!range || missingPackages.includes(name)) continue
     const version = state.installedVersions[name]
-    const reportUnknown =
-      range.unknownVersion === 'report' ||
-      (range.unknownVersion === 'reportIfInstalled' && state.installedPackages.includes(name))
-    if (version ? range.supports(version) : !reportUnknown) continue
+    if (version ? range.supports(version) : !range.reportUnknownVersion) continue
     addSetupDiagnostic(diagnostics, `dependencies.${name}`, range.message(version))
   }
   return missingPackages

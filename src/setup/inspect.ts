@@ -147,7 +147,6 @@ export async function inspectSetup(
   const pendingChoices = readChoices(pendingSetupChoicesPath, 'pending setup choices')
   const existingPrefix = existingChoices?.routePrefix ?? null
   const routeDefinitions = await inspectSource('start/routes.ts', readStaticRouteDefinitions, [])
-  const routePaths = routeDefinitions.map(({ path }) => path)
   const { strategies, models, tokenProviders } = await inspectSource(
     'config/auth.ts',
     inspectGuards,
@@ -165,7 +164,6 @@ export async function inspectSetup(
     guardModels: models,
     guardTokenProviders: tokenProviders,
     database,
-    connection: files['config/database.ts'] ? 'default' : 'unknown',
     installedPackages,
     installedVersions,
     migrationNames,
@@ -173,7 +171,6 @@ export async function inspectSetup(
     migrationDirectoryError,
     migrationDirectoryErrorField,
     existingPrefix,
-    routePaths,
     routeDefinitions,
     existingChoices,
     pendingChoices,

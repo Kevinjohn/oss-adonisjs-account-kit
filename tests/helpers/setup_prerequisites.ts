@@ -47,10 +47,8 @@ export async function prerequisiteFixture() {
     installedVersions: { ...versions },
     installedPackages: Object.keys(versions),
     database: 'sqlite',
-    connection: 'default',
     migrationNames: ['create_sessions.ts'],
     existingPrefix: null,
-    routePaths: [],
     routeDefinitions: [],
     existingChoices: null,
   }
