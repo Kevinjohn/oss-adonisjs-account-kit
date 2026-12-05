@@ -1,12 +1,13 @@
 import { DateTime } from 'luxon'
 import type { PruneCounts, PruneInput, PruneResult, PruneTableScan } from './types_maintenance.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import { sessionCreationCutoff } from './session_expiry.ts'
+import { sessionExpiryCutoff } from './session_expiry.ts'
 import { sqlTimestamp } from './timestamps.ts'
 import type { Database } from '@adonisjs/lucid/database'
 import { countDeletedRowsFromResult } from './consume_rows.ts'
 import { packageTables, type PackageTable } from './package_tables.ts'
 import type { ResolvedAuthenticationConfig } from './types_authentication.ts'
+import type { SessionManagementConfig } from './types_configuration.ts'
 
 export type PruneAuthentication = Pick<
   ResolvedAuthenticationConfig,
@@ -37,16 +38,16 @@ const TABLES: Array<[Exclude<ScannedKey, 'accessTokens'>, PackageTable]> = [
  *
  * @example
  * ```ts
- * await pruneExpired(db, { dryRun: true }, '90d')
+ * await pruneExpired(db, { dryRun: true }, { idleExpiry: '30d', absoluteExpiry: '90d' })
  * ```
  */
 export async function pruneExpired(
   db: Database,
   input: PruneInput = {},
-  absoluteExpiry?: string | number,
+  sessionPolicy?: SessionManagementConfig,
   authentication?: PruneAuthentication
 ): Promise<PruneCounts> {
-  const { counts } = await pruneExpiredWithScanStatus(db, input, absoluteExpiry, authentication)
+  const { counts } = await pruneExpiredWithScanStatus(db, input, sessionPolicy, authentication)
   return counts
 }
 
@@ -57,7 +58,7 @@ export async function pruneExpired(
 export async function pruneExpiredWithScanStatus(
   db: Database,
   input: PruneInput = {},
-  absoluteExpiry?: string | number,
+  sessionPolicy?: SessionManagementConfig,
   authentication?: PruneAuthentication
 ): Promise<PruneResult> {
   const batchSize = input.batchSize ?? 100
@@ -69,10 +70,14 @@ export async function pruneExpiredWithScanStatus(
   const now = DateTime.utc()
   const cutoff = sqlTimestamp(db, now)
   const tokenCutoff = now.toJSDate()
-  const createdCutoff =
-    absoluteExpiry === undefined
+  const idleCutoff =
+    sessionPolicy?.idleExpiry === undefined
       ? undefined
-      : sqlTimestamp(db, sessionCreationCutoff(now, absoluteExpiry))
+      : sqlTimestamp(db, sessionExpiryCutoff(now, sessionPolicy.idleExpiry))
+  const createdCutoff =
+    sessionPolicy?.absoluteExpiry === undefined
+      ? undefined
+      : sqlTimestamp(db, sessionExpiryCutoff(now, sessionPolicy.absoluteExpiry))
   const tokenTarget = authentication?.strategy === 'access_tokens' ? authentication : undefined
 
   type TableEntry = { key: ScannedKey; table: string; scan: ScanState }
@@ -84,11 +89,16 @@ export async function pruneExpiredWithScanStatus(
         .where('type', tokenTarget!.tokenType)
         .whereNotNull('expires_at')
         .where('expires_at', '<=', tokenCutoff)
-    if (entry.table !== packageTables.accountSessions || createdCutoff === undefined)
-      return rows.where('expires_at', '<=', cutoff)
-    return rows.where((query) =>
-      query.where('expires_at', '<=', cutoff).orWhere('created_at', '<=', createdCutoff)
+    if (
+      entry.table !== packageTables.accountSessions ||
+      (idleCutoff === undefined && createdCutoff === undefined)
     )
+      return rows.where('expires_at', '<=', cutoff)
+    return rows.where((query) => {
+      query.where('expires_at', '<=', cutoff)
+      if (idleCutoff !== undefined) query.orWhere('last_seen_at', '<=', idleCutoff)
+      if (createdCutoff !== undefined) query.orWhere('created_at', '<=', createdCutoff)
+    })
   }
   const counts: PruneCounts = {
     recovery: 0,

@@ -11,6 +11,7 @@
 
 ### Changed
 
+- Apply the configured `sessionManagement.idleExpiry` to existing browser sign-ins immediately. Access checks, `authentication.sessions.list`, `accountData.export`, `maintenance.prune`, `maintenance.pruneWithStatus` and `account-kit:prune` now use the earlier of the stored `expires_at` and `last_seen_at + idleExpiry`, then clamp by `absoluteExpiry`.
 - `account-kit:setup` reports an origin variable with the same reason the application gives when it rejects that origin at boot.
 - A rejected configured origin now names the reason (not an absolute URL, not HTTP(S), credentials, a query, a fragment or a missing host name) without repeating the configured value. Boot, `account-kit:doctor`, notification readiness and `account-kit:setup` share these messages.
 - `account-kit:setup` reports an action when `'confirm-only'` email verification is chosen with reachable registration and without `passwordReset`, the recovery the security guide relies on in that mode.

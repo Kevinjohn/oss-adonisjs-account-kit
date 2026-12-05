@@ -16,7 +16,7 @@ import {
   E_ACCOUNT_KIT_SESSION_NOT_FOUND,
   E_ACCOUNT_KIT_USER_NOT_FOUND,
 } from './errors.ts'
-import { readSessionExpiry, sessionCreationCutoff } from './session_expiry.ts'
+import { readSessionExpiry, sessionExpiryCutoff } from './session_expiry.ts'
 import { sessionTable } from './session_tracking.ts'
 import { readIsoTimestamp, sqlTimestamp } from './timestamps.ts'
 import { hashToken } from './tokens.ts'
@@ -209,15 +209,22 @@ export function createSignInManagement(deps: Pick<ServiceDependencies, 'config' 
           .select('id', target.label, 'created_at', target.lastSeen, 'expires_at')
           .where(target.owner)
           .where((expires) => expires.whereNull('expires_at').orWhere('expires_at', '>', cutoff))
-        if (sessionStrategy && deps.config.sessionManagement.absoluteExpiry !== undefined) {
+        if (sessionStrategy) {
           query.where(
-            'created_at',
+            'last_seen_at',
             '>',
-            sqlTimestamp(
-              trx,
-              sessionCreationCutoff(now, deps.config.sessionManagement.absoluteExpiry)
-            )
+            sqlTimestamp(trx, sessionExpiryCutoff(now, deps.config.sessionManagement.idleExpiry))
           )
+          if (deps.config.sessionManagement.absoluteExpiry !== undefined) {
+            query.where(
+              'created_at',
+              '>',
+              sqlTimestamp(
+                trx,
+                sessionExpiryCutoff(now, deps.config.sessionManagement.absoluteExpiry)
+              )
+            )
+          }
         }
         const rows = await query.orderBy('id', 'desc')
         return rows
@@ -227,7 +234,7 @@ export function createSignInManagement(deps: Pick<ServiceDependencies, 'config' 
             createdAt: readIsoTimestamp(row.created_at),
             lastSeenAt: readIsoTimestamp(row.last_seen_at),
             expiresAt: sessionStrategy
-              ? readSessionExpiry(row, deps.config.sessionManagement.absoluteExpiry)
+              ? readSessionExpiry(row, deps.config.sessionManagement)
               : readIsoTimestamp(row.expires_at),
             current: isSameId(row.id, target.currentId),
           }))
