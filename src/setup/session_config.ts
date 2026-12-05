@@ -170,7 +170,7 @@ export function renderManagedSessionConfig(
   const verify = allowedStores
     .map(({ name, kind }) =>
       kind === 'memory'
-        ? `(${selector} === ${JSON.stringify(name)} && process.env.NODE_ENV !== 'production')`
+        ? `(${selector} === ${JSON.stringify(name)} && !['prod', 'production'].includes((process.env.NODE_ENV ?? '').toLowerCase()))`
         : `${selector} === ${JSON.stringify(name)}`
     )
     .join(' || ')
