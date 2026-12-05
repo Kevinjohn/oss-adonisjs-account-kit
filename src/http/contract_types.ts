@@ -3,7 +3,7 @@ import type { CurrentAccount, SignIn } from '../types_authentication.ts'
 import type { SensitivePurpose, SocialProviderName } from '../types_social.ts'
 import type { ManagedEndpointName } from './route_types.ts'
 
-/** Default request bodies; `:token` and `:id` values are URL path parameters. */
+/** Default request bodies; `:id` and `:provider` values are URL path parameters. */
 export interface ManagedRequestBodies {
   'auth.signup': {
     email: string
@@ -14,24 +14,30 @@ export interface ManagedRequestBodies {
   'auth.csrf': undefined
   'auth.login': { email: string; password: string }
   'auth.passwordReset.request': { email: string }
-  'auth.passwordReset.inspect': undefined
-  'auth.passwordReset.complete': { password: string; passwordConfirmation: string }
+  'auth.passwordReset.inspect': { token: string }
+  'auth.passwordReset.complete': {
+    token: string
+    password: string
+    passwordConfirmation: string
+  }
   /** `clientChallenge` is required for access-token guards; session guards keep the verifier. */
   'auth.magicLink.request': { email: string; clientChallenge?: string }
-  'auth.magicLink.inspect': undefined
+  'auth.magicLink.inspect': { token: string }
   /** `verifier` is required for access-token guards; session guards read it from the session. */
-  'auth.magicLink.complete': { verifier?: string }
-  'auth.emailVerification.inspect': undefined
-  /** `undefined` when `emailVerification.completionMode` is `'confirm-only'`. */
-  'auth.emailVerification.complete': { password: string; passwordConfirmation: string } | undefined
-  'auth.invitation.inspect': undefined
+  'auth.magicLink.complete': { token: string; verifier?: string }
+  'auth.emailVerification.inspect': { token: string }
+  /** Only `{ token }` when `emailVerification.completionMode` is `'confirm-only'`. */
+  'auth.emailVerification.complete':
+    { token: string; password: string; passwordConfirmation: string } | { token: string }
+  'auth.invitation.inspect': { token: string }
   'auth.invitation.accept': {
+    token: string
     password: string
     passwordConfirmation: string
     registrationData?: Record<string, unknown>
   }
-  'auth.emailChange.inspect': undefined
-  'auth.emailChange.complete': undefined
+  'auth.emailChange.inspect': { token: string }
+  'auth.emailChange.complete': { token: string }
   'account.credential.revoke': undefined
   'account.profile.show': undefined
   'account.profile.update': {

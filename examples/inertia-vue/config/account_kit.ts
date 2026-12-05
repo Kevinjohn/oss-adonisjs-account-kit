@@ -85,6 +85,7 @@ export default defineConfig({
     backendOrigin: env.get('APP_URL'),
     appFrontendUrl: env.get('APP_URL'),
     environment,
+    tokenPlacement: 'path',
     destinations: {
       passwordReset: 'reset-password',
       emailVerification: 'verify-email',

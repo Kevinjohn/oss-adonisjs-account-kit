@@ -81,6 +81,14 @@ export class ActionUrls implements UrlCallbacks {
       )
     }
     const frontend = requireTrustedOrigin(options.appFrontendUrl, options.environment)
+    if (
+      options.tokenPlacement !== undefined &&
+      options.tokenPlacement !== 'fragment' &&
+      options.tokenPlacement !== 'path'
+    )
+      throw new InvalidArgumentsException(
+        "account_kit: tokenPlacement must be 'fragment' or 'path'"
+      )
     this.#base = new URL(frontend.toString().replace(/\/?$/, '/'))
     for (const [name, destination] of Object.entries(options.destinations)) {
       if (destination !== undefined) this.#link(name as keyof UrlCallbacks, 'check')
@@ -114,15 +122,18 @@ export class ActionUrls implements UrlCallbacks {
         })
       )
         throw new InvalidArgumentsException('unsafe path segment')
-      const resolved = new URL(
-        `${destination.replace(/\/?$/, '/')}${encodeURIComponent(token)}`,
-        this.#base
-      )
+      const placement = this.#options.tokenPlacement ?? 'fragment'
+      const normalized = destination.replace(/\/+$/, '')
+      const resolved =
+        placement === 'path'
+          ? new URL(`${normalized}/${encodeURIComponent(token)}`, this.#base)
+          : new URL(normalized, this.#base)
       if (
         resolved.origin !== this.#base.origin ||
         !resolved.pathname.startsWith(this.#base.pathname)
       )
         throw new InvalidArgumentsException('outside configured frontend')
+      if (placement === 'fragment') resolved.hash = new URLSearchParams({ token }).toString()
       return resolved.toString()
     } catch {
       throw new InvalidArgumentsException(

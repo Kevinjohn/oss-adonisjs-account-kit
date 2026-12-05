@@ -151,7 +151,7 @@ The packed consumer harness is a reference integration, not managed onboarding: 
 
 ##### Scanner follows email link
 
-- **Observable test and installed flow:** `tests/verification.spec.ts` — `inspection checks current address and leaves live proof untouched`; `tests/invitations_inspection.spec.ts` — `inspect reveals only the live email and role without consuming the token`; `tests/managed_http_proofs.spec.ts` — `GET proof inspection stays read-only and sets both protective headers`. Reference HTTP tests repeat GET inspection before one-use POST completion; generated managed endpoints require the separate packed managed-setup procedure.
+- **Observable test and installed flow:** `tests/verification.spec.ts` — `inspection checks current address and leaves live proof untouched`; `tests/invitations_inspection.spec.ts` — `inspect reveals only the live email and role without consuming the token`; `tests/managed_http_proofs.spec.ts` — `POST proof inspection stays read-only, reads token from body, and sets both protective headers`. Managed HTTP tests repeat POST body inspection before one-use POST completion; generated managed endpoints require the separate packed managed-setup procedure.
 
 ##### Mail delivery fails after commit
 

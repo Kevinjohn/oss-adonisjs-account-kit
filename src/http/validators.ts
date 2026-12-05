@@ -53,15 +53,17 @@ export const signupValidator = vine.compile(
     registrationData: registrationData(),
   })
 )
+export const proofTokenValidator = vine.compile(vine.object({ token: vine.string().minLength(1) }))
 export const passwordResetRequestValidator = vine.compile(vine.object({ email: email() }))
 export const magicLinkRequestValidator = vine.compile(
   vine.object({ email: email(), clientChallenge: vine.string().optional() })
 )
 export const magicLinkCompleteValidator = vine.compile(
-  vine.object({ verifier: vine.string().optional() })
+  vine.object({ token: vine.string().minLength(1), verifier: vine.string().optional() })
 )
 export const newPasswordValidator = vine.compile(
   vine.object({
+    token: vine.string().minLength(1),
     password: password(),
     passwordConfirmation: vine.string().sameAs('password'),
   })
@@ -99,6 +101,7 @@ export const invitationSendValidator = vine.compile(
 )
 export const invitationAcceptValidator = vine.compile(
   vine.object({
+    token: vine.string().minLength(1),
     password: password(),
     passwordConfirmation: vine.string().sameAs('password'),
     registrationData: registrationData(),

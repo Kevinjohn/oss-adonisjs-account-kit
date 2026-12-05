@@ -238,7 +238,9 @@ const socialHandlers = {
   'auth.oauth.confirmation': async ({ context, social, guard, extension }) => {
     const { request, response, params } = context
     const provider = requireEnabledProviderName(params.provider, extension.providers)
-    const input = await request.validateUsing(socialConfirmationValidator)
+    const input = await request.validateUsing(socialConfirmationValidator, {
+      data: request.body(),
+    })
     const { verifier, clientChallenge } = resolveClientChallenge(guard, input.clientChallenge)
     const confirmation = {
       provider,
@@ -268,7 +270,9 @@ const socialHandlers = {
     methodsEnabled,
     representIssued,
   }) => {
-    const input = await context.request.validateUsing(socialRegistrationValidator)
+    const input = await context.request.validateUsing(socialRegistrationValidator, {
+      data: context.request.body(),
+    })
     const saved =
       guard.strategy === 'session'
         ? requireSessionState(context, input.continuation, 'continuation')
@@ -303,7 +307,9 @@ const socialHandlers = {
     methodsEnabled,
     representIssued,
   }) => {
-    const input = await context.request.validateUsing(socialTokenValidator)
+    const input = await context.request.validateUsing(socialTokenValidator, {
+      data: context.request.body(),
+    })
     const result = await social.redeemHandoff({
       code: input.code,
       verifier: input.verifier,

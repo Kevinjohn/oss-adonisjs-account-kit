@@ -333,7 +333,7 @@ test.group('setup generated sources', (group) => {
       const configured = loadConfig()
       assert.equal(
         configured.urls.passwordReset('example-token'),
-        'https://web.example.test/account/recovery/example-token'
+        'https://web.example.test/account/recovery#token=example-token'
       )
       process.env.PUBLIC_API_URL = 'http://api.example.test'
       assert.throws(loadConfig, /PUBLIC_API_URL: HTTP is restricted to loopback/)

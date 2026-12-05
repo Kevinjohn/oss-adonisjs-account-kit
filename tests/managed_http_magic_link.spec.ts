@@ -57,10 +57,13 @@ test.group('managed magic-link routes', (group) => {
         csrf?: boolean
       } = {}
     ) => {
-      const ctx = context(options.token ? { token: options.token } : {})
+      const ctx = context()
+      const requestBody = options.token === undefined ? body : { token: options.token, ...body }
       ctx.containerResolver = kit.app.container.createResolver()
       Object.assign(ctx.request, {
-        validateUsing: (validator: Validator) => validator.validate(body),
+        body: () => requestBody,
+        validateUsing: (validator: Validator, validateOptions?: { data?: unknown }) =>
+          validator.validate(validateOptions?.data ?? requestBody),
         ...(strategy === 'session' && options.csrf !== false ? { csrfToken: 'csrf' } : {}),
       })
       if (strategy === 'session')
@@ -89,7 +92,7 @@ test.group('managed magic-link routes', (group) => {
     assert.equal(row.client_challenge, deriveClientChallenge(verifier))
     assert.equal(row.hash, hashToken(linkToken()))
 
-    const done = await call('POST /api/v1/auth/magic-link/:token', {}, { token: linkToken() })
+    const done = await call('POST /api/v1/auth/magic-link/complete', {}, { token: linkToken() })
     assert.equal(done.status, 200)
     assert.deepEqual(Object.keys(done.body), ['account'])
     assert.equal(done.body.account.id, user.id)
@@ -113,7 +116,7 @@ test.group('managed magic-link routes', (group) => {
           .verifier,
       },
     ]) {
-      const other = await call('POST /api/v1/auth/magic-link/:token', body, {
+      const other = await call('POST /api/v1/auth/magic-link/complete', body, {
         token,
         session: sessionStore(),
       })
@@ -141,19 +144,23 @@ test.group('managed magic-link routes', (group) => {
     assert.deepEqual(a, unknown)
     assert.deepEqual(a, b)
     const completion1 = await call(
-      'POST /api/v1/auth/magic-link/:token',
+      'POST /api/v1/auth/magic-link/complete',
       {},
       { token: secondToken }
     )
     assert.equal(completion1.status, 200)
     const completion2 = await call(
-      'POST /api/v1/auth/magic-link/:token',
+      'POST /api/v1/auth/magic-link/complete',
       {},
       { token: secondToken }
     )
     assert.equal(completion2.status, 400)
     assert.isTrue(await service.account.magicLink.inspect({ token: firstToken }))
-    const completion3 = await call('POST /api/v1/auth/magic-link/:token', {}, { token: firstToken })
+    const completion3 = await call(
+      'POST /api/v1/auth/magic-link/complete',
+      {},
+      { token: firstToken }
+    )
     assert.equal(completion3.status, 200)
     assert.deepEqual(established, [
       [second.id, null],
@@ -216,7 +223,7 @@ test.group('managed magic-link routes', (group) => {
     for (const token of tokens) {
       const redemption = await openSession()
       const done = await call(
-        'POST /api/v1/auth/magic-link/:token',
+        'POST /api/v1/auth/magic-link/complete',
         {},
         { token, session: redemption }
       )
@@ -275,7 +282,7 @@ test.group('managed magic-link routes', (group) => {
     assert.isFalse(await service.account.magicLink.inspect({ token: oldToken }))
     assert.isTrue(await service.account.magicLink.inspect({ token: newToken }))
     const active = await call(
-      'POST /api/v1/auth/magic-link/:token',
+      'POST /api/v1/auth/magic-link/complete',
       {},
       {
         token: newToken,
@@ -284,7 +291,7 @@ test.group('managed magic-link routes', (group) => {
     )
     assert.equal(active.status, 200)
     const retired = await call(
-      'POST /api/v1/auth/magic-link/:token',
+      'POST /api/v1/auth/magic-link/complete',
       {},
       {
         token: oldToken,
@@ -317,7 +324,7 @@ test.group('managed magic-link routes', (group) => {
     assert.deepEqual(store.get('accountKit.magicLink.verifier'), binding)
     assert.isFalse(await service.account.magicLink.inspect({ token: replaced }))
     now = start + 150_000
-    const done = await call('POST /api/v1/auth/magic-link/:token', {}, { token: live })
+    const done = await call('POST /api/v1/auth/magic-link/complete', {}, { token: live })
     assert.equal(done.status, 400)
     assert.deepEqual(store.get('accountKit.magicLink.verifier'), binding)
   })
@@ -347,11 +354,11 @@ test.group('managed magic-link routes', (group) => {
       outstanding: 2,
     })
 
-    const within = await call('POST /api/v1/auth/magic-link/:token', {}, { token: firstToken })
+    const within = await call('POST /api/v1/auth/magic-link/complete', {}, { token: firstToken })
     assert.equal(within.status, 200)
     now = start + 30_000
     assert.isTrue(await service.account.magicLink.inspect({ token: secondToken }))
-    const expired = await call('POST /api/v1/auth/magic-link/:token', {}, { token: secondToken })
+    const expired = await call('POST /api/v1/auth/magic-link/complete', {}, { token: secondToken })
     assert.equal(expired.status, 400)
     assert.isFalse(store.values.has('accountKit.magicLink.verifier'))
     assert.isTrue(await service.account.magicLink.inspect({ token: secondToken }))
@@ -367,7 +374,7 @@ test.group('managed magic-link routes', (group) => {
     const binding = store.get('accountKit.magicLink.verifier') as { verifier: string }
     store.put('accountKit.magicLink.verifier', binding.verifier)
 
-    const done = await call('POST /api/v1/auth/magic-link/:token', {}, { token })
+    const done = await call('POST /api/v1/auth/magic-link/complete', {}, { token })
     assert.equal(done.status, 400)
     assert.isFalse(store.values.has('accountKit.magicLink.verifier'))
     assert.isTrue(await service.account.magicLink.inspect({ token }))
@@ -377,10 +384,10 @@ test.group('managed magic-link routes', (group) => {
     const user = await insertUser(kit)
     const { call, linkToken, store } = mount('session')
     await call('POST /api/v1/auth/magic-link', { email: user.email })
-    const stale = await call('POST /api/v1/auth/magic-link/:token', {}, { token: 'x'.repeat(43) })
+    const stale = await call('POST /api/v1/auth/magic-link/complete', {}, { token: 'x'.repeat(43) })
     assert.equal(stale.status, 400)
     assert.isTrue(store.values.has('accountKit.magicLink.verifier'))
-    const done = await call('POST /api/v1/auth/magic-link/:token', {}, { token: linkToken() })
+    const done = await call('POST /api/v1/auth/magic-link/complete', {}, { token: linkToken() })
     assert.equal(done.status, 200)
   })
 
@@ -395,7 +402,7 @@ test.group('managed magic-link routes', (group) => {
     const refused = await call('POST /api/v1/auth/magic-link', { email: user.email })
     assert.equal(refused.status, 429)
     assert.equal(store.values.get('accountKit.magicLink.verifier'), verifier)
-    const done = await call('POST /api/v1/auth/magic-link/:token', {}, { token })
+    const done = await call('POST /api/v1/auth/magic-link/complete', {}, { token })
     assert.equal(done.status, 200)
   })
 
@@ -466,14 +473,14 @@ test.group('managed magic-link routes', (group) => {
     assert.deepEqual(requested, { status: 202, body: generic, headers: {} })
 
     const token = linkToken()
-    const noVerifier = await call('POST /api/v1/auth/magic-link/:token', {}, { token })
+    const noVerifier = await call('POST /api/v1/auth/magic-link/complete', {}, { token })
     assert.equal(noVerifier.body.errors[0].code, 'E_ACCOUNT_KIT_INVALID_MAGIC_LINK')
-    const done = await call('POST /api/v1/auth/magic-link/:token', { verifier }, { token })
+    const done = await call('POST /api/v1/auth/magic-link/complete', { verifier }, { token })
     assert.equal(done.status, 200)
     assert.equal(done.body.token, `public:credential:${user.id}`)
     assert.equal(done.body.account.id, user.id)
     assert.deepEqual(established, [[user.id, [], '1h']])
-    const again = await call('POST /api/v1/auth/magic-link/:token', { verifier }, { token })
+    const again = await call('POST /api/v1/auth/magic-link/complete', { verifier }, { token })
     assert.equal(again.status, 400)
   })
 
@@ -486,7 +493,7 @@ test.group('managed magic-link routes', (group) => {
     })
     const token = linkToken()
     const wrong = await call(
-      'POST /api/v1/auth/magic-link/:token',
+      'POST /api/v1/auth/magic-link/complete',
       { verifier: 'd'.repeat(64) },
       { token }
     )
@@ -503,12 +510,16 @@ test.group('managed magic-link routes', (group) => {
     })
     const token = linkToken()
     for (let index = 0; index < 2; index++) {
-      const output = await call('GET /api/v1/auth/magic-link/:token', {}, { token })
+      const output = await call('POST /api/v1/auth/magic-link/inspect', {}, { token })
       assert.deepEqual(output.body, { valid: true })
       assert.equal(output.headers['Referrer-Policy'], 'no-referrer')
     }
     assert.isTrue(await service.account.magicLink.inspect({ token }))
-    const invalid = await call('GET /api/v1/auth/magic-link/:token', {}, { token: 'y'.repeat(43) })
+    const invalid = await call(
+      'POST /api/v1/auth/magic-link/inspect',
+      {},
+      { token: 'y'.repeat(43) }
+    )
     assert.equal(invalid.status, 400)
     assert.equal(invalid.body.errors[0].code, 'E_ACCOUNT_KIT_INVALID_MAGIC_LINK')
     assert.equal(invalid.headers.Vary, 'Accept')

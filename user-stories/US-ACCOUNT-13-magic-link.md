@@ -4,7 +4,7 @@ As an existing account holder, I want to request and complete an opt-in password
 
 **Status:** Current when `magicLinkLogin` is enabled
 **Access:** Issuance requires configured authentication and an existing active account allowed by the sign-in decision. Request uses generic acknowledgement and rate limits; completion must be bound to the requesting browser/app challenge.
-**Entry:** Host calls `magicLink.request`, optional `magicLink.inspect`, then `magicLink.complete(input, guard)`, or mounts POST `auth/magic-link` and GET/POST `auth/magic-link/:token`.
+**Entry:** Host calls `magicLink.request`, optional `magicLink.inspect`, then `magicLink.complete(input, guard)`, or mounts POST `auth/magic-link`, POST `auth/magic-link/inspect` (`{ token }`), and POST `auth/magic-link/complete` (`{ token, verifier? }`).
 **Documentation:** [magic-link.md](../docs/guide/magic-link.md)
 **Source:** [`src/magic_link.ts`](../src/magic_link.ts)
 **Coverage:** [`tests/magic_link.spec.ts`](../tests/magic_link.spec.ts), [`tests/magic_link_completion.spec.ts`](../tests/magic_link_completion.spec.ts)
@@ -57,7 +57,7 @@ flowchart TD
   Z -->|Managed success or reported committed failure| Q0{"Guard strategy?"}
   Q0 -->|Session| N["Acknowledge verifier binding even if issuance was skipped. Return generic 202."]
   Q0 -->|Access token| N2["Return generic 202"]
-  I["Managed GET or direct magicLink.inspect"] --> J["Check live token, email and active state without consuming; return boolean or managed proof response"]
+  I["Managed POST inspect or direct magicLink.inspect"] --> J["Check live token, email and active state without consuming; return boolean or managed proof response"]
   W["Managed POST validates payload and gets verifier from session or access-token client; host may call directly"] --> R["magicLink.complete checks capability, guard and proof shape"]
   R -->|Malformed proof| X["Refuse before consumption"]
   R -->|Well-formed proof| S["Transaction attempts consumption and checks matching account email"]

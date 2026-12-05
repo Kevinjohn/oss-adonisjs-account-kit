@@ -90,7 +90,12 @@ export function fakeManagedHttp() {
         ip: () => '192.0.2.1',
         header: (name: string) => requestHeaders[name.toLowerCase()],
         accepts: request.accepts.bind(request),
-        validateUsing: async () => ({ email: 'a@example.test', password: 'password123' }),
+        body: () => ({}),
+        validateUsing: async () => ({
+          token: 'proof',
+          email: 'a@example.test',
+          password: 'password123',
+        }),
       },
       response,
       headers,

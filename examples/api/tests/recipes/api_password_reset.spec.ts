@@ -60,7 +60,8 @@ test.group('API password reset recipe', () => {
         return capture.tokenFor('passwordResetProvision', user.email)
       }
       const submit = (token: string, confirmation = replacementPassword) =>
-        client.post(`${resetPath}/${encodeURIComponent(token)}`).json({
+        client.post(`${resetPath}/complete`).json({
+          token,
           password: replacementPassword,
           passwordConfirmation: confirmation,
         })
@@ -74,7 +75,7 @@ test.group('API password reset recipe', () => {
       assert.deepEqual(first.body(), unknown.body())
       const proof = capture.tokenFor('passwordResetProvision', user.email)
       for (let index = 0; index < 2; index++) {
-        const inspection = await client.get(`${resetPath}/${encodeURIComponent(proof)}`)
+        const inspection = await client.post(`${resetPath}/inspect`).json({ token: proof })
         assert.equal(inspection.status(), 200)
         assert.deepEqual(inspection.body(), { valid: true })
       }
@@ -98,7 +99,7 @@ test.group('API password reset recipe', () => {
 
       const previousProof = await requestProof()
       assert.equal(
-        (await client.get(`${resetPath}/${encodeURIComponent(previousProof)}`)).status(),
+        (await client.post(`${resetPath}/inspect`).json({ token: previousProof })).status(),
         200
       )
       const replacement = await requestProof()

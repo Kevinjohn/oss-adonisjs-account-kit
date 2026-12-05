@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import type { HttpContext } from '@adonisjs/core/http'
 import { DateTime } from 'luxon'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -328,13 +329,39 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
     })
 
     const server = await built.app.container.make('server')
+    server.use([
+      async () => ({
+        default: class TestJsonAndCsrfMiddleware {
+          async handle(ctx: HttpContext, next: () => Promise<unknown>) {
+            const chunks: Buffer[] = []
+            for await (const chunk of ctx.request.request) chunks.push(chunk as Buffer)
+            if (chunks.length > 0)
+              ctx.request.updateBody(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+            Object.assign(ctx.request, {
+              csrfToken: 'test-csrf',
+              validateUsing:
+                ctx.request.validateUsing ??
+                ((
+                  validator: { validate(data: unknown): Promise<unknown> },
+                  options?: { data?: unknown }
+                ) => validator.validate(options?.data ?? ctx.request.body())),
+            })
+            return next()
+          }
+        },
+      }),
+    ])
     await server.boot()
     const listener = createServer(server.handle.bind(server))
     await new Promise<void>((resolve) => listener.listen(0, '127.0.0.1', resolve))
     cleanup(() => new Promise<void>((resolve) => listener.close(() => resolve())))
 
-    const url = `http://127.0.0.1:${(listener.address() as AddressInfo).port}/api/v1/auth/email-verification/unissued-token`
-    const response = await fetch(url, { headers: { accept: 'application/json' } })
+    const url = `http://127.0.0.1:${(listener.address() as AddressInfo).port}/api/v1/auth/email-verification/inspect`
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'accept': 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify({ token: 'unissued-token' }),
+    })
     assert.equal(response.status, 400)
     assert.deepEqual(await response.json(), {
       errors: [

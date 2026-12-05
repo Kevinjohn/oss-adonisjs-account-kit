@@ -152,7 +152,26 @@ test.group('maintained notifications', () => {
       },
       environment: 'production',
     })
-    assert.equal(passwordReset('a/b'), 'https://app.example.test/account/reset/a%2Fb')
+    assert.equal(passwordReset('a/b'), 'https://app.example.test/account/reset#token=a%2Fb')
+    const pathUrls = createActionUrls({
+      backendOrigin: 'https://api.example.test/v1/',
+      appFrontendUrl: 'https://app.example.test/account/',
+      destinations: { passwordReset: 'reset' },
+      tokenPlacement: 'path',
+      environment: 'production',
+    })
+    assert.equal(pathUrls.passwordReset('a/b'), 'https://app.example.test/account/reset/a%2Fb')
+    assert.throws(
+      () =>
+        createActionUrls({
+          backendOrigin: 'https://api.example.test',
+          appFrontendUrl: 'https://app.example.test',
+          destinations: { passwordReset: 'reset' },
+          tokenPlacement: 'query' as never,
+          environment: 'production',
+        }),
+      /tokenPlacement/
+    )
     assert.throws(
       () =>
         createActionUrls({

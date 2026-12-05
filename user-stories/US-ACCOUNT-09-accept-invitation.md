@@ -4,7 +4,7 @@ As an invited person, I want to redeem the invitation sent to my address so that
 
 **Status:** Current when the host explicitly enables the opt-in `invitations` capability
 **Access:** Enabled invitation capability and a valid token issued for the recipient email; host callbacks own membership grants.
-**Entry:** Host calls `invitations.accept` or mounts GET/POST `auth/invitations/:token`. The managed acceptance default validator uses the [password fields](REFERENCE.md#managed-password-fields) and optional `registrationData`. A host replacement can supply its own HTTP schema.
+**Entry:** Host calls `invitations.accept` or mounts POST `auth/invitations/inspect` (`{ token }`) and POST `auth/invitations/accept`. The managed acceptance handler reads `token` strictly from `request.body()` and its default validator uses the [password fields](REFERENCE.md#managed-password-fields) and optional `registrationData`. A host replacement can supply its own HTTP schema for the remaining acceptance fields.
 **Documentation:** [usage.md](../docs/guide/usage.md)
 **Source:** [`src/invitations.ts`](../src/invitations.ts)
 **Coverage:** [`tests/invitations_acceptance.spec.ts`](../tests/invitations_acceptance.spec.ts)
@@ -37,7 +37,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  P0["Managed invitation GET or direct invitations.inspect"] --> P1["Return email and role from live token without consuming; invalid proof returns null or managed refusal"]
+  P0["Managed invitation POST inspect or direct invitations.inspect"] --> P1["Return email and role from live token without consuming; invalid proof returns null or managed refusal"]
   M["Managed acceptance validates password and configurable fields"] --> A["invitations.accept"]
   H0["Host submits token, password and optional registration data"] --> A
   A --> B["Check capability, password rules and token shape; run local and optional breach screening"]

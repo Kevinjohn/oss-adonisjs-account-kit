@@ -46,7 +46,9 @@ export const managedSocialAccountHandlers = {
   },
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
   'account.socialProof.password': async ({ context, social, guard }) => {
-    const input = await context.request.validateUsing(socialPasswordProofValidator)
+    const input = await context.request.validateUsing(socialPasswordProofValidator, {
+      data: context.request.body(),
+    })
     if (!isSensitivePurpose(input.purpose))
       throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid social proof purpose')
     const proof = await social.provePassword({
@@ -63,7 +65,9 @@ export const managedSocialAccountHandlers = {
   },
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
   'account.socialIdentities.unlink': async ({ name, context, social, guard }) => {
-    const input = await context.request.validateUsing(socialUnlinkValidator)
+    const input = await context.request.validateUsing(socialUnlinkValidator, {
+      data: context.request.body(),
+    })
     try {
       await social.unlink({
         current: await guard.current(context),

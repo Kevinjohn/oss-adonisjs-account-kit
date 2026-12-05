@@ -67,11 +67,11 @@ const { account, credential } = await kit.magicLink.complete({ token, verifier }
 
 With `managedRoutes.register`, add `magicLinkLogin` to `enabled`:
 
-| Method | Path                      | Body                          | Success                             |
-| ------ | ------------------------- | ----------------------------- | ----------------------------------- |
-| `POST` | `/auth/magic-link`        | `{ email, clientChallenge? }` | `202 { message }`                   |
-| `GET`  | `/auth/magic-link/:token` | —                             | `200 { valid: true }`               |
-| `POST` | `/auth/magic-link/:token` | `{ verifier? }`               | `200 { account, token? }`, as login |
+| Method | Path                        | Body                          | Success                             |
+| ------ | --------------------------- | ----------------------------- | ----------------------------------- |
+| `POST` | `/auth/magic-link`          | `{ email, clientChallenge? }` | `202 { message }`                   |
+| `POST` | `/auth/magic-link/inspect`  | `{ token }`                   | `200 { valid: true }`               |
+| `POST` | `/auth/magic-link/complete` | `{ token, verifier? }`        | `200 { account, token? }`, as login |
 
 - **Session guards** keep the verifier on the server. The request route stores it in the session,
   so the link works in any tab of the same browser. Clients send neither `clientChallenge` nor
@@ -95,12 +95,12 @@ With `managedRoutes.register`, add `magicLinkLogin` to `enabled`:
 
 The emailed URL points at your frontend (`urls.magicLink`). The page should:
 
-1. Call `GET auth/magic-link/:token` to check link existence, expiry, email and active-account
+1. Read `token` from the URL fragment (`#token=...`), clear it from the browser address bar, and call `POST auth/magic-link/inspect` with `{ token }` to check link existence, expiry, email and active-account
    state. This does not use it or guarantee sign-in; completion checks the verifier and access
    policy again.
 2. Show a "Sign in" button. Do not complete on page load: link scanners and previews open links
    automatically.
-3. On click, call `POST auth/magic-link/:token` (with `verifier` for access-token clients).
+3. On click, call `POST auth/magic-link/complete` with `{ token }` (and `verifier` for access-token clients).
 4. On `E_ACCOUNT_KIT_INVALID_MAGIC_LINK`, offer to send a new link.
 
 Native and single-page clients generate the verifier with a secure random source before the

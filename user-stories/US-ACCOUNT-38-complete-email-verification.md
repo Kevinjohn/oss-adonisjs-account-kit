@@ -4,7 +4,7 @@ As an account holder with an activation link, I want to confirm my email address
 
 **Status:** Current when `emailVerification` is enabled
 **Access:** Managed proof inspection and completion use public routes. Completion requires a valid single-use activation token. In `'set-password'` mode (default), a password accepted by configured policy is also required; in `'confirm-only'` mode, the account must already have a password and completion accepts no password input.
-**Entry:** Host calls `emailVerification.inspect` or `emailVerification.complete`. Managed GET/POST `auth/email-verification/:token` are public proof routes. The POST requires the [managed password fields](REFERENCE.md#managed-password-fields) in `'set-password'` mode and accepts an empty body (rejecting `password` with 422) in `'confirm-only'` mode.
+**Entry:** Host calls `emailVerification.inspect` or `emailVerification.complete`. Managed POST `auth/email-verification/inspect` (`{ token }`) and POST `auth/email-verification/complete` are public proof routes. Completion requires `{ token }` plus the [managed password fields](REFERENCE.md#managed-password-fields) in `'set-password'` mode, and requires only `{ token }` (rejecting `password` with 422) in `'confirm-only'` mode.
 **Documentation:** [Registration](../docs/guide/registration.md)
 **Source:** [`src/verification.ts`](../src/verification.ts)
 **Coverage:** [`tests/verification.spec.ts`](../tests/verification.spec.ts)
@@ -47,12 +47,12 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  M["Managed GET or POST enters executeManagedRequest"] --> MH["Apply proof headers; check Shield prerequisite for session POST, assert guard and spend proof IP budget"]
+  M["Managed POST inspect or complete enters executeManagedRequest"] --> MH["Apply proof headers; check Shield prerequisite for session POST, assert guard and spend proof IP budget"]
   MH -->|Refused| MX["Return managed refusal before proof handler"]
-  MH -->|GET accepted| A
+  MH -->|POST inspect| A
   MI0["Host calls emailVerification.inspect"] --> A["emailVerification.inspect checks capability and reads live matching activation proof without consuming"]
   A --> Q["Return boolean or managed proof response"]
-  MH -->|POST accepted| N["Managed POST chooses input handling by completionMode"]
+  MH -->|POST complete| N["Managed POST chooses input handling by completionMode"]
   N -->|set-password| MV["Validate password and matching confirmation; check password rules"]
   MV -->|Refused| P
   MV -->|Accepted| CAP

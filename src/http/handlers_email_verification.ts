@@ -2,28 +2,35 @@
 import type { ManagedEndpointName } from './routes.ts'
 import type { ManagedHandler } from './managed_types.ts'
 import { sendInvalidProofResponse, sendPasswordRulesErrorResponse } from './response_helpers.ts'
-import { newPasswordValidator } from './validators.ts'
+import { newPasswordValidator, proofTokenValidator } from './validators.ts'
 
 export const emailVerificationHandlers = {
-  'auth.emailVerification.inspect': async ({ context, kit, options }) =>
-    (await kit.emailVerification.inspect({ token: context.params.token }))
+  'auth.emailVerification.inspect': async ({ context, kit, options }) => {
+    const { token } = await context.request.validateUsing(proofTokenValidator, {
+      data: context.request.body(),
+    })
+    return (await kit.emailVerification.inspect({ token }))
       ? context.response.ok({ valid: true })
-      : sendInvalidProofResponse(context, 'email', options.extensions?.message),
+      : sendInvalidProofResponse(context, 'email', options.extensions?.message)
+  },
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
   'auth.emailVerification.complete': async ({ context, kit }) => {
-    const { request, response, params } = context
+    const { request, response } = context
     if (kit.managedHttp.emailVerificationCompletionMode === 'confirm-only') {
-      const password = request.input('password')
+      const { token } = await request.validateUsing(proofTokenValidator, { data: request.body() })
+      const password = request.body().password
       await kit.emailVerification.complete({
-        token: params.token,
+        token,
         ...(password !== undefined ? { password } : {}),
       })
       return response.ok({ verified: true })
     }
-    const { password } = await request.validateUsing(newPasswordValidator)
+    const { token, password } = await request.validateUsing(newPasswordValidator, {
+      data: request.body(),
+    })
     if (!kit.managedHttp.passwordAllowed(password))
       return sendPasswordRulesErrorResponse(context, 'password')
-    await kit.emailVerification.complete({ token: params.token, password })
+    await kit.emailVerification.complete({ token, password })
     return response.ok({ verified: true })
   },
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */

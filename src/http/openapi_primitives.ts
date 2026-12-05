@@ -19,6 +19,8 @@ export const constant = (value: unknown): JsonSchema => ({ const: value })
 export const email = (): JsonSchema => string({ format: 'email', maxLength: 254 })
 export const password = (): JsonSchema => string({ minLength: 8, maxLength: 256 })
 export const nonEmpty = (): JsonSchema => string({ minLength: 1 })
+export const proofToken = (): JsonSchema =>
+  string({ minLength: 1, description: 'Link token from the email. Treat as a secret.' })
 export const registrationData = (): JsonSchema => ({
   type: 'object',
   description: 'Application-defined fields, mapped by the application users adapter.',

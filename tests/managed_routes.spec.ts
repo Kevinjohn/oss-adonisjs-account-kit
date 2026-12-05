@@ -63,14 +63,14 @@ test.group('managed route plan', () => {
         ['auth.csrf', 'GET', '/api/v1/auth/csrf'],
         ['auth.login', 'POST', '/api/v1/auth/login'],
         ['auth.passwordReset.request', 'POST', '/api/v1/auth/password-reset'],
-        ['auth.passwordReset.inspect', 'GET', '/api/v1/auth/password-reset/:token'],
-        ['auth.passwordReset.complete', 'POST', '/api/v1/auth/password-reset/:token'],
-        ['auth.emailVerification.inspect', 'GET', '/api/v1/auth/email-verification/:token'],
-        ['auth.emailVerification.complete', 'POST', '/api/v1/auth/email-verification/:token'],
-        ['auth.invitation.inspect', 'GET', '/api/v1/auth/invitations/:token'],
-        ['auth.invitation.accept', 'POST', '/api/v1/auth/invitations/:token'],
-        ['auth.emailChange.inspect', 'GET', '/api/v1/auth/email-change/:token'],
-        ['auth.emailChange.complete', 'POST', '/api/v1/auth/email-change/:token'],
+        ['auth.passwordReset.inspect', 'POST', '/api/v1/auth/password-reset/inspect'],
+        ['auth.passwordReset.complete', 'POST', '/api/v1/auth/password-reset/complete'],
+        ['auth.emailVerification.inspect', 'POST', '/api/v1/auth/email-verification/inspect'],
+        ['auth.emailVerification.complete', 'POST', '/api/v1/auth/email-verification/complete'],
+        ['auth.invitation.inspect', 'POST', '/api/v1/auth/invitations/inspect'],
+        ['auth.invitation.accept', 'POST', '/api/v1/auth/invitations/accept'],
+        ['auth.emailChange.inspect', 'POST', '/api/v1/auth/email-change/inspect'],
+        ['auth.emailChange.complete', 'POST', '/api/v1/auth/email-change/complete'],
         ['account.credential.revoke', 'POST', '/api/v1/account/logout'],
         ['account.profile.show', 'GET', '/api/v1/account/profile'],
         ['account.profile.update', 'PATCH', '/api/v1/account/profile'],
@@ -85,13 +85,13 @@ test.group('managed route plan', () => {
     assert.deepEqual(
       routes.filter((route) => route.proof).map((route) => [route.name, route.method]),
       [
-        ['auth.passwordReset.inspect', 'GET'],
+        ['auth.passwordReset.inspect', 'POST'],
         ['auth.passwordReset.complete', 'POST'],
-        ['auth.emailVerification.inspect', 'GET'],
+        ['auth.emailVerification.inspect', 'POST'],
         ['auth.emailVerification.complete', 'POST'],
-        ['auth.invitation.inspect', 'GET'],
+        ['auth.invitation.inspect', 'POST'],
         ['auth.invitation.accept', 'POST'],
-        ['auth.emailChange.inspect', 'GET'],
+        ['auth.emailChange.inspect', 'POST'],
         ['auth.emailChange.complete', 'POST'],
       ]
     )
@@ -244,8 +244,8 @@ test.group('managed route plan', () => {
           .map(({ name, method, path, access, proof }) => [name, method, path, access, proof]),
         [
           ['auth.magicLink.request', 'POST', '/api/v1/auth/magic-link', 'public', undefined],
-          ['auth.magicLink.inspect', 'GET', '/api/v1/auth/magic-link/:token', 'public', true],
-          ['auth.magicLink.complete', 'POST', '/api/v1/auth/magic-link/:token', 'public', true],
+          ['auth.magicLink.inspect', 'POST', '/api/v1/auth/magic-link/inspect', 'public', true],
+          ['auth.magicLink.complete', 'POST', '/api/v1/auth/magic-link/complete', 'public', true],
         ]
       )
       assert.equal(
@@ -326,7 +326,10 @@ test.group('managed numeric route parameters', () => {
       let responses = 0
       const context = {
         params: { id: '' },
-        request: { validateUsing: async () => ({ proof: 'valid-proof' }) },
+        request: {
+          body: () => ({ proof: 'valid-proof' }),
+          validateUsing: async () => ({ proof: 'valid-proof' }),
+        },
         response: {
           ok: () => {
             responses++

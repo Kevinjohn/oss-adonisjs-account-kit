@@ -7,7 +7,11 @@ import {
   reportCommittedFailure,
   translate,
 } from './response_helpers.ts'
-import { newPasswordValidator, passwordResetRequestValidator } from './validators.ts'
+import {
+  newPasswordValidator,
+  passwordResetRequestValidator,
+  proofTokenValidator,
+} from './validators.ts'
 
 export const passwordResetHandlers = {
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
@@ -27,17 +31,23 @@ export const passwordResetHandlers = {
       ),
     })
   },
-  'auth.passwordReset.inspect': async ({ context, kit, options }) =>
-    (await kit.passwordReset.inspect({ token: context.params.token }))
+  'auth.passwordReset.inspect': async ({ context, kit, options }) => {
+    const { token } = await context.request.validateUsing(proofTokenValidator, {
+      data: context.request.body(),
+    })
+    return (await kit.passwordReset.inspect({ token }))
       ? context.response.ok({ valid: true })
-      : sendInvalidProofResponse(context, 'password', options.extensions?.message),
+      : sendInvalidProofResponse(context, 'password', options.extensions?.message)
+  },
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
   'auth.passwordReset.complete': async ({ context, kit }) => {
-    const { request, response, params } = context
-    const { password } = await request.validateUsing(newPasswordValidator)
+    const { request, response } = context
+    const { token, password } = await request.validateUsing(newPasswordValidator, {
+      data: request.body(),
+    })
     if (!kit.managedHttp.passwordAllowed(password))
       return sendPasswordRulesErrorResponse(context, 'password')
-    await kit.passwordReset.reset({ token: params.token, password })
+    await kit.passwordReset.reset({ token, password })
     return response.ok({ reset: true })
   },
 } satisfies Partial<Record<ManagedEndpointName, ManagedHandler>>

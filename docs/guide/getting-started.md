@@ -144,8 +144,8 @@ import vine from '@vinejs/vine'
 export const recoveryRequestValidator = vine.create({
   email: vine.string().trim().toLowerCase().email().maxLength(254),
 })
-export const recoveryProofValidator = vine.create({ token: vine.string().minLength(1) })
 export const recoveryCompleteValidator = vine.create({
+  token: vine.string().minLength(1),
   password: vine.string().minLength(8).maxLength(256),
 })
 ```
@@ -165,11 +165,7 @@ import {
   E_ACCOUNT_KIT_POST_COMMIT,
   accountErrorResponse,
 } from '@kevinjohn/adonisjs-account-kit'
-import {
-  recoveryCompleteValidator,
-  recoveryProofValidator,
-  recoveryRequestValidator,
-} from '#validators/password_reset'
+import { recoveryCompleteValidator, recoveryRequestValidator } from '#validators/password_reset'
 
 const acknowledgement = { message: 'If the account exists, instructions will be sent.' }
 
@@ -206,10 +202,10 @@ export default class PasswordResetsController {
   }
 
   async complete(ctx: HttpContext) {
-    const { token } = await ctx.request.validateUsing(recoveryProofValidator, {
-      data: { token: ctx.params.token },
+    // Read the proof from the JSON body only, never from the URL path or query string.
+    const { token, password } = await ctx.request.validateUsing(recoveryCompleteValidator, {
+      data: ctx.request.body(),
     })
-    const { password } = await ctx.request.validateUsing(recoveryCompleteValidator)
     const kit = await app.container.make(AccountKit)
     try {
       await kit.passwordReset.reset({ token, password })
@@ -236,16 +232,15 @@ Register the routes:
 const PasswordResetsController = () => import('#controllers/password_resets_controller')
 
 router.post('account/request-recovery', [PasswordResetsController, 'request'])
-router.post('account/recovery/:token', [PasswordResetsController, 'complete'])
+router.post('account/recovery', [PasswordResetsController, 'complete'])
 ```
 
 The paths match the `urls.passwordReset` destination in the generated config, which produces
-links of the form `APP_URL/account/recovery/<token>`, or `ACCOUNT_KIT_FRONTEND_URL/account/recovery/<token>`
-when `ACCOUNT_KIT_FRONTEND_URL` is set. In a real application that link points at
-your frontend page, which then posts the new password to the API. The request endpoint has a
-distinct path, so a completion POST without a token segment has no matching route and returns
-AdonisJS's ordinary 404. Redact proof-bearing URL paths
-and query strings from access logs and error reports. Unknown operational errors are rethrown to
+links of the form `APP_URL/account/recovery#token=<token>`, or
+`ACCOUNT_KIT_FRONTEND_URL/account/recovery#token=<token>` when `ACCOUNT_KIT_FRONTEND_URL` is set.
+Browsers do not send the fragment to the server. In a real application that link points at your
+frontend page, which reads `token` from the fragment and posts it with the new password to the
+API, so the proof never appears in a request URL. Unknown operational errors are rethrown to
 the application's ordinary reporting; known package errors use the
 [supported mapping](../reference/errors.md).
 
@@ -271,22 +266,20 @@ curl -X POST http://localhost:3333/account/request-recovery -H 'content-type: ap
 ```
 
 The terminal running the server prints the email, including a line like
-`Reset password: http://localhost:3333/account/recovery/<proof>`. Inspect this only in the
+`Reset password: http://localhost:3333/account/recovery#token=<proof>`. Inspect this only in the
 private development terminal; do not put proofs into production logs or shared test output.
-Complete the reset with that proof:
+Complete the reset with the value after `#token=`:
 
 ```sh
-curl -X POST 'http://localhost:3333/account/recovery/<proof>' \
-  -H 'content-type: application/json' -d '{"password":"new-password-123"}'
+curl -X POST http://localhost:3333/account/recovery \
+  -H 'content-type: application/json' -d '{"token":"<proof>","password":"new-password-123"}'
 ```
 
 The response is `200 {"message":"Password reset."}`. Both old bearer tokens must now fail on
 the **same protected application route**; the new password must log in and the old password must
 fail. Posting the same proof again returns a mapped `400 E_ACCOUNT_KIT_INVALID_TOKEN` response.
-Missing or malformed email and missing or policy-rejected password receive normal AdonisJS
-validation errors. A completion POST without a proof segment receives the route's 404; a
-nonempty invalid proof receives
-the mapped package error. Valid requests for known and unknown addresses return the identical
+Missing or malformed email, a missing token and a missing or policy-rejected password receive
+normal AdonisJS validation errors; a nonempty invalid proof receives the mapped package error. Valid requests for known and unknown addresses return the identical
 `202` acknowledgement, including when a committed request's notification fails. If the completion
 notice fails after commit, the controller still reports the successful password change.
 

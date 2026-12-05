@@ -75,11 +75,13 @@ test.group('managed OpenAPI document', () => {
       '/accounts/auth/csrf',
       '/accounts/auth/login',
       '/accounts/auth/password-reset',
-      '/accounts/auth/password-reset/{token}',
+      '/accounts/auth/password-reset/complete',
       '/accounts/account/logout',
       '/accounts/account/profile',
     ])
-    assert.deepEqual(Object.keys(document.paths['/accounts/auth/password-reset/{token}']), ['post'])
+    assert.deepEqual(Object.keys(document.paths['/accounts/auth/password-reset/complete']), [
+      'post',
+    ])
     assert.deepEqual(
       document.tags.map((tag: { name: string }) => tag.name),
       ['authentication', 'passwordReset']
@@ -201,8 +203,9 @@ test.group('managed OpenAPI document', () => {
       { $ref: '#/components/schemas/ManagedCommittedSuccess' }
     )
 
-    const proof = responses('/api/v1/auth/password-reset/{token}', 'post')
+    const proof = responses('/api/v1/auth/password-reset/complete', 'post')
     assert.property(proof, '400')
+    assert.notProperty(responses('/api/v1/auth/password-reset/inspect', 'post'), '202')
     assert.deepEqual(Object.keys(proof[200].headers), ['Cache-Control', 'Referrer-Policy'])
     assert.property(proof[400].headers, 'Referrer-Policy')
     assert.property(proof[429].headers, 'Retry-After')
@@ -295,7 +298,11 @@ test.group('managed OpenAPI document', () => {
   })
 
   test('replaced validators and account representation must provide schemas', ({ assert }) => {
-    const validate = async () => ({ email: 'a@example.test', password: 'password123' })
+    const validate = async () => ({
+      token: 'proof-token',
+      email: 'a@example.test',
+      password: 'password123',
+    })
     assert.throws(
       () => documentFor('session', { extensions: { registration: { validate } } }),
       /requestBodies\['auth.signup'\]/
@@ -356,7 +363,7 @@ test.group('managed OpenAPI document', () => {
     )
   })
 
-  test('confirm-only email verification omits requestBody, password policy note, and 503 response', ({
+  test('confirm-only email verification requires only token, omits password policy note and 503 response', ({
     assert,
   }) => {
     const document = generateManagedOpenApi({
@@ -365,10 +372,14 @@ test.group('managed OpenAPI document', () => {
       emailVerificationCompletionMode: 'confirm-only',
     })
     assert.deepEqual(documentErrors(document), [])
-    const complete = document.paths['/api/v1/auth/email-verification/{token}'].post as any
+    const complete = document.paths['/api/v1/auth/email-verification/complete'].post as any
     assert.equal(complete.summary, 'Verify the email address')
     assert.isUndefined(complete.description)
-    assert.isUndefined(complete.requestBody)
+    assert.deepEqual(complete.requestBody.content['application/json'].schema.required, ['token'])
+    assert.notProperty(
+      complete.requestBody.content['application/json'].schema.properties,
+      'password'
+    )
     assert.notProperty(complete.responses, '503')
     assert.property(complete.responses, '200')
     assert.property(complete.responses, '400')
@@ -380,14 +391,18 @@ test.group('managed OpenAPI document', () => {
     const info = { title: 'Confirm Only', version: '1.0.0' }
     const confirmOnly = { emailVerification: { completionMode: 'confirm-only' as const } }
     const document = generateManagedOpenApi({ registration, info, config: confirmOnly })
-    const complete = document.paths['/api/v1/auth/email-verification/{token}'].post as any
+    const complete = document.paths['/api/v1/auth/email-verification/complete'].post as any
     assert.equal(complete.summary, 'Verify the email address')
-    assert.isUndefined(complete.requestBody)
+    assert.deepEqual(complete.requestBody.content['application/json'].schema.required, ['token'])
+    assert.notProperty(
+      complete.requestBody.content['application/json'].schema.properties,
+      'password'
+    )
     assert.notProperty(complete.responses, '503')
 
     // `configProvider.resolve` returns null for a missing config.
     const unresolved = generateManagedOpenApi({ registration, info, config: null })
-    const setPassword = unresolved.paths['/api/v1/auth/email-verification/{token}'].post as any
+    const setPassword = unresolved.paths['/api/v1/auth/email-verification/complete'].post as any
     assert.property(setPassword.responses, '503')
 
     assert.doesNotThrow(() =>

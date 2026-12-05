@@ -66,6 +66,7 @@ import {
   ok,
   password,
   policyNote,
+  proofToken,
   ref,
   registrationData,
   socialFlow,
@@ -137,6 +138,7 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
   },
   'auth.passwordReset.inspect': {
     summary: 'Check a password-reset link',
+    requestBody: () => buildRequestBodySchema({ token: proofToken() }, ['token']),
     success: valid,
   },
   'auth.passwordReset.complete': {
@@ -145,13 +147,18 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
     description: policyNote,
     requestBody: () =>
       buildRequestBodySchema(
-        { password: password(), passwordConfirmation: confirmed('password') },
-        ['password', 'passwordConfirmation']
+        {
+          token: proofToken(),
+          password: password(),
+          passwordConfirmation: confirmed('password'),
+        },
+        ['token', 'password', 'passwordConfirmation']
       ),
     success: ok('Password reset.', closed({ reset: constant(true) })),
   },
   'auth.emailVerification.inspect': {
     summary: 'Check an email-verification link',
+    requestBody: () => buildRequestBodySchema({ token: proofToken() }, ['token']),
     success: valid,
   },
   'auth.emailVerification.complete': {
@@ -160,13 +167,18 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
     description: policyNote,
     requestBody: () =>
       buildRequestBodySchema(
-        { password: password(), passwordConfirmation: confirmed('password') },
-        ['password', 'passwordConfirmation']
+        {
+          token: proofToken(),
+          password: password(),
+          passwordConfirmation: confirmed('password'),
+        },
+        ['token', 'password', 'passwordConfirmation']
       ),
     success: ok('Email verified.', closed({ verified: constant(true) })),
   },
   'auth.invitation.inspect': {
     summary: 'Check an invitation link',
+    requestBody: () => buildRequestBodySchema({ token: proofToken() }, ['token']),
     success: ok('The invitation is valid.', closed({ email: string(), role: string() })),
   },
   'auth.invitation.accept': {
@@ -176,11 +188,12 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
     requestBody: () =>
       buildRequestBodySchema(
         {
+          token: proofToken(),
           password: password(),
           passwordConfirmation: confirmed('password'),
           registrationData: registrationData(),
         },
-        ['password', 'passwordConfirmation']
+        ['token', 'password', 'passwordConfirmation']
       ),
     success: (strategy) => ({
       201: {
@@ -192,10 +205,12 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
   },
   'auth.emailChange.inspect': {
     summary: 'Check an email-change link',
+    requestBody: () => buildRequestBodySchema({ token: proofToken() }, ['token']),
     success: valid,
   },
   'auth.emailChange.complete': {
     summary: 'Confirm an email change',
+    requestBody: () => buildRequestBodySchema({ token: proofToken() }, ['token']),
     success: (strategy) => ({
       200: { description: 'Email changed.', schema: buildAccountResponseSchema(strategy, 'none') },
     }),
@@ -455,6 +470,7 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
   },
   'auth.magicLink.inspect': {
     summary: 'Check a magic sign-in link without using it',
+    requestBody: () => buildRequestBodySchema({ token: proofToken() }, ['token']),
     success: ok(
       'The stored link exists and is unexpired, and the account email and active state currently match. Completion still checks the verifier and access decision.',
       closed({ valid: constant(true) })
@@ -467,6 +483,7 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
     requestBody: (strategy) =>
       buildRequestBodySchema(
         {
+          token: proofToken(),
           verifier: string({
             description:
               strategy === 'access_tokens'
@@ -474,7 +491,7 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
                 : 'Ignored for session guards.',
           }),
         },
-        []
+        ['token']
       ),
     success: (strategy) => ({
       200: { description: 'Signed in.', schema: buildAccountResponseSchema(strategy, 'required') },

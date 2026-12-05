@@ -118,8 +118,14 @@ export interface ManagedExtensions {
   }
   /** Replaces the invitation acceptance body validator. */
   invitationAcceptance?: {
-    /** HTTP schema for the acceptance body; the token comes from the path. */
-    validate(context: HttpContext): Promise<{ password: string; registrationData?: unknown }>
+    /**
+     * HTTP schema for the acceptance fields; the handler validates `token` strictly from
+     * `request.body()` before calling this hook.
+     */
+    validate(context: HttpContext): Promise<{
+      password: string
+      registrationData?: unknown
+    }>
   }
   /** Replaces the profile update body validator. */
   profile?: {

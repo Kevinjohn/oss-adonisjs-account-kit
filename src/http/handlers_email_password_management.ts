@@ -11,7 +11,11 @@ import {
   sendInvalidProofResponse,
   sendPasswordRulesErrorResponse,
 } from './response_helpers.ts'
-import { passwordChangeValidator, profileUpdateValidator } from './validators.ts'
+import {
+  passwordChangeValidator,
+  profileUpdateValidator,
+  proofTokenValidator,
+} from './validators.ts'
 
 async function refreshCommittedSession(
   context: HttpContext,
@@ -31,15 +35,20 @@ async function refreshCommittedSession(
 }
 
 export const emailPasswordManagementHandlers = {
-  'auth.emailChange.inspect': async ({ context, kit, options }) =>
-    (await kit.emailPasswordManagement.inspectEmailChange({ token: context.params.token }))
+  'auth.emailChange.inspect': async ({ context, kit, options }) => {
+    const { token } = await context.request.validateUsing(proofTokenValidator, {
+      data: context.request.body(),
+    })
+    return (await kit.emailPasswordManagement.inspectEmailChange({ token }))
       ? context.response.ok({ valid: true })
-      : sendInvalidProofResponse(context, 'email', options.extensions?.message),
+      : sendInvalidProofResponse(context, 'email', options.extensions?.message)
+  },
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
   'auth.emailChange.complete': async ({ context, kit, representIssued }) => {
-    const user = await kit.emailPasswordManagement.completeEmailChange({
-      token: context.params.token,
+    const { token } = await context.request.validateUsing(proofTokenValidator, {
+      data: context.request.body(),
     })
+    const user = await kit.emailPasswordManagement.completeEmailChange({ token })
     return context.response.ok({ account: await representIssued(buildAccountProjection(user)) })
   },
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */

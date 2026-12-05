@@ -4,6 +4,8 @@ import type { NotificationCallbacks } from '../types.ts'
 
 function tokenFrom(actionUrl: string): string | undefined {
   const url = new URL(actionUrl)
+  const fragment = new URLSearchParams(url.hash.slice(1)).get('token')
+  if (fragment) return fragment
   const query = url.searchParams.get('token')
   if (query) return query
   const segment = url.pathname.split('/').filter(Boolean).at(-1)

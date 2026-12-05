@@ -73,8 +73,8 @@ test.group('managed HTTP translation', () => {
       managedHttp: { assertGuard: () => {}, consume: async () => {} },
       passwordReset: { inspect: async () => false },
     })
-    const ctx = Object.assign(context({ token: 'proof' }), { i18n })
-    assert.deepEqual(await routes.get('GET /api/v1/auth/password-reset/:token')!(ctx), {
+    const ctx = Object.assign(context(), { i18n })
+    assert.deepEqual(await routes.get('POST /api/v1/auth/password-reset/inspect')!(ctx), {
       status: 400,
       body: {
         errors: [
@@ -93,8 +93,8 @@ test.group('managed HTTP translation', () => {
     const { routes, context } = mount({
       managedHttp: { assertGuard: () => {}, consume: async () => {}, passwordAllowed: () => false },
     })
-    const reset = Object.assign(context({ token: 'proof' }), { i18n })
-    assert.deepEqual(await routes.get('POST /api/v1/auth/password-reset/:token')!(reset), {
+    const reset = Object.assign(context(), { i18n })
+    assert.deepEqual(await routes.get('POST /api/v1/auth/password-reset/complete')!(reset), {
       status: 422,
       body: {
         errors: [
