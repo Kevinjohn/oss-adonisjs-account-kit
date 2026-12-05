@@ -119,11 +119,10 @@ export interface ManagedExtensions {
   /** Replaces the invitation acceptance body validator. */
   invitationAcceptance?: {
     /**
-     * HTTP schema for the acceptance body. Validate against `request.body()` so the bearer token
-     * is never accepted from query parameters.
+     * HTTP schema for the acceptance fields; the handler validates `token` strictly from
+     * `request.body()` before calling this hook.
      */
     validate(context: HttpContext): Promise<{
-      token: string
       password: string
       registrationData?: unknown
     }>

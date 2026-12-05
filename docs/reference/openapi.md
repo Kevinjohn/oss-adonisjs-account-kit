@@ -91,7 +91,8 @@ const document = generateManagedOpenApi({
 
 `accountSchema` and `requestBodies` passed here override those given to `managedRoutes.register`.
 `config` is the resolved Account Kit config. With `emailVerification.completionMode: 'confirm-only'`,
-`auth.emailVerification.complete` omits its request body and `503` password-screening response.
+`auth.emailVerification.complete` requires only `{ token }` in its JSON request body and omits the
+password fields, password policy note and `503` password-screening response.
 The `emailVerificationCompletionMode` option is deprecated: without `config` it still selects the
 mode, and generation throws when it differs from `config`.
 

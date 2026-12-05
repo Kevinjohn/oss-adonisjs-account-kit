@@ -4,7 +4,7 @@ As an account holder, I want to request a password reset and use its one-time li
 
 **Status:** Current when `passwordReset` is enabled
 **Access:** Anyone may request; only a valid reset-token holder may complete. Host owns HTTP response and delivery configuration.
-**Entry:** Host calls `passwordReset.request`, optional `passwordReset.inspect`, and `passwordReset.reset`. The managed equivalents are POST `auth/password-reset` and GET/POST `auth/password-reset/:token`.
+**Entry:** Host calls `passwordReset.request`, optional `passwordReset.inspect`, and `passwordReset.reset`. The managed equivalents are POST `auth/password-reset`, POST `auth/password-reset/inspect` (`{ token }`), and POST `auth/password-reset/complete` (`{ token, password, passwordConfirmation }`).
 **Documentation:** [getting-started.md](../docs/guide/getting-started.md)
 **Source:** [`src/password_reset.ts`](../src/password_reset.ts)
 **Coverage:** [`tests/password_reset_request.spec.ts`](../tests/password_reset_request.spec.ts), [`tests/password_reset_redeem.spec.ts`](../tests/password_reset_redeem.spec.ts)
@@ -49,7 +49,7 @@ flowchart TD
   F -->|Committed failure| G["Service throws; managed handler reports failure and returns generic 202"]
   D -->|Managed| H["Generic 202"]
   F -->|Success| H2["Service resolves void; managed handler returns generic 202"]
-  I["Managed GET or host call"] --> J["passwordReset.inspect checks token expiry and current email without consuming; return boolean or managed proof response"]
+  I["Managed POST inspect or host call"] --> J["passwordReset.inspect checks token expiry and current email without consuming; return boolean or managed proof response"]
   K["Managed POST validates password fields and policy; host may call directly"] --> L["passwordReset.reset checks capability, password rules and token shape; runs local and optional breach screening, then prepares password"]
   L -->|Refused| REJ["Return refusal without changing the password or spending a live link"]
   L --> M["Transaction uses consumeUserToken to validate and consume live proof against the current email"]

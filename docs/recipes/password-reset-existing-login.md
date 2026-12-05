@@ -155,7 +155,7 @@ The spec checks the following observable behaviour:
 
 - Two credentials obtained through `/api/v1/auth/login` each reach the original protected profile.
 - Known and unknown reset requests receive the same generic `202` acknowledgement.
-- Two GET inspections of a valid proof succeed without consuming it.
+- Two `POST .../inspect` inspections of a valid proof succeed without consuming it.
 - Malformed, expired and mismatched submissions preserve the stored password hash and both
   credentials. The expired fixture inserts a proof row with a past `expires_at`.
 - Replacing a live proof makes that proof fail without changing the password or either credential;

@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { RequestFactory } from '@adonisjs/core/factories/http'
 import { AccountKit } from '../src/account_kit.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
 import { fakeManagedHttp, stubGuard } from './helpers/managed_http_fakes.ts'
@@ -63,35 +64,120 @@ test.group('managed HTTP dispatch', () => {
   test('proof routes validate against request.body() and reject missing body tokens even if query has one', async ({
     assert,
   }) => {
+    for (const completionMode of ['confirm-only', 'set-password'] as const) {
+      const { router, routes, context } = fakeManagedHttp()
+      const kit = {
+        managedHttp: {
+          assertGuard: () => {},
+          consume: async () => {},
+          passwordAllowed: () => true,
+          emailVerificationCompletionMode: completionMode,
+        },
+        passwordReset: { inspect: async () => true, reset: async () => {} },
+        magicLink: { inspect: async () => true, complete: async () => ({}) },
+        emailVerification: { inspect: async () => true, complete: async () => 'verified' },
+        emailPasswordManagement: {
+          inspectEmailChange: async () => true,
+          completeEmailChange: async () => ({
+            id: 7,
+            email: 'a@example.test',
+            unverifiedEmail: null,
+            hasPassword: true,
+            emailVerifiedAt: null,
+          }),
+        },
+        invitations: {
+          inspect: async () => ({ email: 'a@example.test', role: 'member' }),
+          accept: async () => ({
+            id: 7,
+            email: 'a@example.test',
+            unverifiedEmail: null,
+            hasPassword: true,
+            emailVerifiedAt: null,
+          }),
+        },
+      } as unknown as AccountKit
+      new ManagedRoutes().register(router, {
+        prefix: '/api/v1',
+        kit: async () => kit,
+        guard: stubGuard({
+          strategy: 'access_tokens',
+          current: async () => ({ userId: 7, tokenId: 1 }),
+          publicCredential: () => 'opaque',
+        }),
+        enabled: [
+          'passwordReset',
+          'magicLinkLogin',
+          'emailVerification',
+          'emailPasswordManagement',
+          'invitations',
+        ],
+      })
+      const targets =
+        completionMode === 'confirm-only'
+          ? [
+              'POST /api/v1/auth/password-reset/inspect',
+              'POST /api/v1/auth/password-reset/complete',
+              'POST /api/v1/auth/magic-link/inspect',
+              'POST /api/v1/auth/magic-link/complete',
+              'POST /api/v1/auth/email-verification/inspect',
+              'POST /api/v1/auth/email-verification/complete',
+              'POST /api/v1/auth/invitations/inspect',
+              'POST /api/v1/auth/invitations/accept',
+              'POST /api/v1/auth/email-change/inspect',
+              'POST /api/v1/auth/email-change/complete',
+            ]
+          : ['POST /api/v1/auth/email-verification/complete']
+      for (const key of targets) {
+        const realRequest = new RequestFactory()
+          .merge({ url: `${key.split(' ')[1]}?token=query-token-must-be-ignored`, method: 'POST' })
+          .create()
+        realRequest.updateBody({})
+        assert.equal(realRequest.qs().token, 'query-token-must-be-ignored', key)
+        assert.deepEqual(realRequest.body(), {}, key)
+
+        const ctx = context()
+        Object.assign(ctx.request, {
+          qs: () => realRequest.qs(),
+          body: () => realRequest.body(),
+          validateUsing: async (
+            validator: { validate(data: unknown): Promise<unknown> },
+            options?: { data?: unknown }
+          ) => validator.validate(options?.data ?? realRequest.all()),
+        })
+        const error = await routes.get(key)!(ctx).then(
+          () => null,
+          (caught: unknown) => caught as { status?: number; messages?: Array<{ field: string }> }
+        )
+        assert.equal(error?.status, 422, `${completionMode} ${key}`)
+        assert.equal(error?.messages?.[0]?.field, 'token', `${completionMode} ${key}`)
+      }
+    }
+  })
+
+  test('extensions.invitationAcceptance.validate still enforces body-only token extraction in code', async ({
+    assert,
+  }) => {
     const { router, routes, context } = fakeManagedHttp()
+    let customCalled = 0
+    let acceptedToken: string | undefined
     const kit = {
       managedHttp: {
         assertGuard: () => {},
         consume: async () => {},
         passwordAllowed: () => true,
-        emailVerificationCompletionMode: 'confirm-only',
-      },
-      passwordReset: { inspect: async () => true, reset: async () => {} },
-      emailVerification: { inspect: async () => true, complete: async () => 'verified' },
-      emailPasswordManagement: {
-        inspectEmailChange: async () => true,
-        completeEmailChange: async () => ({
-          id: 7,
-          email: 'a@example.test',
-          unverifiedEmail: null,
-          hasPassword: true,
-          emailVerifiedAt: null,
-        }),
       },
       invitations: {
-        inspect: async () => ({ email: 'a@example.test', role: 'member' }),
-        accept: async () => ({
-          id: 7,
-          email: 'a@example.test',
-          unverifiedEmail: null,
-          hasPassword: true,
-          emailVerifiedAt: null,
-        }),
+        accept: async ({ token }: { token: string }) => {
+          acceptedToken = token
+          return {
+            id: 7,
+            email: 'a@example.test',
+            unverifiedEmail: null,
+            hasPassword: true,
+            emailVerifiedAt: null,
+          }
+        },
       },
     } as unknown as AccountKit
     new ManagedRoutes().register(router, {
@@ -101,34 +187,47 @@ test.group('managed HTTP dispatch', () => {
         strategy: 'access_tokens',
         current: async () => ({ userId: 7, tokenId: 1 }),
       }),
-      enabled: ['passwordReset', 'emailVerification', 'emailPasswordManagement', 'invitations'],
+      enabled: ['invitations'],
+      extensions: {
+        invitationAcceptance: {
+          validate: async () => {
+            customCalled++
+            return { password: 'password123', registrationData: { name: 'Ada' } }
+          },
+        },
+      },
     })
-    for (const key of [
-      'POST /api/v1/auth/password-reset/inspect',
-      'POST /api/v1/auth/password-reset/complete',
-      'POST /api/v1/auth/email-verification/inspect',
-      'POST /api/v1/auth/email-verification/complete',
-      'POST /api/v1/auth/invitations/inspect',
-      'POST /api/v1/auth/invitations/accept',
-      'POST /api/v1/auth/email-change/inspect',
-      'POST /api/v1/auth/email-change/complete',
-    ]) {
-      const ctx = context()
-      Object.assign(ctx.request, {
-        qs: () => ({ token: 'query-token-must-be-ignored' }),
-        body: () => ({}),
-        validateUsing: async (
-          validator: { validate(data: unknown): Promise<unknown> },
-          options?: { data?: unknown }
-        ) => validator.validate(options?.data ?? { token: 'query-token-must-be-ignored' }),
-      })
-      const error = await routes.get(key)!(ctx).then(
-        () => null,
-        (caught: unknown) => caught as { status?: number; messages?: Array<{ field: string }> }
-      )
-      assert.equal(error?.status, 422, key)
-      assert.equal(error?.messages?.[0]?.field, 'token', key)
+
+    const queryOnly = context()
+    Object.assign(queryOnly.request, {
+      body: () => ({}),
+      validateUsing: async (
+        validator: { validate(data: unknown): Promise<unknown> },
+        options?: { data?: unknown }
+      ) => validator.validate(options?.data ?? { token: 'query-token-must-be-ignored' }),
+    })
+    const rejected = await routes.get('POST /api/v1/auth/invitations/accept')!(queryOnly).then(
+      () => null,
+      (caught: unknown) => caught as { status?: number; messages?: Array<{ field: string }> }
+    )
+    assert.equal(rejected?.status, 422)
+    assert.equal(rejected?.messages?.[0]?.field, 'token')
+    assert.equal(customCalled, 0)
+
+    const withBody = context()
+    Object.assign(withBody.request, {
+      body: () => ({ token: 'body-invite-token' }),
+      validateUsing: async (
+        validator: { validate(data: unknown): Promise<unknown> },
+        options?: { data?: unknown }
+      ) => validator.validate(options?.data),
+    })
+    const ok = (await routes.get('POST /api/v1/auth/invitations/accept')!(withBody)) as {
+      status: number
     }
+    assert.equal(ok.status, 201)
+    assert.equal(customCalled, 1)
+    assert.equal(acceptedToken, 'body-invite-token')
   })
 
   test('all proof inspect and completion routes consume the real managed budget and set protective headers', async ({

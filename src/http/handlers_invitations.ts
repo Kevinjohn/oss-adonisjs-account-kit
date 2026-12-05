@@ -24,16 +24,24 @@ export const invitationHandlers = {
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
   'auth.invitation.accept': async ({ context, kit, options, representIssued }) => {
     const { request, response } = context
-    const input = options.extensions?.invitationAcceptance
-      ? await options.extensions.invitationAcceptance.validate(context)
-      : await request.validateUsing(invitationAcceptValidator, { data: request.body() })
-    if (!kit.managedHttp.passwordAllowed(input.password))
+    let token: string
+    let password: string
+    let registrationData: unknown
+    if (options.extensions?.invitationAcceptance) {
+      // Enforce body-only proof extraction in code regardless of how the custom validator reads input.
+      ;({ token } = await request.validateUsing(proofTokenValidator, { data: request.body() }))
+      const input = await options.extensions.invitationAcceptance.validate(context)
+      password = input.password
+      registrationData = 'registrationData' in input ? input.registrationData : undefined
+    } else {
+      const input = await request.validateUsing(invitationAcceptValidator, { data: request.body() })
+      token = input.token
+      password = input.password
+      registrationData = 'registrationData' in input ? input.registrationData : undefined
+    }
+    if (!kit.managedHttp.passwordAllowed(password))
       return sendPasswordRulesErrorResponse(context, 'password')
-    const user = await kit.invitations.accept({
-      token: input.token,
-      password: input.password,
-      registrationData: 'registrationData' in input ? input.registrationData : undefined,
-    })
+    const user = await kit.invitations.accept({ token, password, registrationData })
     return response.created({ account: await representIssued(buildAccountProjection(user)) })
   },
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */

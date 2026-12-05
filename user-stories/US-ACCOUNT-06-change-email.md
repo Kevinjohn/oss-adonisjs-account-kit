@@ -4,7 +4,7 @@ As a signed-in account holder, I want to request a new email and confirm ownersh
 
 **Status:** Current when `emailPasswordManagement` is enabled
 **Access:** Authenticated current account; new address must pass uniqueness and confirmation checks.
-**Entry:** Host calls `emailPasswordManagement.requestEmailChange`, or uses managed PATCH `account/profile` with `email`. Active-account confirmation uses the public GET/POST `auth/email-change/:token` managed routes or the equivalent service calls. Inactive-account correction leads to [verification](US-ACCOUNT-38-complete-email-verification.md).
+**Entry:** Host calls `emailPasswordManagement.requestEmailChange`, or uses managed PATCH `account/profile` with `email`. Active-account confirmation uses the public POST `auth/email-change/inspect` and POST `auth/email-change/complete` (`{ token }`) managed routes or the equivalent service calls. Inactive-account correction leads to [verification](US-ACCOUNT-38-complete-email-verification.md).
 **Documentation:** [account-operations.md](../docs/guide/account-operations.md)
 **Source:** [`src/profile_update.ts`](../src/profile_update.ts), [email proof completion](../src/email_change.ts)
 **Coverage:** [`tests/credentials_email_change_completion.spec.ts`](../tests/credentials_email_change_completion.spec.ts)

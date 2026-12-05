@@ -10,8 +10,10 @@ import { accountProofValidator } from './validators.ts'
 export const accountDataHandlers = {
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
   'account.data.export': async ({ context, kit, actorId, route }) => {
-    const { currentPassword, recentProof } =
-      await context.request.validateUsing(accountProofValidator)
+    const { currentPassword, recentProof } = await context.request.validateUsing(
+      accountProofValidator,
+      { data: context.request.body() }
+    )
     let document: AccountExport
     try {
       document = await kit.accountData.export({ actorId: actorId!, currentPassword, recentProof })
@@ -27,8 +29,10 @@ export const accountDataHandlers = {
   },
   /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
   'account.delete': async ({ context, kit, actorId, options, route }) => {
-    const { currentPassword, recentProof } =
-      await context.request.validateUsing(accountProofValidator)
+    const { currentPassword, recentProof } = await context.request.validateUsing(
+      accountProofValidator,
+      { data: context.request.body() }
+    )
     try {
       await kit.accountData.delete({ actorId: actorId!, currentPassword, recentProof })
     } catch (error) {
