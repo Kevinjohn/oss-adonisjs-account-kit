@@ -326,7 +326,10 @@ test.group('managed numeric route parameters', () => {
       let responses = 0
       const context = {
         params: { id: '' },
-        request: { validateUsing: async () => ({ proof: 'valid-proof' }) },
+        request: {
+          body: () => ({ proof: 'valid-proof' }),
+          validateUsing: async () => ({ proof: 'valid-proof' }),
+        },
         response: {
           ok: () => {
             responses++

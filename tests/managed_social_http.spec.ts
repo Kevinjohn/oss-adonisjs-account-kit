@@ -30,6 +30,7 @@ function context(body: Record<string, unknown> = {}, params: Record<string, stri
     params,
     session,
     request: {
+      body: () => body,
       validateUsing: async () => body,
       input: (key: string) => body[key],
     },
