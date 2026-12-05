@@ -12,7 +12,7 @@ As an application operator, I want to remove eligible expired rows in bounded ba
 ## Acceptance criteria
 
 - **Inputs and result:** `account-kit:prune` accepts `--dry-run`, `--batch-size` and `--max-batches`, and `maintenance.prune` / `maintenance.pruneWithStatus` take the matching `dryRun`, `batchSize` and `maxBatches` options (all optional); invalid values throw `InvalidArgumentsException`. Batch values are integers from 1 to 1,000, with defaults of 100. Reported counts (`PruneCounts`) cover this run only; `max-batches` is shared across all tables and dry-run batches use the same budget. It reports eligible rows in dry-run or rows actually deleted across the package's proof and browser sign-in tables, plus expired access tokens (`PruneCounts.accessTokens`, scoped to `authentication.tokenType`) when `authentication.strategy` is `'access_tokens'`. `maintenance.pruneWithStatus` also returns per-table scan completeness (`scans`). The compatibility count for social identities remains zero.
-- Both entry points use the configured [absolute expiry](../docs/guide/signed-in-devices.md#configuration), when present, to count or delete tracked browser sign-ins that reached their maximum age since creation. This also covers older rows whose stored expiry is still in the future. Other scanned proof rows use their stored expiry. Pending social identities survive proof expiry so an unclaimed account can request fresh activation with its original provider and subject.
+- Both entry points pass `sessionManagement` (`idleExpiry` and optional `absoluteExpiry`) so tracked browser sign-ins are counted or deleted when their stored expiry has passed, when `last_seen_at <= idleCutoff` under the current [idle expiry](../docs/guide/signed-in-devices.md#configuration), or when `created_at <= createdCutoff` under the configured [absolute expiry](../docs/guide/signed-in-devices.md#configuration). This also covers older rows whose stored expiry is still in the future after either limit is shortened. Other scanned proof rows use their stored expiry. Pending social identities survive proof expiry so an unclaimed account can request fresh activation with its original provider and subject.
 - Both entry points check that every package table exists before deleting anything. A missing table is skipped (zero in the counts) and the command reports it as `Table missing`; the other tables are still pruned.
 
 ## User flow
@@ -35,15 +35,15 @@ Scope: this is the Account Kit service/command path. Host UI, route policy and e
 
 ```mermaid
 flowchart TD
- A["account-kit:prune resolves config and passes optional absoluteExpiry and authentication"] --> S["pruneExpiredWithScanStatus"]
- MS["maintenance.pruneWithStatus passes configured absoluteExpiry and authentication"] --> S
- M["maintenance.prune passes configured absoluteExpiry and authentication"] --> W["pruneExpired wrapper"]
+ A["account-kit:prune resolves config and passes sessionManagement (idleExpiry, optional absoluteExpiry) and authentication"] --> S["pruneExpiredWithScanStatus"]
+ MS["maintenance.pruneWithStatus passes configured sessionManagement (idleExpiry, optional absoluteExpiry) and authentication"] --> S
+ M["maintenance.prune passes configured sessionManagement (idleExpiry, optional absoluteExpiry) and authentication"] --> W["pruneExpired wrapper"]
  W --> S
  S --> B{"Valid batchSize and maxBatches?"}
  B -->|No| X["Throw InvalidArgumentsException before scanning"]
- B -->|Yes| C["Capture expiry cutoff, token cutoff, and optional session creation cutoff"]
+ B -->|Yes| C["Capture expiry cutoff, token cutoff, optional idleCutoff (last_seen_at <= idleCutoff), and optional createdCutoff (created_at <= createdCutoff)"]
  C --> Q["Probe every package table (and tokenTable for access_tokens); mark absent ones missing"]
- Q --> P["selectExpiredRows pages expired proofs, sessions, and configured access tokens in present tables"]
+ Q --> P["selectExpiredRows pages expired proofs, sessions (expires_at <= cutoff, last_seen_at <= idleCutoff, or created_at <= createdCutoff), and configured access tokens in present tables"]
  P --> D{"dryRun?"}
  D -->|Yes| E["Recheck eligibility and count; no deletes"]
  D -->|No| F["Delete only rows still eligible; count actual removals"]

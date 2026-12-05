@@ -480,7 +480,7 @@ test.group('session registry', (group) => {
     now += 5 * 60_000
     const newer = await login(legacy, undefined, 'newer')
     const limited = service({
-      sessionManagement: { idleExpiry: '10m', absoluteExpiry: '15m' },
+      sessionManagement: { idleExpiry: '15m', absoluteExpiry: '15m' },
     }).account
     const current = newer.input(user.id)
     const deadline = issued + 15 * 60_000
@@ -511,6 +511,45 @@ test.group('session registry', (group) => {
     assert.equal(pruned.sessions, 1)
     const survivor = await kit.db.from('account_sessions').firstOrFail()
     assert.equal(survivor.label, 'newer')
+  })
+
+  test('a shorter idle expiry applies to existing sign-ins on access, listing and pruning', async ({
+    assert,
+    cleanup,
+  }) => {
+    const originalNow = Settings.now
+    const issued = DateTime.utc().startOf('second').toMillis()
+    let now = issued
+    Settings.now = () => now
+    cleanup(() => {
+      Settings.now = originalNow
+    })
+    const user = await insertUser(kit)
+    const legacy = service({ sessionManagement: { idleExpiry: '30d' } }).account
+    const idle = await login(legacy, undefined, 'idle')
+
+    const shortened = service({ sessionManagement: { idleExpiry: '10m' } }).account
+    now += 11 * 60_000
+    const live = await login(shortened, undefined, 'live')
+
+    await assert.rejects(
+      () => shortened.authentication.current(idle.input(user.id)),
+      E_ACCOUNT_KIT_INVALID_SESSION
+    )
+    const listed = await shortened.authentication.sessions.list({ current: live.input(user.id) })
+    assert.deepEqual(
+      listed.map(({ label, expiresAt }) => [label, expiresAt]),
+      [['live', new Date(now + 10 * 60_000).toISOString()]]
+    )
+    const standalone = await pruneExpired(kit.db, { dryRun: true })
+    const dryRun = await shortened.maintenance.prune({ dryRun: true })
+    assert.equal(standalone.sessions, 0)
+    assert.equal(dryRun.sessions, 1)
+    assert.lengthOf(await kit.db.from('account_sessions'), 2)
+    const pruned = await shortened.maintenance.prune()
+    assert.equal(pruned.sessions, 1)
+    const survivor = await kit.db.from('account_sessions').firstOrFail()
+    assert.equal(survivor.label, 'live')
   })
 
   test('prune removes expired sign-ins and keeps a recently extended one', async ({ assert }) => {
