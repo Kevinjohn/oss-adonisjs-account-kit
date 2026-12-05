@@ -6,7 +6,7 @@ As an application operator, I want to configure package integration from reviewe
 **Access:** Existing conflicts block apply. If login-method retirement is proposed, its impact inventory must be available, no affected account may remain, and the operator must acknowledge the configured maintenance window with `--retirement-maintenance-window`. The host still owns guard, policies, route activation and migration execution.
 **Entry:** Run `account-kit:setup` interactively or `--input`; preview by default, then `--apply` or `--check`.
 **Documentation:** [setup.md](../docs/guide/setup.md)
-**Source:** [`commands/setup.ts`](../commands/setup.ts), [choice normalization](../src/setup/changes.ts), [managed file plan](../src/setup/plan_managed_files.ts), [session integration plan](../src/setup/plan_session_config.ts), [ownership markers](../src/setup/owned_file_marker.ts), [managed session wrapper](../src/setup/session_config.ts)
+**Source:** [`commands/setup.ts`](../commands/setup.ts), [choice normalisation](../src/setup/changes.ts), [managed file plan](../src/setup/plan_managed_files.ts), [session integration plan](../src/setup/plan_session_config.ts), [ownership markers](../src/setup/owned_file_marker.ts), [managed session wrapper](../src/setup/session_config.ts)
 **Coverage:** [`tests/setup_command.spec.ts`](../tests/setup_command.spec.ts)
 
 ## Acceptance criteria
@@ -56,10 +56,10 @@ flowchart TD
  A2 -->|Yes| C
  A1 -->|No| B["Load --input JSON or run prompts. Fresh defaults enable offline screening; legacy unverifiedActions input remains accepted without a prompt."]
  B --> C["When an existing installation is detected, run readRetirementInventory for the proposed retirement"]
- C --> R["planSetup validates choices, reconciles marked generated files and known legacy output, and preserves customized config, environment examples and migrations when choices are unchanged"]
+ C --> R["planSetup validates choices, reconciles marked generated files and known legacy output, and preserves customised config, environment examples and migrations when choices are unchanged"]
  R --> OWN{"New output, valid ownership marker, or known legacy generated output?"}
  OWN -->|Yes| T["Plan safe update and config from policy.password and emailVerificationCompletionMode; application mode omits auth.signup."]
- OWN -->|No| Q["Report conflict, or keep customized config, environment examples or migrations with an action diagnostic when saved choices are unchanged."]
+ OWN -->|No| Q["Report conflict, or keep customised config, environment examples or migrations with an action diagnostic when saved choices are unchanged."]
  Q --> P0
  T -->|Access-token choices| U["Generated config uses the selected lifetime and ability list"]
  T -->|Other choices| O
@@ -76,4 +76,4 @@ flowchart TD
  L -->|Interrupted after a write| I["Report files already written; review before rerunning"]
 ```
 
-**Code references:** [setup defaults](../src/setup/defaults.ts), [token prompts](../src/setup/prompts.ts), [choice parsing and retired-field validation](../src/setup/parse.ts), [compatibility normalization and owned changes](../src/setup/changes.ts), [managed file plan](../src/setup/plan_managed_files.ts), [session integration plan](../src/setup/plan_session_config.ts), [marker format](../src/setup/owned_file_marker.ts), [managed-session parsing and production guard](../src/setup/session_config.ts), [generated configuration](../src/setup/generated_account_config.ts), [generated route exclusions](../src/setup/managed_routes.ts), [implementation](../commands/setup.ts), [planSetup](../src/setup/plan.ts), [validate and retirementDiagnostics](../src/setup/validate.ts), [applySetup](../src/setup/apply.ts), [`tests/setup_command.spec.ts`](../tests/setup_command.spec.ts), [ownership and legacy-wrapper tests](../tests/setup_session_prerequisites.spec.ts)
+**Code references:** [setup defaults](../src/setup/defaults.ts), [token prompts](../src/setup/prompts.ts), [choice parsing and retired-field validation](../src/setup/parse.ts), [compatibility normalisation and owned changes](../src/setup/changes.ts), [managed file plan](../src/setup/plan_managed_files.ts), [session integration plan](../src/setup/plan_session_config.ts), [marker format](../src/setup/owned_file_marker.ts), [managed-session parsing and production guard](../src/setup/session_config.ts), [generated configuration](../src/setup/generated_account_config.ts), [generated route exclusions](../src/setup/managed_routes.ts), [implementation](../commands/setup.ts), [planSetup](../src/setup/plan.ts), [validate and retirementDiagnostics](../src/setup/validate.ts), [applySetup](../src/setup/apply.ts), [`tests/setup_command.spec.ts`](../tests/setup_command.spec.ts), [ownership and legacy-wrapper tests](../tests/setup_session_prerequisites.spec.ts)
