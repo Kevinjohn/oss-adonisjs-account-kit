@@ -89,11 +89,7 @@ export async function pruneExpiredWithScanStatus(
         .where('type', tokenTarget!.tokenType)
         .whereNotNull('expires_at')
         .where('expires_at', '<=', tokenCutoff)
-    if (
-      entry.table !== packageTables.accountSessions ||
-      (idleCutoff === undefined && createdCutoff === undefined)
-    )
-      return rows.where('expires_at', '<=', cutoff)
+    if (entry.table !== packageTables.accountSessions) return rows.where('expires_at', '<=', cutoff)
     return rows.where((query) => {
       query.where('expires_at', '<=', cutoff)
       if (idleCutoff !== undefined) query.orWhere('last_seen_at', '<=', idleCutoff)
