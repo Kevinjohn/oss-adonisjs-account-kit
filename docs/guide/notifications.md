@@ -133,6 +133,50 @@ Mail's normal `mail:queueing` and `mail:queued` events also include rendered mes
 and bearer-proof URLs. Never log entire Mail lifecycle event payloads; allowlist only safe
 diagnostic fields such as message kind, transport outcome, and an application correlation ID.
 
+### Detaching delivery with an existing queue
+
+`passwordReset.request` and `magicLink.request` await `notify` and `onLifecycleNotification`
+before returning, relying on `minRequestMs` (default `300ms`) to equalize response timing. If your
+application already runs a background queue and uses a slow external SMTP or HTTP mail provider,
+enqueueing asynchronously keeps known-address requests inside `minRequestMs` without changing
+Account Kit.
+
+**With `createMailNotifications`:** register a custom AdonisJS Mail messenger so `mail.sendLater`
+only pushes a job onto your queue:
+
+```ts
+import mail from '@adonisjs/mail/services/main'
+
+mail.setMessenger((mailer) => ({
+  async queue(compiledMail, sendConfig) {
+    await queue.add('account-mail', {
+      mailerName: mailer.name,
+      compiledMail,
+      sendConfig,
+    })
+  },
+}))
+```
+
+In the worker, deliver the compiled message with `mail.use(job.mailerName).sendCompiled(job.compiledMail, job.sendConfig)`.
+
+**With custom `notify` callbacks:** enqueue the job directly and return as soon as it is accepted:
+
+```ts
+notify: {
+  ...otherCallbacks,
+  passwordResetProvision: async (user, url) => {
+    await queue.add('account-reset-mail', { to: user.email, url })
+  },
+}
+```
+
+Queued payloads for proof flows contain bearer URLs. Protect queue storage at rest, avoid logging
+raw job payloads or dead-letter bodies, and stop retrying jobs once the token's `expiresIn` window
+has passed.
+
+### Durable delivery
+
 For durable delivery, the application must persist a notification intent in the same transaction
 as the account change and send it from an application-owned worker after commit. Here is the
 shape of an application-owned credential notice intent:

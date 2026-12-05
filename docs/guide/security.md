@@ -224,8 +224,13 @@ See [authentication](authentication.md), [registration](registration.md#choosing
 - Browser session-store cleanup beyond the credential revision, API token policy beyond the
   configured hook, and team or tenant membership changes.
 - Protection against a compromised application server or database administrator.
-- Timing guarantees. The minimum request duration reduces timing differences but does not remove
-  them.
+- Timing guarantees. The minimum request duration (`minRequestMs`) reduces timing differences but
+  does not remove them. `passwordReset.request` and `magicLink.request` await their `notify` and
+  lifecycle callbacks before returning, so slow synchronous mail transports can exceed the floor
+  for known addresses. Applications that already run a background queue and want public response
+  latency detached from external mail I/O should enqueue asynchronously via `@adonisjs/mail`'s
+  messenger or a custom `notify` callback; see
+  [queue-backed delivery](notifications.md#detaching-delivery-with-an-existing-queue).
 
 ## Reporting a vulnerability
 
