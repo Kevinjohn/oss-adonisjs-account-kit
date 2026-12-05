@@ -1,6 +1,6 @@
 # User story catalogue
 
-The catalogue contains 56 Account Kit stories, including three stories for testing helpers shipped by the package. The catalogue reconciles the package’s public operations and the 56 story flows through source at `766f8327`. Application-owned screens, routes and policies depend on the host integration.
+The catalogue contains 56 Account Kit stories, including three stories for testing helpers shipped by the package. This refresh reconciles the package’s public operations and all 56 story flows against source at `7cec8da4`. The source includes changes after the published 0.16.0 release; `Current` describes this source revision and does not mean every detail is available from the published package. See the [Unreleased changelog](../CHANGELOG.md#unreleased) for release differences. Application-owned screens, routes and policies depend on the host integration.
 
 [Find a story by managed HTTP path, public import or Ace command](PATHS.md).
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Documentation
+
+- Reconciled all 56 Account Kit stories with source at `7cec8da4`, corrected setup environment-resolution guidance, and verified catalogue links and references, Mermaid flows, and the documentation build.
+
 ### Added
 
 - Add tri-state `--keep-magic-link-login` / `--no-keep-magic-link-login` to `account-kit:retirement-impact` (defaults to the password-login policy when omitted). `account-kit:setup` now passes it from the selected features, exposes `currentMagicLinkLogin` on `SetupPlan['retirementImpact']`, and blocks magic-link retirement on `magicLinkLogin.retirement` when active passwordless accounts would lose their only sign-in method or without `--retirement-maintenance-window`.

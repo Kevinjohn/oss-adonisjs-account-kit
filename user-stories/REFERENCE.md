@@ -1,5 +1,10 @@
 # Reference
 
+This reference and the catalogue describe source at `7cec8da4`. The published package is 0.16.0;
+`Current` means available in that source revision under the stated conditions, not necessarily in
+the published package. See the [Unreleased changelog](../CHANGELOG.md#unreleased) for later source
+changes.
+
 ## Actors and boundaries
 
 - **Account holder**: a person registering, authenticating, recovering credentials, changing settings, using invitations, or requesting account data actions. Account Kit does not supply a frontend.
