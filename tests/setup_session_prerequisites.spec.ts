@@ -797,4 +797,40 @@ test.group('setup session prerequisites', () => {
       assert.notInclude(change?.content ?? '', "process.env.NODE_ENV !== 'production'")
     })
   })
+
+  test('unmarked 0.16.0 wrapper with a memory store upgrades to the new guard', async ({
+    assert,
+  }) => {
+    await withFixture(async (choices, state) => {
+      const path = 'config/session.ts'
+      const raw = [
+        "import { defineConfig, stores } from '@adonisjs/session'",
+        "const sessionConfig = defineConfig({ store: 'database', stores: { database: stores.database(), memory: stores.memory() } })",
+        'export default sessionConfig',
+        '',
+      ].join('\n')
+      const inspected = (await inspectNativeSessionConfiguration(raw, state.root))!
+      // The 0.16.0 renderer emitted this guard text without an ownership marker.
+      const legacy = renderManagedSessionConfig(raw, inspected, 0, { includeMarker: false })
+        .split("!['prod', 'production'].includes((process.env.NODE_ENV ?? '').toLowerCase())")
+        .join("process.env.NODE_ENV !== 'production'")
+      assert.include(legacy, "process.env.NODE_ENV !== 'production'")
+      state.files[path] = legacy
+
+      const plan = await planSetup(choices, state)
+      assert.isFalse(
+        plan.diagnostics.some(({ field, severity }) => field === path && severity === 'error')
+      )
+      const change = plan.changes.find((item) => item.path === path)
+      assert.equal(change?.action, 'update')
+      assert.include(change?.content ?? '', '// account-kit:owned sha256=')
+      assert.notInclude(change?.content ?? '', "process.env.NODE_ENV !== 'production'")
+
+      state.files[path] = legacy.replace("!== 'production'", "!== 'staging'")
+      const edited = await planSetup(choices, state)
+      assert.isTrue(
+        edited.diagnostics.some(({ field, severity }) => field === path && severity === 'error')
+      )
+    })
+  })
 })
