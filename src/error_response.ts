@@ -1,6 +1,10 @@
 import type { AccountErrorResponse, ManagedMessage } from './types_error_response.ts'
 import { HttpRequest } from '@adonisjs/core/http'
-import { E_ACCOUNT_KIT, E_ACCOUNT_KIT_INVALID_ACCESS_DECISION } from './errors.ts'
+import {
+  E_ACCOUNT_KIT,
+  E_ACCOUNT_KIT_CAPABILITY_DISABLED,
+  E_ACCOUNT_KIT_INVALID_ACCESS_DECISION,
+} from './errors.ts'
 import {
   buildPublicErrorHeaders,
   mapPublicErrorIdentity,
@@ -56,7 +60,11 @@ export function mapManagedErrorResponse(
     i18n?: AccountKitTranslator
   } = {}
 ): ManagedErrorResponse | null {
-  if (!(error instanceof E_ACCOUNT_KIT || error instanceof E_ACCOUNT_KIT_INVALID_ACCESS_DECISION))
+  if (!(
+    error instanceof E_ACCOUNT_KIT ||
+    error instanceof E_ACCOUNT_KIT_CAPABILITY_DISABLED ||
+    error instanceof E_ACCOUNT_KIT_INVALID_ACCESS_DECISION
+  ))
     return null
   const identity = mapPublicErrorIdentity(error, { proof: options.proof })
   const translated =

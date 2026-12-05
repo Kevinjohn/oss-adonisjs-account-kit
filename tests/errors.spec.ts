@@ -1,10 +1,11 @@
 import { test } from '@japa/runner'
-import type { Exception } from '@adonisjs/core/exceptions'
+import { RuntimeException, type Exception } from '@adonisjs/core/exceptions'
 import {
   E_ACCOUNT_KIT_ACCOUNT_ACCESS_DENIED,
   E_ACCOUNT_KIT,
   E_ACCOUNT_KIT_ADAPTER_CONTRACT,
   E_ACCOUNT_KIT_AUTHORIZATION,
+  E_ACCOUNT_KIT_CAPABILITY_DISABLED,
   E_ACCOUNT_KIT_DELIVERY,
   E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED,
   E_ACCOUNT_KIT_IDENTITY_NOT_CONFIRMED,
@@ -108,5 +109,32 @@ test.group('account kit errors', () => {
     }
 
     assert.equal(new CustomThrottledError(1).identifier, 'errors.E_CUSTOM_THROTTLED')
+  })
+
+  test('capability disabled exception extends RuntimeException with a cause-only options constructor', ({
+    assert,
+    expectTypeOf,
+  }) => {
+    const cause = new Error('disabled in config')
+    const error = new E_ACCOUNT_KIT_CAPABILITY_DISABLED('registration is disabled', { cause })
+    assert.instanceOf(error, RuntimeException)
+    assert.notInstanceOf(error, E_ACCOUNT_KIT)
+    assert.equal(error.name, 'CapabilityDisabledException')
+    assert.equal(error.code, 'E_ACCOUNT_KIT_CAPABILITY_DISABLED')
+    assert.equal(error.status, 500)
+    assert.equal(error.identifier, 'errors.E_ACCOUNT_KIT_CAPABILITY_DISABLED')
+    assert.equal(error.message, 'registration is disabled')
+    assert.equal(error.cause, cause)
+    expectTypeOf<
+      ConstructorParameters<typeof E_ACCOUNT_KIT_CAPABILITY_DISABLED>[1]
+    >().toEqualTypeOf<ErrorOptions | undefined>()
+
+    const overridden: Exception = Reflect.construct(E_ACCOUNT_KIT_CAPABILITY_DISABLED, [
+      undefined,
+      { code: 'E_OTHER', status: 200 },
+    ])
+    assert.equal(overridden.code, 'E_ACCOUNT_KIT_CAPABILITY_DISABLED')
+    assert.equal(overridden.status, 500)
+    assert.equal(overridden.message, 'CapabilityDisabledException')
   })
 })
