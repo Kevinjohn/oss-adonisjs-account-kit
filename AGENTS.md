@@ -19,6 +19,9 @@ The same rules as `CONTRIBUTING.md`; every change follows them.
 
 ## Checks
 
+- Targeted `--files=...` runs are for inner-loop iteration only, never a final pre-push gate.
+  Before pushing any commit that edits `src/` (including review-fix commits), run `pnpm check`
+  (or `pnpm check:changed`) on the exact commit being pushed.
 - `pnpm check` runs formatting, lint, types, SQLite tests, build, built exports and built setup.
 - `pnpm check --full` runs the SQLite suite with coverage and adds PostgreSQL, experimental MySQL,
   the default consumer, the API password-reset recipe and the docs build. It does not run every

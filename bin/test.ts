@@ -1,8 +1,19 @@
+import { globSync } from 'node:fs'
 import { assert } from '@japa/assert'
 import { expectTypeOf } from '@japa/expect-type'
 import { configure, processCLIArgs, run } from '@japa/runner'
+import { findUnmatchedFileFilters } from './helpers/test_files_filter.ts'
 
-processCLIArgs(process.argv.splice(2))
+const cliArgs = process.argv.splice(2)
+const unmatched = findUnmatchedFileFilters(cliArgs, globSync('tests/**/*.spec.ts'))
+if (unmatched.length > 0) {
+  console.error(
+    `No test file matched --files filter(s): ${unmatched.join(', ')}. Check the filename under tests/.`
+  )
+  process.exit(1)
+}
+
+processCLIArgs(cliArgs)
 
 configure({
   files: ['tests/**/*.spec.ts'],
