@@ -256,6 +256,7 @@ test.group('Inertia Vue password reset recipe', (group) => {
     for (const expired of [false, true]) {
       test(`${representation}: ${expired ? 'expired' : 'malformed'} proof GET/POST and fixed renewal`, async ({
         assert,
+        db,
       }) => {
         const proof = await recipeProof(expired)
         const path = expired ? proof.path : '/reset-password/not-a-proof'
@@ -276,7 +277,7 @@ test.group('Inertia Vue password reset recipe', (group) => {
         ])
         const renewal = await followProtected(assert, session, rejected, '/forgot-password')
         assert.include(await renewal.text(), 'This link is invalid or has expired.')
-        await assertUnchanged(assert, proof)
+        await assertUnchanged(assert, db, proof)
       })
     }
 
@@ -325,6 +326,7 @@ test.group('Inertia Vue password reset recipe', (group) => {
 
     test(`${representation}: malformed JSON fails before CSRF and allows protected retry`, async ({
       assert,
+      db,
     }) => {
       const proof = await recipeProof()
       const session = new RecipeProofSession(inertia)
@@ -341,7 +343,7 @@ test.group('Inertia Vue password reset recipe', (group) => {
       assert.equal(retried.status, 200)
       assertProofHeaders(assert, retried)
       assert.include(await retried.text(), '"valid":true')
-      await assertUnchanged(assert, proof)
+      await assertUnchanged(assert, db, proof)
     })
 
     test(`${representation}: unestablished proof CSRF uses fixed renewal and safe committed flash`, async ({
@@ -407,7 +409,7 @@ test.group('Inertia Vue password reset recipe', (group) => {
           assert.include(feedback, csrf ? 'passwordConfirmation' : 'The form expired.')
           assert.notInclude(feedback, replacementPassword)
           assert.notInclude(feedback, confirmation)
-          await assertUnchanged(assert, proof)
+          await assertUnchanged(assert, db, proof)
           // The followed form supplies the real session's fresh XSRF cookie.
           const corrected = await session.request(
             `${proof.path}?token=${proof.token}&sentinel=corrected`,
@@ -435,6 +437,7 @@ test.group('Inertia Vue password reset recipe', (group) => {
   test('expired validation shows renewal feedback in the rendered browser', async ({
     visit,
     assert,
+    db,
   }) => {
     const proof = await recipeProof()
     const page = await visit(proof.path)
@@ -450,12 +453,13 @@ test.group('Inertia Vue password reset recipe', (group) => {
       .getByText('This link is invalid or has expired.', { exact: true })
       .waitFor({ state: 'visible' })
     assert.equal(new URL(page.url()).search, '')
-    await assertUnchanged(assert, proof)
+    await assertUnchanged(assert, db, proof)
   })
 
   test('reset page suppresses the actual same-origin browser follow-on Referer', async ({
     visit,
     assert,
+    db,
   }) => {
     const proof = await recipeProof()
     const page = await visit('/login')
@@ -475,7 +479,7 @@ test.group('Inertia Vue password reset recipe', (group) => {
         JSON.stringify({ browser: true, family: 'reset-password', referrer }) + '\n'
       )
     }
-    await assertUnchanged(assert, proof)
+    await assertUnchanged(assert, db, proof)
   })
 
   test('native signup with a mixed-case address keeps its session', async ({ visit, assert }) => {

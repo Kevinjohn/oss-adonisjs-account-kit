@@ -1,6 +1,7 @@
 /* eslint-disable @unicorn/no-await-expression-member -- Inline awaited requests keep each assertion tied to the HTTP operation it verifies. */
 
 import { test } from '@japa/runner'
+import { Database } from '@adonisjs/lucid/database'
 import database from '@adonisjs/lucid/services/db'
 import hash from '@adonisjs/core/services/hash'
 import User from '#models/user'
@@ -214,7 +215,11 @@ test.group('Account password reset', (group) => {
     )
   })
 
-  test('only one worker delivers after both select the same pending notice', async ({ assert }) => {
+  test('only one worker delivers after both select the same pending notice', async ({
+    assert,
+    cleanup,
+    swap,
+  }) => {
     const user = await User.create({
       fullName: 'Billy Batson',
       email: 'billy@example.test',
@@ -232,25 +237,34 @@ test.group('Account password reset', (group) => {
     const bothClaimsAttempted = Promise.withResolvers<void>()
     let selections = 0
     let claimAttempts = 0
-    const originalFrom = database.from
-    database.from = (table) => {
-      const query = originalFrom.call(database, table)
-      if (table !== 'account_kit_outbox') return query
-      const execute = query.exec.bind(query)
-      query.exec = async () => {
-        const { method } = query.toSQL()
-        const result = await execute()
-        if (method === 'select') {
-          if (++selections === 2) bothSelected.resolve()
-          // Both workers keep the same pending row before either writes a claim.
-          await bothSelected.promise
-        } else if (method === 'update' && ++claimAttempts === 2) {
-          bothClaimsAttempted.resolve()
+    const intercepted = new Proxy(database, {
+      get(target, property, receiver) {
+        if (property !== 'from') return Reflect.get(target, property, receiver)
+        return (table: string) => {
+          const query = target.from(table)
+          if (table !== 'account_kit_outbox') return query
+          const execute = query.exec.bind(query)
+          query.exec = async () => {
+            const { method } = query.toSQL()
+            const result = await execute()
+            if (method === 'select') {
+              if (++selections === 2) bothSelected.resolve()
+              // Both workers keep the same pending row before either writes a claim.
+              await bothSelected.promise
+            } else if (method === 'update' && ++claimAttempts === 2) {
+              bothClaimsAttempted.resolve()
+            }
+            return result
+          }
+          return query
         }
-        return result
-      }
-      return query
-    }
+      },
+    })
+    swap(Database, intercepted)
+    cleanup(() => {
+      bothSelected.resolve()
+      bothClaimsAttempted.resolve()
+    })
 
     const deliveries: string[] = []
     const deliver = async (id: string) => {
@@ -258,19 +272,13 @@ test.group('Account password reset', (group) => {
       // Keep sent_at unset until the other worker also attempts its claim.
       await bothClaimsAttempted.promise
     }
-    try {
-      const counts = await Promise.all([
-        dispatchAccountKitOutbox(1, deliver),
-        dispatchAccountKitOutbox(1, deliver),
-      ])
-      assert.equal(selections, 2)
-      assert.deepEqual(deliveries, [operationId])
-      assert.sameMembers(counts, [0, 1])
-    } finally {
-      database.from = originalFrom
-      bothSelected.resolve()
-      bothClaimsAttempted.resolve()
-    }
+    const counts = await Promise.all([
+      dispatchAccountKitOutbox(1, deliver),
+      dispatchAccountKitOutbox(1, deliver),
+    ])
+    assert.equal(selections, 2)
+    assert.deepEqual(deliveries, [operationId])
+    assert.sameMembers(counts, [0, 1])
   })
 
   test('the credential notice outbox recovers after a worker process restarts', async ({

@@ -282,6 +282,7 @@ test.group('React reset recipe response boundaries', (group) => {
     for (const expired of [false, true]) {
       test(`${representation}: ${expired ? 'expired' : 'malformed'} proof GET/POST and fixed renewal`, async ({
         assert,
+        db,
       }) => {
         const proof = await recipeProof(expired)
         const path = expired ? proof.path : '/reset-password/not-a-proof'
@@ -302,13 +303,14 @@ test.group('React reset recipe response boundaries', (group) => {
         ])
         const renewal = await followProtected(assert, session, rejected, '/forgot-password')
         assert.include(await renewal.text(), 'This link is invalid or has expired.')
-        await assertUnchanged(assert, proof)
+        await assertUnchanged(assert, db, proof)
       })
     }
 
     for (const expired of [false, true]) {
       test(`${representation}: ${expired ? 'expired' : 'unestablished'} proof validation uses fixed renewal`, async ({
         assert,
+        db,
       }) => {
         const proof = await recipeProof(expired)
         const session = new RecipeProofSession(inertia)
@@ -330,12 +332,13 @@ test.group('React reset recipe response boundaries', (group) => {
         assert.notInclude(feedback, proof.token)
         assert.notInclude(feedback, replacementPassword)
         assert.notInclude(feedback, 'MismatchedSecret123!')
-        await assertUnchanged(assert, proof)
+        await assertUnchanged(assert, db, proof)
       })
     }
 
     test(`${representation}: malformed JSON fails before CSRF and allows protected retry`, async ({
       assert,
+      db,
     }) => {
       const proof = await recipeProof()
       const session = new RecipeProofSession(inertia)
@@ -352,7 +355,7 @@ test.group('React reset recipe response boundaries', (group) => {
       assert.equal(retried.status, 200)
       assertProofHeaders(assert, retried)
       assert.include(await retried.text(), '"valid":true')
-      await assertUnchanged(assert, proof)
+      await assertUnchanged(assert, db, proof)
     })
 
     test(`${representation}: unestablished proof CSRF uses fixed renewal and safe committed flash`, async ({
@@ -418,7 +421,7 @@ test.group('React reset recipe response boundaries', (group) => {
           assert.include(feedback, csrf ? 'passwordConfirmation' : 'The form expired.')
           assert.notInclude(feedback, replacementPassword)
           assert.notInclude(feedback, confirmation)
-          await assertUnchanged(assert, proof)
+          await assertUnchanged(assert, db, proof)
           // The followed form supplies the real session's fresh XSRF cookie.
           const corrected = await session.request(
             `${proof.path}?token=${proof.token}&sentinel=corrected`,
@@ -446,6 +449,7 @@ test.group('React reset recipe response boundaries', (group) => {
   test('an expired proof validation failure visibly explains renewal in the browser', async ({
     visit,
     assert,
+    db,
   }) => {
     const proof = await recipeProof()
     const page = await visit(`${proof.path}?token=${proof.token}&sentinel=browser-validation`)
@@ -473,7 +477,7 @@ test.group('React reset recipe response boundaries', (group) => {
     await page.waitForURL('**/forgot-password')
     await page.getByRole('heading', { name: 'Forgot your password?' }).waitFor()
     await page.getByText('This link is invalid or has expired.', { exact: true }).waitFor()
-    await assertUnchanged(assert, proof)
+    await assertUnchanged(assert, db, proof)
   })
 
   test('the mounted React form clears secrets and completes the corrected proof', async ({
@@ -490,7 +494,7 @@ test.group('React reset recipe response boundaries', (group) => {
     assert.equal(await page.getByLabel('New password', { exact: true }).inputValue(), '')
     assert.equal(await page.getByLabel('Confirm new password').inputValue(), '')
     assert.equal(new URL(page.url()).pathname, proof.path)
-    await assertUnchanged(assert, proof)
+    await assertUnchanged(assert, db, proof)
     await page.getByLabel('New password', { exact: true }).fill(replacementPassword)
     await page.getByLabel('Confirm new password').fill(replacementPassword)
     await page.getByRole('button', { name: 'Reset password', exact: true }).click()
@@ -509,6 +513,7 @@ test.group('React reset recipe response boundaries', (group) => {
   test('reset page suppresses the actual same-origin browser follow-on Referer', async ({
     visit,
     assert,
+    db,
   }) => {
     const proof = await recipeProof()
     const page = await visit('/login')
@@ -528,6 +533,6 @@ test.group('React reset recipe response boundaries', (group) => {
         JSON.stringify({ browser: true, family: 'reset-password', referrer }) + '\n'
       )
     }
-    await assertUnchanged(assert, proof)
+    await assertUnchanged(assert, db, proof)
   })
 })

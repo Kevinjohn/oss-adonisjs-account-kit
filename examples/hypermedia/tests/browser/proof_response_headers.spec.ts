@@ -46,7 +46,7 @@ test.group('standalone native proof response boundary', (group) => {
       const body = await signedOut.text()
       assert.notInclude(body, proof.token)
       assert.notInclude(body, password)
-      await completed(assert, family, proof)
+      await completed(assert, db, family, proof)
       const consumed = await session.request(proof.path)
       protectedResponse(assert, consumed)
       assert.equal(consumed.status, 200)
@@ -165,7 +165,7 @@ test.group('standalone native proof response boundary', (group) => {
         const corrected = await session.request(proof.path, { form })
         protectedResponse(assert, corrected)
         await destination(assert, session, corrected, '/login')
-        await completed(assert, family, proof)
+        await completed(assert, db, family, proof)
       })
     }
 
@@ -230,7 +230,7 @@ test.group('standalone native proof response boundary', (group) => {
           const corrected = await session.request(proof.path, { form })
           protectedResponse(assert, corrected)
           await destination(assert, session, corrected, '/login')
-          await completed(assert, family, proof)
+          await completed(assert, db, family, proof)
         })
       }
     }
@@ -243,6 +243,7 @@ test.group('standalone native proof response boundary', (group) => {
       ]) {
         test(`${family}: body _method=${method} without CSRF keeps canonical recovery with ${referer === undefined ? 'absent' : referer.startsWith(origin) ? 'same-origin query' : 'hostile'} Referer`, async ({
           assert,
+          db,
         }) => {
           const proof = await proofFor(family)
           const session = new ProofSession()
@@ -286,7 +287,7 @@ test.group('standalone native proof response boundary', (group) => {
           const corrected = await session.request(proof.path, { form })
           protectedResponse(assert, corrected)
           await destination(assert, session, corrected, '/login')
-          await completed(assert, family, proof)
+          await completed(assert, db, family, proof)
         })
       }
     }
@@ -362,6 +363,7 @@ test.group('standalone native proof response boundary', (group) => {
         ]) {
           test(`${family}: body _method=${method} with valid CSRF retains validation and correction with ${referer === undefined ? 'absent' : referer.startsWith(origin) ? 'same-origin query' : 'hostile'} Referer`, async ({
             assert,
+            db,
           }) => {
             const proof = await proofFor(family)
             const session = new ProofSession()
@@ -409,7 +411,7 @@ test.group('standalone native proof response boundary', (group) => {
             const corrected = await session.request(proof.path, { form })
             protectedResponse(assert, corrected)
             await destination(assert, session, corrected, '/login')
-            await completed(assert, family, proof)
+            await completed(assert, db, family, proof)
           })
         }
       }
@@ -418,6 +420,7 @@ test.group('standalone native proof response boundary', (group) => {
     test(`${family}: native correction, identity and referrer protection without JavaScript`, async ({
       browser,
       assert,
+      db,
     }) => {
       const proof = await proofFor(family)
       const other = await User.create({
@@ -483,7 +486,7 @@ test.group('standalone native proof response boundary', (group) => {
           .waitFor()
         await page.goto('/dashboard')
         await page.getByText('Signed in as other@example.test.', { exact: false }).waitFor()
-        await completed(assert, family, proof)
+        await completed(assert, db, family, proof)
         assert.equal((await User.verifyCredentials(other.email, 'OldPass123!')).id, other.id)
         if (process.env.PROOF_HEADER_EVIDENCE)
           appendFileSync(

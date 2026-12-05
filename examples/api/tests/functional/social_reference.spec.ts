@@ -231,11 +231,8 @@ test.group('Social reference', (group) => {
       verifier: confirmationVerifier,
     })
     assert.equal(redeemed.status(), 200, JSON.stringify(redeemed.body()))
-    const active = await database
-      .from('social_identities')
-      .where('provider_user_id', subject)
-      .first()
-    assert.isNotNull(active.confirmed_at)
+    await db.assertHas('social_identities', { provider_user_id: subject }, 1)
+    await db.assertMissing('social_identities', { provider_user_id: subject, confirmed_at: null })
   }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
 
   test('token link and unlink use the authenticated actor and purpose-bound proof', async ({
