@@ -348,6 +348,13 @@ export async function planParsedSetup(
   }
   if (choices.managed.length && choices.authentication)
     await planRouteImport(changes, state, diagnostics)
+  // With the saved choices unchanged, a differing generated config, saved choices file, or
+  // existing migration was edited by the owner or written by an earlier version. Keep it and say
+  // so; blocking or rewriting on normalization drift would turn an upgrade or config edit into a
+  // permanent `--check` failure.
+  const choicesUnchanged =
+    state.existingChoices !== null &&
+    serializeSetupChoices(state.existingChoices) === serializeSetupChoices(choices)
   // Commit the selection only after every dependent file. This preserves the previous
   // generated-content baseline when an interrupted application is replayed.
   const savedChoiceChanges: SetupFileChange[] = []
@@ -355,16 +362,12 @@ export async function planParsedSetup(
     savedChoiceChanges,
     state,
     savedSetupChoicesPath,
-    serializeSetupChoices(choices),
+    choicesUnchanged && state.files[savedSetupChoicesPath] !== undefined
+      ? state.files[savedSetupChoicesPath]
+      : serializeSetupChoices(choices),
     state.files[savedSetupChoicesPath] ?? null,
     'Persist six-pillar application choices without secrets'
   )
-  // With the saved choices unchanged, a differing generated config or an existing migration was
-  // edited by the owner or written by an earlier version. Keep it and say so; blocking would turn
-  // every upgrade or config edit into a permanent `--check` failure.
-  const choicesUnchanged =
-    state.existingChoices !== null &&
-    JSON.stringify(state.existingChoices) === JSON.stringify(choices)
   for (const change of changes) {
     const keptGenerated =
       change.path === 'config/account_kit.ts' || change.path === '.env.account-kit.example'

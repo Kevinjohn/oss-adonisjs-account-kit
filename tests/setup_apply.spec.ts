@@ -23,6 +23,7 @@ import {
 import { inspectSetup } from '../src/setup/inspect.ts'
 import { planSetup } from '../src/setup/plan.ts'
 import { applySetup } from '../src/setup/apply.ts'
+import { collectSetupChoices } from '../src/setup/prompts.ts'
 import { requireSetupChoices } from '../src/setup/parse.ts'
 import { generateDisabledRoutesSource } from '../src/setup/generated_routes.ts'
 import { cleanupRoots, fixture, registerSetupTeardown } from './helpers/setup_project_fixture.ts'
@@ -554,6 +555,91 @@ test.group('setup apply', (group) => {
       reconfigured.changes.find(({ path }) => path === 'config/account_kit.ts')?.action,
       'conflict'
     )
+  })
+
+  test('legacy 0.16.0 saved choices with empty unverifiedActions stay unchanged under check and no-op interactive rerun', async ({
+    assert,
+  }) => {
+    const { root, choices } = await fixture()
+    const first = await planSetup(choices, await inspectSetup(root), {
+      apply: true,
+      timestamp: 1234,
+    })
+    await applySetup(root, first)
+    const savedPath = join(root, 'config/account_kit_setup.json')
+    const legacySaved = JSON.parse(await readFile(savedPath, 'utf8'))
+    legacySaved.policy.unverifiedActions = []
+    await writeFile(savedPath, `${JSON.stringify(legacySaved, null, 2)}\n`)
+
+    const untouchedState = await inspectSetup(root)
+    assert.deepEqual(untouchedState.existingChoices?.policy.unverifiedActions, [])
+    const rerunChoices = await collectSetupChoices(
+      async () => '',
+      () => {},
+      untouchedState.existingChoices!
+    )
+    assert.deepEqual(rerunChoices.policy.unverifiedActions, [
+      'logout',
+      'verificationResend',
+      'passwordReset',
+    ])
+
+    for (const plan of [
+      await planSetup(untouchedState.existingChoices!, untouchedState, { timestamp: 4321 }),
+      await planSetup(rerunChoices, untouchedState, { timestamp: 4321 }),
+    ]) {
+      assert.deepEqual(plan.differences, [])
+      assert.equal(
+        plan.changes.find(({ path }) => path === 'config/account_kit_setup.json')?.action,
+        'unchanged'
+      )
+      assert.isTrue(plan.readiness.configurationGenerated)
+      assert.isTrue(plan.readiness.configurationValid)
+    }
+
+    const configPath = join(root, 'config/account_kit.ts')
+    await writeFile(configPath, `${await readFile(configPath, 'utf8')}// owner edit\n`)
+    const editedState = await inspectSetup(root)
+
+    for (const plan of [
+      await planSetup(editedState.existingChoices!, editedState, { timestamp: 4321 }),
+      await planSetup(rerunChoices, editedState, { timestamp: 4321 }),
+    ]) {
+      assert.deepEqual(plan.differences, [])
+      assert.isFalse(plan.diagnostics.some(({ severity }) => severity === 'error'))
+      assert.equal(
+        plan.changes.find(({ path }) => path === 'config/account_kit.ts')?.action,
+        'unchanged'
+      )
+      assert.isTrue(
+        plan.diagnostics.some(
+          ({ field, severity }) => field === 'config/account_kit.ts' && severity === 'action'
+        )
+      )
+      assert.equal(
+        plan.changes.find(({ path }) => path === 'config/account_kit_setup.json')?.action,
+        'unchanged'
+      )
+      assert.isTrue(plan.readiness.configurationGenerated)
+      assert.isTrue(plan.readiness.configurationValid)
+    }
+
+    const changed = requireSetupChoices({ ...rerunChoices, routePrefix: '/api/v2' })
+    const reconfigured = await planSetup(changed, editedState, { apply: true, timestamp: 4321 })
+    assert.deepEqual(reconfigured.differences, ['routePrefix'])
+    assert.equal(
+      reconfigured.changes.find(({ path }) => path === 'config/account_kit.ts')?.action,
+      'conflict'
+    )
+    const savedUpdate = reconfigured.changes.find(
+      ({ path }) => path === 'config/account_kit_setup.json'
+    )
+    assert.equal(savedUpdate?.action, 'update')
+    assert.deepEqual(JSON.parse(savedUpdate!.content).policy.unverifiedActions, [
+      'logout',
+      'verificationResend',
+      'passwordReset',
+    ])
   })
 
   test('updates an unedited guided config generated before origin labels', async ({ assert }) => {
