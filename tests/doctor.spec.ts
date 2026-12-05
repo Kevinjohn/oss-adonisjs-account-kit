@@ -3,7 +3,9 @@ import AccountKitDoctor from '../commands/doctor.ts'
 import { AccountKitCallbackConfiguration } from '../src/account_kit_callback_configuration.ts'
 import { createActionUrls } from '../src/action_urls.ts'
 import { defineConfig, resolveConfig } from '../src/config.ts'
-import { runDoctor, type DoctorInput } from '../src/doctor.ts'
+import { allowsPasswordlessAccountCreation, runDoctor, type DoctorInput } from '../src/doctor.ts'
+import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from '../src/errors.ts'
+import { resolveMagicLinkVerifier } from '../src/http/magic_link_session.ts'
 import { aceKernel } from './helpers/ace_kernel.ts'
 import { bootTestApp, useTestApp } from './helpers/app.ts'
 import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
@@ -32,7 +34,14 @@ test.group('account-kit:doctor', (group) => {
     assert.deepEqual(failures(checks), [])
     assert.deepEqual(
       checks.map((check) => check.name),
-      ['Config', 'Limiter', 'APP_URL', 'Package tables', 'Users table']
+      [
+        'Config',
+        'Limiter',
+        'APP_URL',
+        'Package tables',
+        'Users table',
+        ...(testEngine === 'mysql' ? ['MySQL time zone'] : []),
+      ]
     )
   })
 
@@ -323,7 +332,7 @@ test.group('account-kit:doctor', (group) => {
       }
       const open = resolveConfig(makeConfig({ ...options, enabled: [...options.enabled] }))
       assert.deepEqual(failures(await runDoctor(input({ config: open }))), [
-        'Users table: users.password must allow NULL for social registration',
+        'Users table: users.password must allow NULL for passwordless accounts',
       ])
       const closed = resolveConfig(
         makeConfig({
@@ -340,6 +349,215 @@ test.group('account-kit:doctor', (group) => {
     } finally {
       await resetSchema(kit)
     }
+  })
+
+  test('email-first signup requires a nullable password unless closed or confirm-only', async ({
+    assert,
+  }) => {
+    try {
+      await kit.db.connection().schema.alterTable('users', (table) => {
+        table.string('password').notNullable().alter()
+      })
+      const users = makeUsersAdapter(kit.db, kit.hash)
+      const openSetPassword = resolveConfig(
+        makeConfig({
+          users,
+          enabled: ['registration', 'emailVerification'],
+          registration: { availability: 'open' },
+          emailVerification: { completionMode: 'set-password' },
+        })
+      )
+      assert.isTrue(allowsPasswordlessAccountCreation(openSetPassword))
+      assert.deepEqual(failures(await runDoctor(input({ config: openSetPassword }))), [
+        'Users table: users.password must allow NULL for passwordless accounts',
+      ])
+
+      const applicationSetPassword = resolveConfig(
+        makeConfig({
+          users,
+          enabled: ['registration', 'emailVerification'],
+          registration: { availability: 'application' },
+          emailVerification: { completionMode: 'set-password' },
+        })
+      )
+      assert.isTrue(allowsPasswordlessAccountCreation(applicationSetPassword))
+      assert.deepEqual(failures(await runDoctor(input({ config: applicationSetPassword }))), [
+        'Users table: users.password must allow NULL for passwordless accounts',
+      ])
+
+      const closed = resolveConfig(
+        makeConfig({
+          users,
+          enabled: ['registration', 'emailVerification'],
+          registration: { availability: 'closed' },
+          emailVerification: { completionMode: 'set-password' },
+        })
+      )
+      assert.isFalse(allowsPasswordlessAccountCreation(closed))
+      assert.deepEqual(failures(await runDoctor(input({ config: closed }))), [])
+
+      const confirmOnly = resolveConfig(
+        makeConfig({
+          users,
+          enabled: ['registration', 'emailVerification'],
+          registration: { availability: 'open' },
+          emailVerification: { completionMode: 'confirm-only' },
+        })
+      )
+      assert.isFalse(allowsPasswordlessAccountCreation(confirmOnly))
+      assert.deepEqual(failures(await runDoctor(input({ config: confirmOnly }))), [])
+    } finally {
+      await resetSchema(kit)
+    }
+  })
+
+  test('checks MySQL session time zone resolves to UTC', async ({ assert }) => {
+    function mysqlDbWithZone(sessionZone: string, systemZone: string) {
+      return new Proxy(kit.db, {
+        get(target, property, receiver) {
+          if (property !== 'connection') return Reflect.get(target, property, receiver)
+          return () => {
+            const connection = target.connection()
+            return new Proxy(connection, {
+              get(connTarget, connProp, connReceiver) {
+                if (connProp === 'dialect') return { ...connTarget.dialect, name: 'mysql' }
+                if (connProp === 'rawQuery') {
+                  return (sql: string) => {
+                    if (sql.includes('@@session.time_zone'))
+                      return Promise.resolve([[{ sessionZone, systemZone }], []])
+                    return connTarget.rawQuery(sql)
+                  }
+                }
+                return Reflect.get(connTarget, connProp, connReceiver)
+              },
+            })
+          }
+        },
+      })
+    }
+
+    for (const [sessionZone, systemZone] of [
+      ['+00:00', 'EDT'],
+      ['UTC', 'EDT'],
+      ['Z', 'EDT'],
+      ['Etc/UTC', 'EDT'],
+      ['SYSTEM', 'UTC'],
+      ['SYSTEM', 'Etc/UTC'],
+    ] as const) {
+      const checks = await runDoctor(input({ db: mysqlDbWithZone(sessionZone, systemZone) }))
+      assert.deepEqual(failures(checks), [], `${sessionZone} / ${systemZone}`)
+      assert.isTrue(checks.some((check) => check.name === 'MySQL time zone' && check.ok))
+    }
+
+    for (const [sessionZone, systemZone, expected] of [
+      ['+02:00', 'UTC', '+02:00'],
+      ['America/New_York', 'UTC', 'America/New_York'],
+      ['SYSTEM', 'America/New_York', 'SYSTEM (America/New_York)'],
+      ['SYSTEM', 'BST', 'SYSTEM (BST)'],
+    ] as const) {
+      const checks = await runDoctor(input({ db: mysqlDbWithZone(sessionZone, systemZone) }))
+      assert.deepEqual(failures(checks), [
+        `MySQL time zone: session time_zone is ${expected}, expected UTC (+00:00)`,
+      ])
+    }
+  })
+
+  test('diagnoses an encryption driver without blindIndex for managed session magic links', async ({
+    assert,
+  }) => {
+    const magicLinkConfig = resolveConfig(
+      makeConfig({
+        users: makeUsersAdapter(kit.db, kit.hash),
+        enabled: ['magicLinkLogin'],
+        authentication: { strategy: 'session', guard: 'web' },
+      })
+    )
+    const failingEncryption = {
+      blindIndex() {
+        throw new Error('blindIndex is not supported by the legacy driver')
+      },
+    }
+    const workingEncryption = {
+      blindIndex: () => 'a'.repeat(64),
+    }
+
+    const failed = await runDoctor(
+      input({
+        config: magicLinkConfig,
+        managedSessionMagicLink: true,
+        encryption: failingEncryption,
+      })
+    )
+    assert.deepEqual(failures(failed), [
+      'Encryption: encryption driver does not support blindIndex required by managed session magic links',
+    ])
+
+    const passed = await runDoctor(
+      input({
+        config: magicLinkConfig,
+        managedSessionMagicLink: true,
+        encryption: workingEncryption,
+      })
+    )
+    assert.deepEqual(failures(passed), [])
+    assert.isTrue(passed.some((check) => check.name === 'Encryption' && check.ok))
+
+    // Not checked when managed session magic-link routes are not registered.
+    const unmounted = await runDoctor(
+      input({
+        config: magicLinkConfig,
+        managedSessionMagicLink: false,
+        encryption: failingEncryption,
+      })
+    )
+    assert.deepEqual(failures(unmounted), [])
+
+    // Request path turns the driver error into E_ACCOUNT_KIT_INVALID_CONFIGURATION('encryption', ...).
+    const context = {
+      containerResolver: {
+        make: async () => failingEncryption,
+      },
+    } as unknown as Parameters<typeof resolveMagicLinkVerifier>[0]
+    const session = {
+      sessionId: 'session-id-1',
+      get: () => undefined,
+      put: () => {},
+      forget: () => {},
+    } as unknown as Parameters<typeof resolveMagicLinkVerifier>[1]
+    try {
+      await resolveMagicLinkVerifier(context, session)
+      assert.fail('Expected resolveMagicLinkVerifier to throw')
+    } catch (error) {
+      assert.instanceOf(error, E_ACCOUNT_KIT_INVALID_CONFIGURATION)
+      assert.equal(
+        (error as InstanceType<typeof E_ACCOUNT_KIT_INVALID_CONFIGURATION>).field,
+        'encryption'
+      )
+      assert.match((error as Error).message, /blindIndex/)
+    }
+  })
+
+  test('flags a per-process memory limiter store in production only', async ({ assert }) => {
+    assert.deepEqual(
+      failures(await runDoctor(input({ environment: 'production', limiterStore: 'memory' }))),
+      ['Limiter: per-process memory store is not shared across production instances or restarts']
+    )
+    assert.deepEqual(
+      failures(
+        await runDoctor(
+          input({
+            environment: 'development',
+            appUrl: 'http://localhost:3333',
+            limiterStore: 'memory',
+          })
+        )
+      ),
+      []
+    )
+    assert.deepEqual(
+      failures(await runDoctor(input({ environment: 'production', limiterStore: 'database' }))),
+      []
+    )
   })
 
   test('reports user metadata that cannot be resolved', async ({ assert }) => {
@@ -491,7 +709,7 @@ test.group('account-kit:doctor', (group) => {
       appUrl = 'http://localhost:3333'
       const passing = await kernel.exec('account-kit:doctor', appUrl ? [`--app-url=${appUrl}`] : [])
       assert.equal(passing.exitCode, 0)
-      assert.lengthOf(successes, 5)
+      assert.lengthOf(successes, testEngine === 'mysql' ? 6 : 5)
       assert.deepEqual(errors, [])
       assert.isTrue(
         infos.some((message) =>
@@ -525,7 +743,42 @@ for (const environment of ['development', 'production'] as const) {
         else process.env.NODE_ENV = previous
       }
     })
-    const kit = useTestApp(group, { accountKitProvider: 'source' })
+    const kit = useTestApp(group, {
+      accountKitProvider: 'source',
+      limiterStore: environment === 'production' ? 'database' : 'memory',
+    })
+
+    if (environment === 'production') {
+      test('the Ace command fails in production when @adonisjs/limiter uses the memory store', async ({
+        assert,
+      }) => {
+        const app = await bootTestApp({ accountKitProvider: 'source', limiterStore: 'memory' })
+        try {
+          app.app.config.set(
+            'account_kit',
+            defineConfig(makeConfig({ users: makeUsersAdapter(app.db, app.hash) }))
+          )
+          const { kernel } = aceKernel(app, [AccountKitDoctor])
+          const errors: string[] = []
+          kernel.ui.logger.error = (message) => {
+            errors.push(String(message))
+          }
+          const command = await kernel.exec('account-kit:doctor', [
+            '--app-url=https://example.test',
+          ])
+          assert.equal(command.exitCode, 1)
+          assert.isTrue(
+            errors.some((message) =>
+              message.includes(
+                'Limiter: per-process memory store is not shared across production instances or restarts'
+              )
+            )
+          )
+        } finally {
+          await app.close()
+        }
+      })
+    }
 
     test('the Ace command checks the effective backend origin when action URLs configure it', async ({
       assert,

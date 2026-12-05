@@ -223,6 +223,9 @@ function combineFailures(primary: unknown, cleanup: unknown[], failed = true): u
 /**
  * Timestamps are written as UTC wall time; mysql2's default `timezone: 'local'` would read them
  * back shifted by the host's offset and push credential revisions forward on every change.
+ *
+ * This checks only mysql2's client `timezone` option, not the MySQL server session `time_zone`;
+ * `account-kit:doctor` verifies that `@@session.time_zone` resolves to UTC (`+00:00`).
  */
 function requireUtcMysqlClient(db: Database, connectionName: string): void {
   const config = db.manager.get(connectionName)?.config

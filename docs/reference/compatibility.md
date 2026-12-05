@@ -76,6 +76,8 @@ lists each invariant and its regression tests.
   ```
 
   Without `timezone: 'Z'` (or `'+00:00'`), every Account Kit operation throws before it starts.
+  Runtime transactions check only the `mysql2` client `timezone` option; `node ace account-kit:doctor`
+  also checks that the MySQL session `time_zone` resolves to UTC.
 
 - Account Kit writes and compares timestamps as UTC `yyyy-MM-dd HH:mm:ss.SSS`, because MySQL
   rejects ISO 8601 values with a `Z` offset. `credentials_changed_at` keeps milliseconds so two

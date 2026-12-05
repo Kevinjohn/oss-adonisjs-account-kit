@@ -9,6 +9,8 @@
 
 ### Changed
 
+- `account-kit:doctor` now fails (exits 1) when `users.password` is `NOT NULL` and email-first signup (`registration` and `emailVerification` in `'set-password'` mode with registration not `'closed'`) is enabled, not only when social registration is enabled.
+- `account-kit:doctor` now checks that the MySQL session `time_zone` resolves to UTC, probes `encryption.blindIndex` when managed session magic-link routes are registered (and `resolveMagicLinkVerifier` reports driver failures as `E_ACCOUNT_KIT_INVALID_CONFIGURATION` for `encryption`), and fails in production when `@adonisjs/limiter` uses the per-process memory store. `account-kit:setup --production` reports an action for a memory limiter store.
 - `account-kit:setup` reports an origin variable with the same reason the application gives when it rejects that origin at boot.
 - A rejected configured origin now names the reason (not an absolute URL, not HTTP(S), credentials, a query, a fragment or a missing host name) without repeating the configured value. Boot, `account-kit:doctor`, notification readiness and `account-kit:setup` share these messages.
 - `account-kit:setup` reports an action when `'confirm-only'` email verification is chosen with reachable registration and without `passwordReset`, the recovery the security guide relies on in that mode.
