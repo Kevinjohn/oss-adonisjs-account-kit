@@ -13,7 +13,7 @@ This release adds confirm-only email verification and passwordless email-first s
 - **Error contract changes.** `authentication.changeRestriction` throws `E_ACCOUNT_KIT_USER_NOT_FOUND` (404) for an unknown user; `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` reports the code `E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED`; `E_ACCOUNT_KIT_CAPABILITY_DISABLED` no longer extends `E_ACCOUNT_KIT`.
 - **Stricter boot.** The application refuses to boot when `createActionUrls` lacks a destination an enabled capability needs, or when `authentication.canAccess` is present but `undefined`.
 - **Idle expiry applies to existing sign-ins.** With `sessionManagement.idleExpiry` set, browser sign-ins idle longer than the limit end on upgrade.
-- **Re-run `node ace account-kit:setup`** with your saved choices so setup-owned files get ownership markers and the updated `config/session.ts` guard, then run `node ace account-kit:doctor`, which now fails on more unsafe configurations.
+- **Re-run setup.** Preview with `node ace account-kit:setup`, then write with `node ace account-kit:setup --apply` so setup-owned files get ownership markers and the updated `config/session.ts` guard. Then run `node ace account-kit:doctor`, which now fails on more unsafe configurations.
 
 ### Added
 
