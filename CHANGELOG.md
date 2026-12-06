@@ -2,14 +2,24 @@
 
 ## Unreleased
 
-### Documentation
+## 0.17.0 - 2026-12-06
 
-- Updated the proof transport, OpenAPI and notification capture stories against the merged handlers and verified their links and changed diagrams.
+This release adds confirm-only email verification and passwordless email-first signup, takes one-time proof tokens out of URL paths, and closes a broad audit of sessions, transactions, setup and the managed HTTP layer.
 
-- Reconciled the Account Kit catalogue to source at `8b0bf003`, covering current tracked-session expiry, setup-owned file compatibility, and token-ID ownership; corrected setup environment-resolution guidance and verified affected references, flows and the documentation build.
+### Upgrading from 0.16.0
+
+- **Managed proof routes moved.** Every managed one-time proof endpoint is now `POST .../inspect` plus `POST .../complete` (or `.../accept`) with `{ token }` in the JSON body. Update front ends that call `GET/POST .../:token`.
+- **Action links use a fragment.** `createActionUrls` now builds `<destination>#token=<token>`. Read the token from `location.hash`, or set `tokenPlacement: 'path'` for server-rendered landing routes.
+- **Error contract changes.** `authentication.changeRestriction` throws `E_ACCOUNT_KIT_USER_NOT_FOUND` (404) for an unknown user; `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` reports the code `E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED`; `E_ACCOUNT_KIT_CAPABILITY_DISABLED` no longer extends `E_ACCOUNT_KIT`.
+- **Stricter boot.** The application refuses to boot when `createActionUrls` lacks a destination an enabled capability needs, or when `authentication.canAccess` is present but `undefined`.
+- **Idle expiry applies to existing sign-ins.** With `sessionManagement.idleExpiry` set, browser sign-ins idle longer than the limit end on upgrade.
+- **Re-run setup.** Preview with `node ace account-kit:setup`, then write with `node ace account-kit:setup --apply` so setup-owned files get ownership markers and the updated `config/session.ts` guard. Then run `node ace account-kit:doctor`, which now fails on more unsafe configurations.
 
 ### Added
 
+- Add `emailVerification.completionMode` (`'set-password' | 'confirm-only'`, default `'set-password'`) and the `EmailVerificationCompletionMode` type. In `'confirm-only'` mode, completing email verification confirms the address, matches pending invitations and emits `verification.completed` without changing the password or revoking sessions; supplying a password is rejected with `E_ACCOUNT_KIT_INVALID_INPUT` without consuming the token.
+- Allow passwordless email-first signup: in the default `'set-password'` mode, `registration.register(...)` and managed `auth.signup` (with a custom `extensions.registration.validate`) accept an omitted `password`, create an inactive account and answer `{ registered: true, authenticated: false }`; the password is set on verification.
+- `account-kit:setup` asks for the email verification completion mode when `emailVerification` is selected, saves it as `policy.emailVerificationCompletionMode`, and writes it to the generated `config/account_kit.ts`.
 - Add `maintenance.pruneWithStatus(input)` returning `{ counts, scans }` so scheduled jobs can detect capped (`partial` or `unvisited`) or `missing` table scans without going through the Ace command.
 - Add expired access-token pruning to `maintenance.prune`, `maintenance.pruneWithStatus` and `account-kit:prune` when `authentication.strategy` is `'access_tokens'`, scoped to `authentication.tokenTable` and `authentication.tokenType` and reported under `PruneCounts.accessTokens`.
 - Add tri-state `--keep-magic-link-login` / `--no-keep-magic-link-login` to `account-kit:retirement-impact` (defaults to the password-login policy when omitted). `account-kit:setup` now passes it from the selected features, exposes `currentMagicLinkLogin` on `SetupPlan['retirementImpact']`, and blocks magic-link retirement on `magicLinkLogin.retirement` when active passwordless accounts would lose their only sign-in method or without `--retirement-maintenance-window`.
@@ -18,6 +28,8 @@
 
 ### Changed
 
+- The account activation email adds "If you did not create this account, you can ignore this message."
+- `account-kit:setup` no longer prompts for allowed actions before verification. `policy.unverifiedActions` is deprecated; setup accepts any valid subset and saves all three actions.
 - **Breaking:** Move all ten managed one-time proof endpoints (`passwordReset`, `magicLinkLogin`, `emailVerification`, `invitations`, `emailChange`) from `GET/POST .../:token` to `POST .../inspect` and `POST .../complete` (or `POST .../accept`), reading `{ token }` strictly from `request.body()` so bearer proofs never appear in URL paths or query strings (OWASP ASVS V14.2.1). Sibling proof and sensitive-account managed handlers (`auth.oauth.confirmation`, `auth.oauth.registration`, `auth.oauth.token`, `account.socialProof.password`, `account.socialIdentities.unlink`, `account.data.export`, `account.delete`) also validate strictly against `request.body()`. Read-only `*.inspect` routes remain excluded from `202 { committed: true }`, and confirm-only `auth.emailVerification.complete` now requires `{ token }` in its JSON body.
 - **Breaking:** `createActionUrls` now defaults to placing one-time tokens in the URL fragment (`<destination>#token=<token>`) via `tokenPlacement?: 'fragment' | 'path'` (default `'fragment'`). Server-rendered landing routes that cannot read fragments may opt into `tokenPlacement: 'path'`. `captureNotifications().tokenFor(...)` reads `#token=...` fragments before query/path fallbacks.
 - Normalise `NODE_ENV` case-insensitively in the generated `config/session.ts` memory-store guard so `'prod'` and `'production'` (matching AdonisJS `app.nodeEnvironment`) both reject the memory store. Setup still recognises unedited, unmarked wrappers from 0.16.0 and earlier and updates them to the new guard with an ownership marker.
@@ -86,6 +98,11 @@
 - Log a provider failure behind the managed social callback's generic 400 `E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID` as a `provider_failed` warning with its `failure` category. The response stays generic.
 - End the caller's browser session after a managed social unlink commits, as account deletion and revoke-all do. A denial before the commit keeps the session.
 - Snapshot the managed route descriptors and options when `ManagedRoutes.register` runs. Changing a returned route or the options object afterwards no longer changes proof headers, throttling, access checks or extensions. Extension records that are class instances are kept as they are.
+
+### Documentation
+
+- Updated the proof transport, OpenAPI and notification capture stories against the merged handlers and verified their links and changed diagrams.
+- Reconciled the Account Kit catalogue to source at `8b0bf003`, covering current tracked-session expiry, setup-owned file compatibility, and token-ID ownership; corrected setup environment-resolution guidance and verified affected references, flows and the documentation build.
 
 ## 0.16.0 - 2026-12-02
 
