@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.17.1 - 2026-12-07
+
+- Development only: test scripts set their environment variables with a plain shell prefix, and the
+  `cross-env` dev dependency is removed. The published package is unchanged.
+
 ## 0.17.0 - 2026-12-06
 
 This release adds confirm-only email verification and passwordless email-first signup, takes one-time proof tokens out of URL paths, and closes a broad audit of sessions, transactions, setup and the managed HTTP layer.
