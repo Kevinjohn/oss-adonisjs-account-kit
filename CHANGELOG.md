@@ -4,11 +4,11 @@
 
 ## 0.17.2 - 2026-12-07
 
-This release supersedes the unpublished 0.17.1 preparation and carries forward its development-only script and build changes.
+This patch updates the development toolchain after published `0.17.1`. See the [v0.17.1 to v0.17.2 comparison](https://github.com/Kevinjohn/oss-adonisjs-account-kit/compare/v0.17.1...v0.17.2).
 
 ### Changed
 
-- Align the development dependency ranges to tsdown `^0.23.7` and ts-exec `^1.5.2` (the lockfile resolves tsdown 0.23.8). The release includes the earlier switch from copyfiles to tsdown's native template copying and removes cross-env from development scripts.
+- Update the development dependency ranges from tsdown `^0.23.4` to `^0.23.7` and ts-exec `^1.5.1` to `^1.5.2` (the lockfile resolves tsdown 0.23.8 and updates its build toolchain). The package version and README release links now target `0.17.2`; runtime source and published peer ranges are unchanged.
 
 ## 0.17.1 - 2026-12-07
 
