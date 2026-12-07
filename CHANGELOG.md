@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.17.2 - 2026-12-07
+
+This release supersedes the unpublished 0.17.1 preparation and carries forward its development-only script and build changes.
+
+### Changed
+
+- Align the development dependency ranges to tsdown `^0.23.7` and ts-exec `^1.5.2` (the lockfile resolves tsdown 0.23.8). The release includes the earlier switch from copyfiles to tsdown's native template copying and removes cross-env from development scripts.
+
 ## 0.17.1 - 2026-12-07
 
 - Development only: test scripts set their environment variables with a plain shell prefix, and the
