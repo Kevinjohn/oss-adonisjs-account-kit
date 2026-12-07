@@ -13,7 +13,9 @@ This release supersedes the unpublished 0.17.1 preparation and carries forward i
 ## 0.17.1 - 2026-12-07
 
 - Development only: test scripts set their environment variables with a plain shell prefix, and the
-  `cross-env` dev dependency is removed. The published package is unchanged.
+  `cross-env` dev dependency is removed. The build copies the stub templates with the `tsdown`
+  `copy` option, and the `copyfiles` dev dependency is removed. The published package is
+  unchanged.
 
 ## 0.17.0 - 2026-12-06
 
