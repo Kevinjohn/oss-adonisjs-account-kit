@@ -40,17 +40,15 @@ if (existsSync(completionMarker) && readFileSync(completionMarker, 'utf8') === d
   console.error('[prepare] build/ present, nothing to compile')
 } else {
   rmSync(completionMarker, { force: true })
-  // Pre and post scripts are off: lint stays a check, and templates are copied explicitly.
-  for (const script of ['compile', 'copy:templates']) {
-    console.error(`[prepare] pnpm ${script}`)
-    const result = spawnSync('pnpm', ['--config.enable-pre-post-scripts=false', 'run', script], {
-      cwd: root,
-      stdio: ['ignore', process.stderr, 'inherit'],
-    })
-    // pnpm missing from PATH (an npm or yarn install) leaves no exit status; say why.
-    if (result.error) console.error(`[prepare] ${result.error.message}`)
-    if (result.status !== 0) process.exit(result.status ?? 1)
-  }
+  // Pre and post scripts are off, so lint stays a check. Compile also copies the templates.
+  console.error('[prepare] pnpm compile')
+  const result = spawnSync('pnpm', ['--config.enable-pre-post-scripts=false', 'run', 'compile'], {
+    cwd: root,
+    stdio: ['ignore', process.stderr, 'inherit'],
+  })
+  // pnpm missing from PATH (an npm or yarn install) leaves no exit status; say why.
+  if (result.error) console.error(`[prepare] ${result.error.message}`)
+  if (result.status !== 0) process.exit(result.status ?? 1)
 
   writeFileSync(completionMarker, digest)
 }

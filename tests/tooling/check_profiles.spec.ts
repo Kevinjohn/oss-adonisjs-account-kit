@@ -36,7 +36,7 @@ function coveredScripts(): Set<string> {
 
 test('the check profiles cover every pnpm script the CI workflows run', ({ assert }) => {
   const covered = coveredScripts()
-  assert.includeMembers([...covered], ['compile', 'copy:templates'], 'build covers its steps')
+  assert.includeMembers([...covered], ['compile'], 'build covers its steps')
   const ignored = new Set(['install', 'dlx', 'add', 'list', 'update', 'pack', 'exec', '--dir'])
   // `check:changed` orchestrates profile scripts; the next test proves every command it plans.
   ignored.add('check:changed')

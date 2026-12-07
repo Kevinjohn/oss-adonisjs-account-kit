@@ -33,7 +33,7 @@ test.group('prepare', () => {
     assert.match(result.stderr, /\[prepare\] spawnSync pnpm ENOENT/)
   })
 
-  test('rebuilds a partial build and skips only after both build steps complete', ({ cleanup }) => {
+  test('rebuilds a partial build and skips only after compile completes', ({ cleanup }) => {
     const root = mkdtempSync(join(tmpdir(), 'prepare-'))
     cleanup(() => rmSync(root, { recursive: true, force: true }))
     mkdirSync(join(root, 'bin'))
@@ -50,11 +50,11 @@ test.group('prepare', () => {
     const pnpm = join(root, 'bin-tools', 'pnpm')
     writeFileSync(
       pnpm,
-      '#!/bin/sh\nprintf "%s\\n" "$*" >> "$PREPARE_CALLS"\nif [ "$3" = copy:templates ]; then exit "$PREPARE_TEMPLATE_EXIT"; fi\n'
+      '#!/bin/sh\nprintf "%s\\n" "$*" >> "$PREPARE_CALLS"\nif [ "$3" = compile ]; then exit "$PREPARE_COMPILE_EXIT"; fi\n'
     )
     chmodSync(pnpm, 0o755)
 
-    const runPrepare = (templateExit = 0) =>
+    const runPrepare = (compileExit = 0) =>
       spawnSync(
         process.execPath,
         ['--import', import.meta.resolve('@poppinss/ts-exec'), join(root, 'bin', 'prepare.ts')],
@@ -64,7 +64,7 @@ test.group('prepare', () => {
             ...process.env,
             PATH: join(root, 'bin-tools'),
             PREPARE_CALLS: calls,
-            PREPARE_TEMPLATE_EXIT: String(templateExit),
+            PREPARE_COMPILE_EXIT: String(compileExit),
           },
         }
       )
@@ -73,30 +73,29 @@ test.group('prepare', () => {
     assert.equal(firstRun.status, 0, firstRun.stderr)
     assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), [
       '--config.enable-pre-post-scripts=false run compile',
-      '--config.enable-pre-post-scripts=false run copy:templates',
     ])
     assert.equal(existsSync(join(root, 'build', '.prepare-complete')), true)
 
     const secondRun = runPrepare()
     assert.equal(secondRun.status, 0, secondRun.stderr)
     assert.match(secondRun.stderr, /build\/ present, nothing to compile/)
-    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 2)
+    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 1)
 
     // Detect a same-length edit to the source.
     writeFileSync(join(root, 'src', 'service.ts'), 'export const value = 2')
     const changedSource = runPrepare()
     assert.equal(changedSource.status, 0, changedSource.stderr)
-    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 4)
+    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 2)
 
     rmSync(join(root, 'stubs', 'account.stub'))
     const removedTemplate = runPrepare()
     assert.equal(removedTemplate.status, 0, removedTemplate.stderr)
-    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 6)
+    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 3)
 
     writeFileSync(join(root, 'build', '.prepare-complete'), '')
     const legacy = runPrepare()
     assert.equal(legacy.status, 0, legacy.stderr)
-    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 8)
+    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 4)
 
     writeFileSync(join(root, 'stubs', 'account.stub'), 'Updated template')
     const failed = runPrepare(7)
@@ -104,6 +103,6 @@ test.group('prepare', () => {
     assert.equal(existsSync(join(root, 'build', '.prepare-complete')), false)
     const recovered = runPrepare()
     assert.equal(recovered.status, 0, recovered.stderr)
-    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 12)
+    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 6)
   })
 })
