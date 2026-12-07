@@ -44,9 +44,8 @@ The same rules as `CONTRIBUTING.md`; every change follows them.
 - `pnpm test:recipe` checks the API password-reset recipe against the API example.
 - `pnpm check:changed` runs checks for files changed from the selected base.
 - `pnpm precompile` runs lint before compilation.
-- `pnpm compile` compiles JavaScript and type declarations.
-- `pnpm postcompile` copies templates into `build/`.
-- `pnpm copy:templates` copies the stub templates into `build/`; `postcompile` runs it.
+- `pnpm compile` compiles JavaScript and type declarations, and copies the stub templates into
+  `build/`.
 - `pnpm build` runs the package compilation scripts.
 - `pnpm prepare` runs on install and reuses a completed build only when its source and template
   digest matches, so a git commit pin installs a current build.

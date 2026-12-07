@@ -68,14 +68,12 @@
     "check": "node --import=@poppinss/ts-exec --enable-source-maps bin/check.ts",
     "precompile": "pnpm lint",
     "compile": "tsdown && tsc --emitDeclarationOnly --declaration && adonis-kit index build/commands",
-    "postcompile": "pnpm copy:templates",
     "build": "pnpm compile",
     "release": "bash bin/release_check.sh",
     "prepare": "node --import=@poppinss/ts-exec bin/prepare.ts",
     "docs:api": "typedoc",
     "docs:dev": "pnpm docs:api && vitepress dev docs",
     "docs:build": "pnpm docs:api && vitepress build docs",
-    "copy:templates": "copyfiles --error --up=1 \"stubs/**/*.stub\" build",
     "demos": "node --import=@poppinss/ts-exec bin/demos/create_app.ts tmp/demo-app && node --import=@poppinss/ts-exec bin/demos/record.ts tmp/demo-app tmp/demo-casts && node --import=@poppinss/ts-exec bin/demos/render.ts tmp/demo-casts docs/assets/demos",
     "demos:setup": "node --import=@poppinss/ts-exec bin/demos/create_setup_app.ts tmp/setup-demo-app && node --import=@poppinss/ts-exec bin/demos/record_setup.ts tmp/setup-demo-app tmp/setup-demo-casts && node --import=@poppinss/ts-exec bin/demos/render.ts tmp/setup-demo-casts docs/assets/demos",
     "test:built-setup": "TEST_BUILT_SETUP=1 pnpm quick:test --files=setup_command.spec.ts",
@@ -126,7 +124,6 @@
     "ajv-formats": "^3.0.1",
     "better-sqlite3": "^13.0.0",
     "c8": "^12.0.0",
-    "copyfiles": "^2.4.1",
     "drizzle-orm": "0.45.4",
     "eslint": "^10.16.0",
     "luxon": "^3.0.0",
@@ -216,7 +213,14 @@
     "dts": false,
     "treeshake": false,
     "sourcemaps": false,
-    "target": "esnext"
+    "target": "esnext",
+    "copy": [
+      {
+        "from": "stubs/**/*.stub",
+        "to": "build",
+        "flatten": false
+      }
+    ]
   },
   "c8": {
     "reporter": [

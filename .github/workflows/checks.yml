@@ -110,8 +110,6 @@ jobs:
       - if: matrix.database == 'better-sqlite3'
         run: pnpm --config.enable-pre-post-scripts=false compile
       - if: matrix.database == 'better-sqlite3'
-        run: pnpm copy:templates
-      - if: matrix.database == 'better-sqlite3'
         run: pnpm test:built-exports
       - if: matrix.database == 'better-sqlite3'
         run: pnpm test:built-setup
