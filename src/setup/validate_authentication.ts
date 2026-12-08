@@ -39,6 +39,7 @@ export function addAuthenticationDiagnostics(
       'Account deletion sends a confirmation email; also select an email service such as passwordReset'
     )
   if (!choices.authentication) return
+  const importedProvider = state.guardImportedProviders.includes(choices.authentication.guard)
   if (!state.guards.includes(choices.authentication.guard))
     addSetupDiagnostic(
       diagnostics,
@@ -49,7 +50,17 @@ export function addAuthenticationDiagnostics(
     addSetupDiagnostic(
       diagnostics,
       'authentication.guard',
-      'Selected guard must use the matching conventional sessionGuard or tokensGuard driver'
+      'Selected guard must use the matching sessionGuard, accountKitSessionGuard or tokensGuard driver'
+    )
+  else if (importedProvider)
+    // Setup reads config/auth.ts alone, so an imported provider's model is checked by hand.
+    addSetupDiagnostic(
+      diagnostics,
+      'authentication.guard',
+      choices.authentication.strategy === 'access_tokens'
+        ? `Selected guard imports its user provider; verify it loads ${choices.user.model} with the model accessTokens provider`
+        : `Selected guard imports its user provider; verify it loads ${choices.user.model}`,
+      'action'
     )
   else if (state.guardModels[choices.authentication.guard] !== choices.user.model)
     addSetupDiagnostic(
@@ -59,6 +70,7 @@ export function addAuthenticationDiagnostics(
     )
   if (
     choices.authentication.strategy === 'access_tokens' &&
+    !importedProvider &&
     state.guardTokenProviders[choices.authentication.guard] !== 'accessTokens'
   )
     addSetupDiagnostic(

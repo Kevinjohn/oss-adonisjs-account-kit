@@ -48,7 +48,8 @@
     "./define_commands": "./build/src/define_commands.js",
     "./auth": "./build/src/auth/main.js",
     "./middleware/managed_account": "./build/src/http/managed_account_middleware.js",
-    "./middleware/proof_headers": "./build/src/http/managed_proof_headers_middleware.js"
+    "./middleware/proof_headers": "./build/src/http/managed_proof_headers_middleware.js",
+    "./middleware/stale_browser_session": "./build/src/http/stale_browser_session_middleware.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -198,7 +199,8 @@
       "./commands/reset_link.ts",
       "./commands/openapi.ts",
       "./src/http/managed_account_middleware.ts",
-      "./src/http/managed_proof_headers_middleware.ts"
+      "./src/http/managed_proof_headers_middleware.ts",
+      "./src/http/stale_browser_session_middleware.ts"
     ],
     "deps": {
       "neverBundle": [

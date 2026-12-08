@@ -44,6 +44,7 @@ export async function prerequisiteFixture() {
     guardStrategies: { web: 'session' },
     guardModels: { web: '#models/user' },
     guardTokenProviders: {},
+    guardImportedProviders: [],
     installedVersions: { ...versions },
     installedPackages: Object.keys(versions),
     database: 'sqlite',
