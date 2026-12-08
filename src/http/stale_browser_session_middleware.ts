@@ -11,7 +11,9 @@ type AuthContext = HttpContext & { auth?: { use(name: string): unknown } }
 /**
  * Ends the browser session when the configured `accountKitSessionGuard` rejects its sign-in, so a
  * revoked, expired or replaced sign-in does not stay in the cookie. Mount it with `router.use`
- * after `initialize_auth_middleware`; Account Kit does not register it.
+ * after `initialize_auth_middleware`; Account Kit does not register it. Every request with a
+ * signed-in session runs `guard.check()`, which on SQLite takes the writer lock, as
+ * `authenticate()` does; later auth checks on the same request reuse that verdict.
  *
  * @example
  * ```ts
