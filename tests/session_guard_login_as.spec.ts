@@ -1,22 +1,14 @@
-import { randomUUID } from 'node:crypto'
-import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import AuthProvider from '@adonisjs/auth/auth_provider'
 import { authApiClient } from '@adonisjs/auth/plugins/api_client'
-import { defineConfig as defineAuthConfig, symbols, type Authenticator } from '@adonisjs/auth'
-import { configProvider } from '@adonisjs/core'
-import { CookieClient } from '@adonisjs/core/http'
-import { defineConfig as defineSessionConfig } from '@adonisjs/session'
-import type { ResolvedSessionConfig, SessionData } from '@adonisjs/session/types'
-import SessionProvider from '@adonisjs/session/session_provider'
+import { symbols, type Authenticator } from '@adonisjs/auth'
+import type { SessionData } from '@adonisjs/session/types'
 import { ApiClient, ApiRequest } from '@japa/api-client'
 import { test } from '@japa/runner'
 import { defineConfig } from '../src/config.ts'
-import { accountKitSessionGuard, type AccountKitSessionGuard } from '../src/auth/session_guard.ts'
-import { protectManagedSessionConfig } from '../src/http/session_store_protection.ts'
+import type { AccountKitSessionGuard } from '../src/auth/session_guard.ts'
 import type { AccountUser } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { insertUser, makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
+import { serveSessionApp } from './helpers/session_http_server.ts'
 
 declare module '@japa/api-client' {
   interface ApiRequest {
@@ -27,7 +19,7 @@ declare module '@japa/api-client' {
 // `loginAs` from `@adonisjs/auth`'s Japa plugin, through a real HTTP server, into the guard.
 test.group('accountKitSessionGuard with loginAs', (group) => {
   const kit = useTestApp(group, { accountKitProvider: 'source' })
-  let httpServer: Server | undefined
+  let closeServer = async () => {}
   let baseUrl: string
   let sessionCookie: { name: string; value: string }
   let storedSession: () => unknown
@@ -53,76 +45,40 @@ test.group('accountKitSessionGuard with loginAs', (group) => {
         })
       )
     )
-    const memorySession = defineSessionConfig({ store: 'memory', stores: {} })
-    const memoryConfig = (await configProvider.resolve<ResolvedSessionConfig>(app, memorySession))!
-    const memoryStore = memoryConfig.stores.memory(null as never, memoryConfig)
-    app.config.set(
-      'session',
-      protectManagedSessionConfig(memorySession, {
-        verifyStore: (store) => Object.getPrototypeOf(store) === Object.getPrototypeOf(memoryStore),
+    const server = await serveSessionApp(kit, provider, (router) => {
+      router.get('/me', async (ctx) => {
+        const { auth } = ctx as typeof ctx & { auth: Authenticator<never> }
+        await auth.authenticateUsing(['web'])
+        return { id: (auth.user as AccountUser).id }
       })
-    )
-    app.config.set(
-      'auth',
-      defineAuthConfig({ default: 'web', guards: { web: accountKitSessionGuard({ provider }) } })
-    )
-    new SessionProvider(app).register()
-    new AuthProvider(app).register()
-
-    const server = await app.container.make('server')
-    const router = await app.container.make('router')
-    // Specifiers in variables keep the middleware's `HttpContext` augmentations out of the
-    // type program; other specs type `ctx.session` and `ctx.auth` themselves.
-    const middleware = [
-      '@adonisjs/session/session_middleware',
-      '@adonisjs/auth/initialize_auth_middleware',
-    ]
-    server.use(middleware.map((specifier) => () => import(specifier)))
-    router.get('/me', async (ctx) => {
-      const { auth } = ctx as typeof ctx & { auth: Authenticator<never> }
-      await auth.authenticateUsing(['web'])
-      return { id: (auth.user as AccountUser).id }
+      router.post('/logout', async (ctx) => {
+        const { auth } = ctx as typeof ctx & {
+          auth: { use(name: 'web'): AccountKitSessionGuard<typeof provider> }
+        }
+        const guard = auth.use('web')
+        const current = await guard.current()
+        const accountKit = await app.container.make('account_kit.manager')
+        await accountKit.authentication.revokeCredential(guard.forRequest(), undefined, current)
+        return ctx.response.noContent()
+      })
     })
-    router.post('/logout', async (ctx) => {
-      const { auth } = ctx as typeof ctx & {
-        auth: { use(name: 'web'): AccountKitSessionGuard<typeof provider> }
-      }
-      const guard = auth.use('web')
-      const current = await guard.current()
-      const accountKit = await app.container.make('account_kit.manager')
-      await accountKit.authentication.revokeCredential(guard.forRequest(), undefined, current)
-      return ctx.response.noContent()
-    })
-    await server.boot()
-    const listening = createServer(server.handle.bind(server))
-    httpServer = listening
-    await new Promise<void>((resolve) => listening.listen(0, '127.0.0.1', resolve))
-    baseUrl = `http://127.0.0.1:${(listening.address() as AddressInfo).port}`
+    baseUrl = server.baseUrl
+    closeServer = server.close
 
     // `sessionApiClient` imports `@japa/plugin-adonisjs`, which this package does not install.
     // This `withSession` does its part for `loginAs`: store the data, send the signed cookie.
-    const sessionConfig = (await configProvider.resolve<ResolvedSessionConfig>(
-      app,
-      app.config.get('session')
-    ))!
-    const cookies = new CookieClient((await app.container.make('encryption')) as never)
     ApiRequest.macro('withSession', function (this: ApiRequest, data: SessionData) {
-      const sessionId = randomUUID()
-      const store = sessionConfig.stores[sessionConfig.store](null as never, sessionConfig)
-      store.write(sessionId, data)
-      storedSession = () => store.read(sessionId)
-      sessionCookie = {
-        name: sessionConfig.cookieName,
-        value: cookies.sign(sessionConfig.cookieName, sessionId)!,
-      }
-      return this.cookie(sessionCookie.name, sessionCookie.value)
+      const stored = server.session(data)
+      storedSession = stored.read
+      sessionCookie = { name: stored.name, value: stored.value }
+      return this.cookie(stored.name, stored.value)
     })
     await authApiClient(app)({} as never)
   })
 
   group.teardown(async () => {
     ApiClient.clearSetupHooks().clearTeardownHooks().clearRequestHandlers()
-    await new Promise((resolve) => (httpServer ? httpServer.close(resolve) : resolve(null)))
+    await closeServer()
   })
 
   test('loginAs signs in through the guard and the registry', async ({ assert }) => {

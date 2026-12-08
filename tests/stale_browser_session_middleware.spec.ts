@@ -12,6 +12,7 @@ import { useTestApp } from './helpers/app.ts'
 import { insertUser, makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
 import { fakeManagedHttp } from './helpers/managed_http_fakes.ts'
 import { protectedContext } from './helpers/protected_context.ts'
+import { serveSessionApp } from './helpers/session_http_server.ts'
 
 test.group('StaleBrowserSessionMiddleware', (group) => {
   const kit = useTestApp(group, { accountKitProvider: 'source' })
@@ -24,10 +25,6 @@ test.group('StaleBrowserSessionMiddleware', (group) => {
       })
     )
 
-  group.setup(() => {
-    kit.app.config.set('account_kit', sessionConfig({ strategy: 'session' }))
-  })
-
   const guardUser = (user: AccountUser) => ({ getId: () => user.id, getOriginal: () => user })
   const provider = {
     [symbols.PROVIDER_REAL_USER]: undefined as unknown as AccountUser,
@@ -37,6 +34,17 @@ test.group('StaleBrowserSessionMiddleware', (group) => {
       return user ? guardUser(user) : null
     },
   }
+
+  let server: Awaited<ReturnType<typeof serveSessionApp>>
+  group.setup(async () => {
+    kit.app.config.set('account_kit', sessionConfig({ strategy: 'session' }))
+    server = await serveSessionApp(kit, provider, (router) => {
+      // Mounted as the README shows: router middleware after the server's auth middleware.
+      router.use([() => import('../src/http/stale_browser_session_middleware.ts')])
+      router.get('/ping', async () => ({ ok: true }))
+    })
+    return () => server.close()
+  })
 
   /** A request whose session holds `data`, with `ctx.auth` over `guards.web`. */
   async function request(
@@ -73,8 +81,34 @@ test.group('StaleBrowserSessionMiddleware', (group) => {
     const user = await insertUser(kit, { email: 'diana.prince@example.test' })
     const { guard } = await request({})
     const { session } = await guard.authenticateAsClient(user)
-    return { user, session: session! }
+    return { user, session: session!, sessionKey: guard.sessionKeyName }
   }
+
+  /** Sends `GET /ping` through the real server with a session holding `data`. */
+  async function ping(data: Record<string, unknown>) {
+    const stored = server.session(data as never)
+    const response = await fetch(`${server.baseUrl}/ping`, {
+      headers: { cookie: `${stored.name}=${stored.value}` },
+    })
+    return { response, stored: () => stored.read() as Record<string, unknown> | null }
+  }
+
+  test('over HTTP, a stale sign-in is revoked and the request still runs', async ({ assert }) => {
+    const { user, session, sessionKey } = await signedIn()
+    const { response, stored } = await ping({ ...session, accountKitRevision: 'stale' })
+    assert.equal(response.status, 200, await response.clone().text())
+    assert.deepEqual(await response.json(), { ok: true })
+    assert.lengthOf(await sessionRows(user.id), 0)
+    assert.notProperty(stored() ?? {}, sessionKey)
+  })
+
+  test('over HTTP, a live sign-in is kept', async ({ assert }) => {
+    const { user, session, sessionKey } = await signedIn()
+    const { response, stored } = await ping(session)
+    assert.equal(response.status, 200, await response.clone().text())
+    assert.lengthOf(await sessionRows(user.id), 1)
+    assert.propertyVal(stored() ?? {}, sessionKey, session[sessionKey])
+  })
 
   function trackNext() {
     const calls = { count: 0 }
@@ -118,7 +152,7 @@ test.group('StaleBrowserSessionMiddleware', (group) => {
     assert.equal(calls.count, 1)
   })
 
-  test('a guard other than accountKitSessionGuard is refused', async ({ assert, cleanup }) => {
+  test('a stock sessionGuard is refused', async ({ assert }) => {
     const { calls, next } = trackNext()
     const stock = await request(
       {},
@@ -129,6 +163,11 @@ test.group('StaleBrowserSessionMiddleware', (group) => {
       RuntimeException,
       /accountKitSessionGuard/
     )
+    assert.equal(calls.count, 0)
+  })
+
+  test('a request without initialize_auth_middleware is refused', async ({ assert }) => {
+    const { calls, next } = trackNext()
     const withoutAuth = await request({})
     Object.assign(withoutAuth.ctx, { auth: undefined })
     await assert.rejects(
@@ -136,6 +175,11 @@ test.group('StaleBrowserSessionMiddleware', (group) => {
       RuntimeException,
       /initialize_auth_middleware/
     )
+    assert.equal(calls.count, 0)
+  })
+
+  test('access token authentication is refused', async ({ assert, cleanup }) => {
+    const { calls, next } = trackNext()
     const session = kit.app.config.get('account_kit')
     cleanup(() => kit.app.config.set('account_kit', session))
     kit.app.config.set('account_kit', sessionConfig({ strategy: 'access_tokens' }))
@@ -148,11 +192,8 @@ test.group('StaleBrowserSessionMiddleware', (group) => {
     assert.equal(calls.count, 0)
   })
 
-  test('operational errors from the check and the revocation propagate', async ({
-    assert,
-    cleanup,
-  }) => {
-    const { user, session } = await signedIn()
+  test('an error from the check propagates', async ({ assert }) => {
+    const { session } = await signedIn()
     const { calls, next } = trackNext()
     const failingCheck = await request(session)
     failingCheck.guard.check = async () => {
@@ -162,6 +203,12 @@ test.group('StaleBrowserSessionMiddleware', (group) => {
       () => new StaleBrowserSessionMiddleware().handle(failingCheck.ctx, next),
       'database unavailable'
     )
+    assert.equal(calls.count, 0)
+  })
+
+  test('an error from the revocation propagates', async ({ assert, cleanup }) => {
+    const { user, session } = await signedIn()
+    const { calls, next } = trackNext()
     const failingRevoke = await request({ ...session, accountKitRevision: 'stale' })
     const fakes = await kit.app.container.make(AccountKitFakes)
     const fake = fakes.install({
