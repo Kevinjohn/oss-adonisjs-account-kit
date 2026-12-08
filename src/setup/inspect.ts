@@ -147,10 +147,10 @@ export async function inspectSetup(
   const pendingChoices = readChoices(pendingSetupChoicesPath, 'pending setup choices')
   const existingPrefix = existingChoices?.routePrefix ?? null
   const routeDefinitions = await inspectSource('start/routes.ts', readStaticRouteDefinitions, [])
-  const { strategies, models, tokenProviders } = await inspectSource(
+  const { strategies, models, tokenProviders, importedProviders } = await inspectSource(
     'config/auth.ts',
     inspectGuards,
-    { strategies: {}, models: {}, tokenProviders: {} }
+    { strategies: {}, models: {}, tokenProviders: {}, importedProviders: [] }
   )
   return {
     root,
@@ -163,6 +163,7 @@ export async function inspectSetup(
     guardStrategies: strategies,
     guardModels: models,
     guardTokenProviders: tokenProviders,
+    guardImportedProviders: importedProviders,
     database,
     installedPackages,
     installedVersions,

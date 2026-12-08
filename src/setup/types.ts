@@ -139,6 +139,8 @@ export interface SetupInspection {
   guardStrategies: Record<string, GuardStrategy>
   guardModels: Record<string, string>
   guardTokenProviders: Record<string, string>
+  /** Guards whose user provider is imported from another module, so its model is not read. */
+  guardImportedProviders: string[]
   installedVersions: Record<string, string>
   database: 'sqlite' | 'postgres' | 'mysql' | 'unsupported' | 'unknown'
   installedPackages: string[]
