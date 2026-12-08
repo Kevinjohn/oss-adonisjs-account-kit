@@ -33,6 +33,7 @@ export default class StaleBrowserSessionMiddleware {
    *
    * @throws {RuntimeException} If Account Kit authentication does not use an `accountKitSessionGuard`.
    * @throws {AggregateError} If sign-in deletion and transaction cleanup fail before a commit is confirmed.
+   * @throws {InvalidArgumentsException} If session middleware is not mounted before this middleware.
    */
   async handle(ctx: HttpContext, next: NextFn) {
     const config = await resolveAccountKitConfig(app)

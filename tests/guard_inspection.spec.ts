@@ -101,4 +101,51 @@ test.group('inspectGuards', () => {
     assert.deepEqual(typeOnly.importedProviders, [])
     assert.deepEqual(typeOnly.models, {})
   })
+
+  test('shorthand guards and providers are read', async ({ assert }) => {
+    const local = await inspectGuards(
+      authConfig(
+        `const provider = ${userProvider}`,
+        'const web = accountKitSessionGuard({ provider })',
+        'export default defineConfig({ guards: { web } })'
+      )
+    )
+    assert.deepEqual(local, {
+      strategies: { web: 'session' },
+      models: { web: '#models/user' },
+      tokenProviders: {},
+      importedProviders: [],
+    })
+    const imported = await inspectGuards(
+      authConfig(
+        "import { provider } from '#services/masquerade_user_provider'",
+        'const web = accountKitSessionGuard({ provider })',
+        'export default defineConfig({ guards: { web } })'
+      )
+    )
+    assert.deepEqual(imported, {
+      strategies: { web: 'session' },
+      models: {},
+      tokenProviders: {},
+      importedProviders: ['web'],
+    })
+  })
+
+  test('a spread, a repeated name or a shorthand default is not read', async ({ assert }) => {
+    const guard = `accountKitSessionGuard({ provider: ${userProvider} })`
+    for (const guards of [
+      `{ ...others, web: ${guard} }`,
+      `{ web: ${guard}, web: ${guard} }`,
+      `{ web = ${guard} }`,
+    ]) {
+      const state = await inspectGuards(
+        authConfig(
+          'const others = {}',
+          `const web = ${guard}`,
+          `export default defineConfig({ guards: ${guards} })`
+        )
+      )
+      assert.deepEqual(state.strategies, {}, guards)
+    }
+  })
 })

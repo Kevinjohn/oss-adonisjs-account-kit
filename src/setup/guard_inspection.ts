@@ -2,7 +2,6 @@ import type { SetupInspection } from './types.ts'
 import {
   matchDirectObject,
   getDirectProperty,
-  hasUnsafeObjectEntries,
   getImportedBindingName,
   parseSetupSource,
   inspectTopLevelConfig,
@@ -10,13 +9,38 @@ import {
 } from './ts_source.ts'
 import type * as TypeScript from 'typescript'
 
-function getPropertyName(
+/**
+ * The entries of an object literal whose entries are all `name: value` (identifier or string key)
+ * or shorthand `name`, with each shorthand's identifier as its value. Null for any other entry or
+ * a repeated name. Unlike `matchDirectObject`, it accepts shorthand, as `config/auth.ts` may.
+ */
+function getObjectEntries(
   source: SetupSource,
-  property: TypeScript.PropertyAssignment
-): string | null {
+  node: TypeScript.Node
+): Map<string, TypeScript.Expression> | null {
   const { ts } = source
-  if (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) return property.name.text
-  return null
+  if (!ts.isObjectLiteralExpression(node)) return null
+  const entries = new Map<string, TypeScript.Expression>()
+  for (const property of node.properties) {
+    let name: string
+    let value: TypeScript.Expression
+    if (
+      ts.isPropertyAssignment(property) &&
+      (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))
+    ) {
+      name = property.name.text
+      value = property.initializer
+    } else if (
+      ts.isShorthandPropertyAssignment(property) &&
+      !property.objectAssignmentInitializer
+    ) {
+      name = property.name.text
+      value = property.name
+    } else return null
+    if (entries.has(name)) return null
+    entries.set(name, value)
+  }
+  return entries
 }
 
 function matchDirectCall(
@@ -93,7 +117,7 @@ function isImportedBinding(source: SetupSource, node: TypeScript.Expression): bo
 
 /**
  * Guard strategies, models and token providers from `config/auth.ts`. A guard or provider may be
- * a top-level `const` in the same file. A provider imported from another module is listed in
+ * a top-level `const` in the same file, named directly or by shorthand. A provider imported from another module is listed in
  * `importedProviders`, because its model cannot be read from this file.
  */
 export async function inspectGuards(sourceText: string): Promise<{
@@ -110,11 +134,9 @@ export async function inspectGuards(sourceText: string): Promise<{
   const source = await parseSetupSource(sourceText)
   const configName = getImportedBindingName(source, '@adonisjs/auth', 'defineConfig')
   const config = configName && inspectTopLevelConfig(source, configName)?.object
-  const guards =
-    config &&
-    matchDirectObject(source, getDirectProperty(source, config, 'guards')?.initializer ?? config)
-  if (!config || !guards || guards === config || hasUnsafeObjectEntries(source, guards))
-    return { strategies, models, tokenProviders, importedProviders }
+  const guardsNode = config && getDirectProperty(source, config, 'guards')?.initializer
+  const guards = guardsNode && getObjectEntries(source, guardsNode)
+  if (!guards) return { strategies, models, tokenProviders, importedProviders }
   const sessionProvider = getImportedBindingName(
     source,
     '@adonisjs/auth/session',
@@ -145,18 +167,14 @@ export async function inspectGuards(sourceText: string): Promise<{
       ),
     },
   ]
-  for (const entry of guards.properties) {
-    if (!source.ts.isPropertyAssignment(entry)) continue
-    const name = getPropertyName(source, entry)
-    if (!name) continue
-    const initializer = resolveLocalConst(source, entry.initializer)
+  for (const [name, value] of guards) {
+    const initializer = resolveLocalConst(source, value)
     const binding = bindings.find(({ guard }) => matchDirectCall(source, initializer, guard))
     if (!binding) continue
     strategies[name] = binding.kind
     const guardCall = matchDirectCall(source, initializer, binding.guard)!
-    const guardOptions = matchDirectObject(source, guardCall.arguments[0])
-    const providerOption = guardOptions && getDirectProperty(source, guardOptions, 'provider')
-    const provider = providerOption && resolveLocalConst(source, providerOption.initializer)
+    const providerOption = getObjectEntries(source, guardCall.arguments[0])?.get('provider')
+    const provider = providerOption && resolveLocalConst(source, providerOption)
     if (provider && isImportedBinding(source, provider)) {
       importedProviders.push(name)
       continue
