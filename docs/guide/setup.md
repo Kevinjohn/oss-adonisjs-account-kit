@@ -19,7 +19,10 @@ package migration blocks `--apply`. For later runs with saved choices, see
    `pnpm add -D typescript@^5.9.3`. Setup reads your config files with it instead of running
    them. Other Account Kit entry points do not load TypeScript.
 4. Check `config/auth.ts` for the guard you will use. Setup never creates a guard or changes the
-   default one.
+   default one. It reads `sessionGuard`, `accountKitSessionGuard` and `tokensGuard`, written inline
+   or bound to a top-level `const` in that file, with an inline user provider and model. When the
+   guard's provider is imported from another module, as with Masquerade, setup cannot read its
+   model and reports an action to verify the provider loads the selected user model.
 5. If you select authentication, create `app/services/account_kit_policy.ts` exporting
    `accountKitPolicy` with an async `canAccess(user, trx)` that returns whether the account may
    sign in. For an application with no restriction state, its complete minimal implementation is:
