@@ -1,5 +1,6 @@
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
+import app from '@adonisjs/core/services/app'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { AccountKitSessionGuard } from '../auth/session_guard.ts'
 import { resolveAccountKitConfig } from '../config_resolution.ts'
@@ -32,7 +33,7 @@ export default class StaleBrowserSessionMiddleware {
    * @throws {AggregateError} If sign-in deletion and transaction cleanup fail before a commit is confirmed.
    */
   async handle(ctx: HttpContext, next: NextFn) {
-    const config = await resolveAccountKitConfig(await ctx.containerResolver.make('app'))
+    const config = await resolveAccountKitConfig(app)
     const auth = config?.authentication
     const guard = auth?.strategy === 'session' ? (ctx as AuthContext).auth?.use(auth.guard) : null
     if (!(guard instanceof AccountKitSessionGuard))
@@ -43,7 +44,8 @@ export default class StaleBrowserSessionMiddleware {
     const userId = session.get(guard.sessionKeyName)
     if (userId !== undefined && !(await guard.check())) {
       const adapter = guard.forRequest()
-      const kit = await ctx.containerResolver.make('account_kit.manager')
+      // Not services/main, which keeps the kit of the first application booted (DECISIONS.md 5).
+      const kit = await app.container.make('account_kit.manager')
       await kit.authentication.revokeCredential(
         adapter,
         undefined,

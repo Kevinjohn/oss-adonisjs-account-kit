@@ -52,7 +52,6 @@ test.group('StaleBrowserSessionMiddleware', (group) => {
       ...http,
       request: Object.assign(http.request, { csrfToken: 'csrf', encryptedCookie: () => undefined }),
       response: Object.assign(http.response, { clearCookie() {} }),
-      containerResolver: kit.app.container.createResolver(),
       session: {
         config,
         sessionId: 'session-id',
