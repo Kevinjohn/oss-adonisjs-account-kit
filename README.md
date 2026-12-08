@@ -125,6 +125,18 @@ export default class AccountKitAccessMiddleware {
 }
 ```
 
+With `accountKitSessionGuard`, `StaleBrowserSessionMiddleware` ends a browser session whose sign-in
+Account Kit no longer accepts. It is opt-in: add it to `router.use` in `start/kernel.ts`, after
+`initialize_auth_middleware`:
+
+```ts
+router.use([
+  () => import('@adonisjs/session/session_middleware'),
+  () => import('@adonisjs/auth/initialize_auth_middleware'),
+  () => import('@kevinjohn/adonisjs-account-kit/middleware/stale_browser_session'),
+])
+```
+
 ### Quick example
 
 Requesting a password reset from a controller while preserving anti-enumeration behaviour:

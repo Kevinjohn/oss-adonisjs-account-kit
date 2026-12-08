@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- `@kevinjohn/adonisjs-account-kit/middleware/stale_browser_session`: opt-in router middleware that
+  revokes a browser sign-in the configured `accountKitSessionGuard` rejects and clears its session.
+  Account Kit does not register it.
+
 ### Fixed
 
 - `account-kit:setup` recognises `accountKitSessionGuard` and guards or providers bound to a

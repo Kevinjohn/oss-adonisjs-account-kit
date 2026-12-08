@@ -94,6 +94,7 @@ if (process.env.TEST_BUILT_EXPORTS === '1')
     for (const middleware of [
       await import('@kevinjohn/adonisjs-account-kit/middleware/managed_account'),
       await import('@kevinjohn/adonisjs-account-kit/middleware/proof_headers'),
+      await import('@kevinjohn/adonisjs-account-kit/middleware/stale_browser_session'),
     ])
       assert.isFunction(middleware.default.prototype.handle)
     const rootCommandList = await commands.getMetaData()

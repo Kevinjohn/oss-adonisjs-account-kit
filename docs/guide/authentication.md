@@ -92,6 +92,12 @@ export default defineConfig({
   password, and returns its session data. With the `sessionApiClient` (`@adonisjs/session`) and
   `authApiClient` (`@adonisjs/auth`) Japa plugins registered, `client.get(url).loginAs(user)`
   sends a request as that user. Each `loginAs` request is a new sign-in.
+- `@kevinjohn/adonisjs-account-kit/middleware/stale_browser_session` is opt-in router middleware.
+  Mount it with `router.use` after `initialize_auth_middleware`. When the session holds a sign-in
+  that the configured guard rejects, it revokes that sign-in through
+  `kit.authentication.revokeCredential` and clears the session. It throws `RuntimeException` unless
+  Account Kit authentication names an `accountKitSessionGuard`. On SQLite its check takes the
+  writer lock, as `authenticate()` does.
 
 ### Token guard requirements
 
