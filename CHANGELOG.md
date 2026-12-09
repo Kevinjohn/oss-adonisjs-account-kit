@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.17.3 - 2026-12-09
+
+This patch adds an opt-in stale browser session middleware and lets `account-kit:setup` read more `config/auth.ts` shapes. See the [v0.17.2 to v0.17.3 comparison](https://github.com/Kevinjohn/oss-adonisjs-account-kit/compare/v0.17.2...v0.17.3).
+
 ### Added
 
 - `@kevinjohn/adonisjs-account-kit/middleware/stale_browser_session`: opt-in router middleware that
