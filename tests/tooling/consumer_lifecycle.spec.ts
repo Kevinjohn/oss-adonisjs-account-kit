@@ -109,3 +109,22 @@ test('an interrupted managed run stops the cluster it started and releases its l
   ])
   assert.equal(existsSync(join(root, 'tmp', 'consumer-pg.lock')), false)
 })
+
+test('combined failures keep every nested diagnostic', async () => {
+  const { describeError } = await import('../../bin/helpers/consumer/lifecycle.ts')
+  const operation = new Error('consumer tests failed')
+  const drop = new Error('drop refused', { cause: new Error('permission denied for database') })
+  const combined = new AggregateError(
+    [operation, drop],
+    'Could not drop consumer database account_kit_consumer_0123456789abcdef'
+  )
+  const text = describeError(combined)
+  for (const expected of [
+    'Could not drop consumer database account_kit_consumer_0123456789abcdef',
+    '  Error: consumer tests failed',
+    '  Error: drop refused',
+    '    Error: permission denied for database',
+  ])
+    assert.ok(text.includes(expected), `${expected} missing from:\n${text}`)
+  assert.equal(describeError('plain'), 'plain')
+})

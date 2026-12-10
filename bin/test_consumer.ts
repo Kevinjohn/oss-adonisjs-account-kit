@@ -3,7 +3,12 @@
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { acquireLock, interruption, interruptionPoint } from './helpers/consumer/lifecycle.ts'
+import {
+  acquireLock,
+  describeError as errorMessage,
+  interruption,
+  interruptionPoint,
+} from './helpers/consumer/lifecycle.ts'
 import type { ConsumerCell } from './helpers/consumer/settings.ts'
 
 interface CommandRecord {
@@ -44,10 +49,6 @@ function option(name: string, fallback?: string): string | undefined
 function option(name: string, fallback?: string) {
   const prefix = '--' + name + '='
   return process.argv.find((value) => value.startsWith(prefix))?.slice(prefix.length) ?? fallback
-}
-
-function errorMessage(error: unknown) {
-  return error instanceof Error ? (error.stack ?? error.message) : String(error)
 }
 
 const secret = process.env.DB_PASSWORD ?? ''

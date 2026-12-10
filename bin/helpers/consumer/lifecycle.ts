@@ -52,3 +52,16 @@ export async function acquireLock(path: string, holder: string): Promise<() => P
   }
   throw new Error(`Could not take ${path}`)
 }
+
+/**
+ * An error's stack, followed by every nested error and cause, indented, so a combined consumer
+ * and cleanup failure keeps each underlying diagnostic.
+ */
+export function describeError(error: unknown, depth = 0): string {
+  const indent = '  '.repeat(depth)
+  if (!(error instanceof Error)) return indent + String(error)
+  const lines = [(error.stack ?? error.message).replaceAll('\n', '\n' + indent)]
+  const nested = error instanceof AggregateError ? [...error.errors] : []
+  if (error.cause !== undefined) nested.push(error.cause)
+  return [indent + lines[0], ...nested.map((entry) => describeError(entry, depth + 1))].join('\n')
+}
