@@ -347,3 +347,22 @@ test('a candidate evidence failure writes a failed record with collected source 
     rmSync(directory, { recursive: true, force: true })
   }
 })
+
+// The harness replaces every occurrence of DB_PASSWORD in output and evidence, so a CI password
+// that is also an image, user or connection name would hide those words in a failed leg's logs.
+test('CI consumer jobs use a PostgreSQL password that appears nowhere else in the job', () => {
+  const workflow = readFileSync(
+    join(import.meta.dirname, '../../.github/workflows/compat.yml'),
+    'utf8'
+  )
+  const jobs = workflow.split(/\n(?= {2}[\w-]+:\n)/).filter((job) => job.includes('test:consumer'))
+  assert.ok(jobs.length >= 2)
+  for (const job of jobs) {
+    const name = job.match(/^ {2}([\w-]+):/m)![1]
+    const password = job.match(/^ {6}DB_PASSWORD: (.+)$/m)?.[1]
+    assert.ok(password, `${name} sets DB_PASSWORD`)
+    assert.equal(job.match(/^ {10}POSTGRES_PASSWORD: (.+)$/m)?.[1], password, name)
+    const rest = job.replaceAll(/^.*(?:DB|POSTGRES)_PASSWORD: .*$/gm, '')
+    assert.ok(!rest.includes(password), `${name}: ${password} appears outside its password lines`)
+  }
+})
