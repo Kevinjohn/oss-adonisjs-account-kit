@@ -82,6 +82,14 @@ test('keeps service-only and variant runs on the latest profile', async ({ asser
     )
   }
   await rejectedBeforeSetup(['--mode=minimum'], 'Unknown mode: minimum', assert)
+  // The prepared app is kept, but a PostgreSQL run database would be dropped under it.
+  for (const args of [['--profile=latest'], ['--profile=latest', '--database=pg']]) {
+    await rejectedBeforeSetup(
+      [...args, '--prepare-only'],
+      '--prepare-only supports --profile=latest --database=sqlite in fresh mode only',
+      assert
+    )
+  }
 })
 
 test('fresh consumer copies exclude local databases, secrets and installed artifacts', async ({

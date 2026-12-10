@@ -75,8 +75,9 @@ if (!['fresh', 'service-only'].includes(mode)) throw new Error(`Unknown mode: ${
 if (mode === 'service-only' && profile !== 'latest') {
   throw new Error('--mode=service-only requires --profile=latest')
 }
-if (prepareOnly && (mode !== 'fresh' || profile !== 'latest')) {
-  throw new Error('--prepare-only supports the latest fresh run only')
+// A prepared app is kept for inspection; a PostgreSQL run database is always dropped afterwards.
+if (prepareOnly && (mode !== 'fresh' || profile !== 'latest' || database !== 'sqlite')) {
+  throw new Error('--prepare-only supports --profile=latest --database=sqlite in fresh mode only')
 }
 if (!['integer', 'string', 'uuid'].includes(userIdType)) {
   throw new Error(`Unknown user ID type: ${userIdType}`)

@@ -204,8 +204,8 @@ try {
             )
           : await runCell({ profile, database })
       evidence.runs.push({ profile, database, ...run })
-      // A passing app is removed; a failing one stays for inspection next to the evidence.
-      await rm(run.appRoot, { recursive: true, force: true })
+      // A passing app is removed; a failing or prepared one stays for inspection.
+      if (!settings.prepareOnly) await rm(run.appRoot, { recursive: true, force: true })
     }
   }
 
@@ -279,6 +279,7 @@ try {
   // A passed run whose evidence is written elsewhere leaves no scratch directory behind.
   if (
     evidence.status === 'passed' &&
+    !evidence.prepareOnly &&
     tempRoot &&
     evidencePath &&
     dirname(evidencePath) !== tempRoot
