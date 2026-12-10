@@ -5,6 +5,26 @@ import { run } from './harness.ts'
 import { withPostgresClient } from './postgres.ts'
 import { type ConsumerCell, type Profile, repoRoot } from './settings.ts'
 
+/** The exact declared peer floors the floor profile installs; see `checkPeerFloors`. */
+export const peerFloors: Record<string, string> = {
+  '@adonisjs/core': '7.0.0',
+  '@adonisjs/assembler': '8.0.0',
+  '@adonisjs/lucid': '22.4.2',
+  '@adonisjs/limiter': '3.0.0',
+  '@adonisjs/auth': '10.0.0',
+  '@vinejs/vine': '4.4.0',
+  'luxon': '3.0.0',
+  'typescript': '5.9.3',
+}
+const latestRanges: Record<string, string> = {
+  '@adonisjs/core': '^7.0.0',
+  '@adonisjs/assembler': '^8.0.0',
+  '@adonisjs/lucid': '^22.4.2',
+  '@adonisjs/limiter': '^3.0.0',
+  'luxon': '^3.0.0',
+}
+const developmentTools = new Set(['@adonisjs/assembler', 'typescript'])
+
 function setCompatibilityVersions(
   manifest: {
     dependencies: Record<string, string>
@@ -12,26 +32,38 @@ function setCompatibilityVersions(
   },
   profile: Profile
 ) {
-  const versions =
-    profile === 'floor'
-      ? {
-          '@adonisjs/core': '7.0.0',
-          '@adonisjs/assembler': '8.0.0',
-          '@adonisjs/lucid': '22.4.2',
-          '@adonisjs/limiter': '3.0.0',
-          'luxon': '3.0.0',
-        }
-      : {
-          '@adonisjs/core': '^7.0.0',
-          '@adonisjs/assembler': '^8.0.0',
-          '@adonisjs/lucid': '^22.4.2',
-          '@adonisjs/limiter': '^3.0.0',
-          'luxon': '^3.0.0',
-        }
-  const { '@adonisjs/assembler': assembler, ...runtimeVersions } = versions
-  Object.assign(manifest.dependencies, runtimeVersions)
-  manifest.devDependencies['@adonisjs/assembler'] = assembler
+  for (const [name, version] of Object.entries(profile === 'floor' ? peerFloors : latestRanges)) {
+    manifest[developmentTools.has(name) ? 'devDependencies' : 'dependencies'][name] = version
+  }
   manifest.dependencies.pg = '^8.23.1'
+}
+
+/**
+ * Fails unless `peerFloors` pins the lowest version of every required peer the packed manifest
+ * declares (the first version in its range), and the consumer installed exactly those versions.
+ * Optional peers the floor consumer does not install (Mail, Session) are not pinned.
+ */
+export function checkPeerFloors(
+  declared: {
+    peerDependencies: Record<string, string>
+    peerDependenciesMeta?: Record<string, { optional?: boolean }>
+  },
+  installed: Record<string, string>
+) {
+  for (const [name, range] of Object.entries(declared.peerDependencies)) {
+    if (declared.peerDependenciesMeta?.[name]?.optional && !(name in peerFloors)) continue
+    const floor = /\d+\.\d+\.\d+/.exec(range)?.[0]
+    if (peerFloors[name] !== floor) {
+      throw new Error(
+        `The floor profile pins ${name} at ${peerFloors[name]}; the package declares ${range}`
+      )
+    }
+  }
+  for (const [name, version] of Object.entries(peerFloors)) {
+    if (installed[name] !== version) {
+      throw new Error(`The floor consumer installed ${name} ${installed[name]}, not ${version}`)
+    }
+  }
 }
 
 /**
@@ -97,20 +129,13 @@ export async function installArchive(appRoot: string, archive: string, cell: Con
     JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf8'))
   )
   const dependencyVersions: Record<string, string> = {}
-  for (const name of [
-    '@adonisjs/core',
-    '@adonisjs/assembler',
-    '@adonisjs/lucid',
-    '@adonisjs/limiter',
-    'luxon',
-    'pg',
-    'better-sqlite3',
-  ]) {
+  for (const name of [...Object.keys(peerFloors), 'pg', 'better-sqlite3']) {
     const metadata = JSON.parse(
       await readFile(join(appRoot, 'node_modules', name, 'package.json'), 'utf8')
     )
     dependencyVersions[name] = metadata.version
   }
+  if (cell.profile === 'floor') checkPeerFloors(packageMetadata, dependencyVersions)
   const require = createRequire(join(appRoot, 'package.json'))
   const Database = require('better-sqlite3')
   const sqlite = new Database(':memory:')

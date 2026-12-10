@@ -221,3 +221,27 @@ test('the packed export contract must match this revision and name existing file
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test('the floor profile pins every required declared peer floor and installs it', async ({
+  assert,
+}) => {
+  const { checkPeerFloors, peerFloors } =
+    await import('../bin/helpers/consumer/consumer_archive.ts')
+  const manifest = JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf8'))
+  checkPeerFloors(manifest, peerFloors)
+
+  assert.throws(
+    () => checkPeerFloors(manifest, { ...peerFloors, '@vinejs/vine': '4.5.0' }),
+    /installed @vinejs\/vine 4.5.0, not 4.4.0/
+  )
+  const raised = { ...manifest.peerDependencies, '@adonisjs/auth': '^10.1.0' }
+  assert.throws(
+    () => checkPeerFloors({ ...manifest, peerDependencies: raised }, peerFloors),
+    /pins @adonisjs\/auth at 10.0.0; the package declares \^10.1.0/
+  )
+  const added = { ...manifest.peerDependencies, '@adonisjs/bouncer': '^4.0.0' }
+  assert.throws(
+    () => checkPeerFloors({ ...manifest, peerDependencies: added }, peerFloors),
+    /pins @adonisjs\/bouncer at undefined/
+  )
+})

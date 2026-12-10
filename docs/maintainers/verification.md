@@ -913,11 +913,15 @@ both the entry-point and Ace steps fail with the consumer's original `SyntaxErro
 exports `configProvider` only from Core 7.5.1. The repository lint rule rejects that import.
 
 `--profile=floor|latest|all` and `--database=sqlite|pg|all` select the runs; both default to
-`all`. The floor profile runs the exact-floor fixture and the latest profile the fresh API example
-(or, with `--mode=service-only`, the service-only startup). PostgreSQL runs start the managed
-`pnpm pg:start` cluster and stop it afterwards; set `CONSUMER_PG_EXTERNAL=1` with `DB_HOST`,
-`DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_DATABASE` to use another PostgreSQL 16 server instead.
-Each PostgreSQL run creates its own database through `DB_DATABASE` and drops it afterwards.
+`all`. The floor profile installs every required peer at its exact declared floor, runs the
+packed `configure` there, applies the generated package migrations through Ace and checks Lucid
+recorded each one, then exercises the package on that schema. The latest profile runs the fresh
+API example without its lockfile (or, with `--mode=service-only`, the service-only startup).
+PostgreSQL runs take `tmp/consumer-pg.lock`, start the managed `pnpm pg:start` cluster on loopback
+and stop it afterwards; set `CONSUMER_PG_EXTERNAL=1` with `DB_HOST`, `DB_PORT`, `DB_USER`,
+`DB_PASSWORD` and `DB_DATABASE` to use another PostgreSQL 16 server instead. Each PostgreSQL run
+checks the server is major 16, creates its own database and drops it afterwards, also after
+SIGINT or SIGTERM.
 For a prebuilt immutable candidate, supply `--candidate-tarball=PATH --candidate-revision=REV`.
 Schema variants use `--profile=latest --user-id-type=string` (or `uuid`) with
 `--users-table=account_users`. The committed example is the integer `users` cell; the harness
