@@ -5,62 +5,28 @@ import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { test } from '@japa/runner'
+import type { Assert } from '@japa/assert'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 const consumerHarness = join(repoRoot, 'bin/test_consumer.ts')
 
-test('rejects minimum compatibility for modes that do not support it before setup', async ({
-  assert,
-}) => {
-  const directory = await mkdtemp(join(tmpdir(), 'consumer-invalid-compatibility-'))
-  try {
-    for (const mode of ['fresh', 'service-only']) {
-      const evidencePath = join(directory, `${mode}.json`)
-      const result = spawnSync(
-        process.execPath,
-        [
-          '--import=@poppinss/ts-exec',
-          consumerHarness,
-          `--mode=${mode}`,
-          '--compatibility=minimum',
-          '--candidate-tarball=/does/not/exist.tgz',
-        ],
-        {
-          cwd: repoRoot,
-          encoding: 'utf8',
-          env: { ...process.env, CONSUMER_EVIDENCE_PATH: evidencePath },
-        }
-      )
-
-      assert.notEqual(result.status, 0)
-      assert.include(result.stderr, '--compatibility=minimum requires --mode=minimum')
-      const evidence = JSON.parse(await readFile(evidencePath, 'utf8'))
-      assert.equal(evidence.status, 'failed')
-      assert.deepEqual(evidence.commands, [])
-      assert.deepEqual(evidence.runs, [])
-      assert.notProperty(evidence, 'candidateSha256')
-    }
-  } finally {
-    await rm(directory, { recursive: true, force: true })
-  }
-})
-
-test('keeps minimum mode restricted to minimum compatibility', async ({ assert }) => {
-  const directory = await mkdtemp(join(tmpdir(), 'consumer-invalid-mode-'))
+/** Runs the harness with arguments that must fail before it builds or installs anything. */
+async function rejectedBeforeSetup(args: string[], message: string, assert: Assert) {
+  const directory = await mkdtemp(join(tmpdir(), 'consumer-rejected-arguments-'))
   try {
     const evidencePath = join(directory, 'evidence.json')
     const result = spawnSync(
       process.execPath,
-      ['--import=@poppinss/ts-exec', consumerHarness, '--mode=minimum', '--compatibility=latest'],
+      ['--import=@poppinss/ts-exec', consumerHarness, ...args],
       {
         cwd: repoRoot,
         encoding: 'utf8',
-        env: { ...process.env, CONSUMER_EVIDENCE_PATH: evidencePath },
+        env: { ...process.env, TMPDIR: directory, CONSUMER_EVIDENCE_PATH: evidencePath },
       }
     )
 
     assert.notEqual(result.status, 0)
-    assert.include(result.stderr, '--mode=minimum requires --compatibility=minimum')
+    assert.include(result.stderr, message)
     const evidence = JSON.parse(await readFile(evidencePath, 'utf8'))
     assert.equal(evidence.status, 'failed')
     assert.deepEqual(evidence.commands, [])
@@ -69,6 +35,36 @@ test('keeps minimum mode restricted to minimum compatibility', async ({ assert }
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
+}
+
+test('rejects profiles and databases outside the supported matrix with a usage error', async ({
+  assert,
+}) => {
+  const usage = 'Use --profile=floor|latest|all --database=sqlite|pg|all'
+  for (const args of [
+    ['--profile=minimum'],
+    ['--profile='],
+    ['--database=postgres'],
+    ['--database=mysql', '--profile=latest'],
+  ]) {
+    await rejectedBeforeSetup(args, usage, assert)
+  }
+})
+
+test('keeps service-only and variant runs on the latest profile', async ({ assert }) => {
+  for (const profile of ['floor', 'all']) {
+    await rejectedBeforeSetup(
+      ['--mode=service-only', `--profile=${profile}`],
+      '--mode=service-only requires --profile=latest',
+      assert
+    )
+    await rejectedBeforeSetup(
+      ['--user-id-type=uuid', `--profile=${profile}`],
+      'Other users tables and ID types require --profile=latest in fresh mode',
+      assert
+    )
+  }
+  await rejectedBeforeSetup(['--mode=minimum'], 'Unknown mode: minimum', assert)
 })
 
 test('fresh consumer copies exclude local databases, secrets and installed artifacts', async ({

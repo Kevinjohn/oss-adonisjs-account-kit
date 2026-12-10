@@ -1,7 +1,8 @@
-// Prepares the dedicated PostgreSQL database that consumer runs own.
+// Creates and drops the PostgreSQL database that each consumer cell owns.
+import { randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { database, secret } from './settings.ts'
+import { secret } from './settings.ts'
 
 /** A client for one database on the consumer server, loaded from the app's own `pg`. */
 export function pgClient(appRoot: string, databaseName: string) {
@@ -47,30 +48,39 @@ export async function withPostgresClient<T>(
   return result!
 }
 
-export async function resetExclusivePostgresSchema(appRoot: string) {
-  if (database !== 'postgres') return
-  const databaseName = process.env.DB_DATABASE ?? 'account_kit_consumer'
-  if (databaseName !== 'account_kit_consumer') {
-    throw new Error(
-      'PostgreSQL consumer runs only reset the dedicated account_kit_consumer database'
+/**
+ * Runs an operation in a new, uniquely named database on the server and drops it afterwards.
+ * `clientRoot` resolves the `pg` client; the server's `DB_DATABASE` (default `package_test`)
+ * is only used to issue the create and drop. Operation failures precede drop failures.
+ */
+export async function withRunDatabase<T>(
+  clientRoot: string,
+  operation: (runDatabase: string) => Promise<T>
+): Promise<T> {
+  const serverDatabase = process.env.DB_DATABASE ?? 'package_test'
+  const runDatabase = `account_kit_consumer_${randomBytes(8).toString('hex')}`
+  await withPostgresClient(clientRoot, serverDatabase, (client) =>
+    client.query(`CREATE DATABASE ${runDatabase}`)
+  )
+  let result: T
+  let failed = false
+  let failure: unknown
+  try {
+    result = await operation(runDatabase)
+  } catch (error) {
+    failed = true
+    failure = error
+  }
+  try {
+    await withPostgresClient(clientRoot, serverDatabase, (client) =>
+      client.query(`DROP DATABASE IF EXISTS ${runDatabase} WITH (FORCE)`)
     )
+  } catch (error) {
+    if (failed) {
+      throw new AggregateError([failure, error], 'Consumer run and database drop failed')
+    }
+    throw error
   }
-  await withPostgresClient(appRoot, databaseName, async (client) => {
-    await client.query('DROP SCHEMA public CASCADE')
-    await client.query('CREATE SCHEMA public')
-  })
-}
-
-export async function ensureExclusivePostgresDatabase(appRoot: string) {
-  if (database !== 'postgres') return
-  const databaseName = process.env.DB_DATABASE ?? 'account_kit_consumer'
-  if (databaseName !== 'account_kit_consumer') {
-    throw new Error('PostgreSQL consumer runs require the dedicated account_kit_consumer database')
-  }
-  await withPostgresClient(appRoot, 'postgres', async (client) => {
-    const existing = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [
-      databaseName,
-    ])
-    if (existing.rowCount === 0) await client.query('CREATE DATABASE account_kit_consumer')
-  })
+  if (failed) throw failure
+  return result!
 }

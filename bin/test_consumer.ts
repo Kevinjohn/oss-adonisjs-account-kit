@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 
-import { mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import type { ConsumerCell } from './helpers/consumer/settings.ts'
 
 interface CommandRecord {
   command: string
@@ -22,8 +23,8 @@ interface ConsumerEvidence {
   candidateRevision: string | null
   runtime: string
   packageManager: string
+  profile: string
   database: string
-  compatibility: string
   userIdType: string
   usersTable: string
   prepareOnly: boolean
@@ -68,8 +69,8 @@ function redactStrings(value: unknown): unknown {
 /** Values the harness selects or computes; a short password must not rewrite them. */
 const ownedFields = [
   'status',
+  'profile',
   'database',
-  'compatibility',
   'userIdType',
   'usersTable',
   'prepareOnly',
@@ -94,6 +95,7 @@ let tempRoot: string | undefined
 let commands: CommandRecord[] = []
 let logs: LogRecord[] = []
 let failure: unknown
+let stopPostgres: (() => void) | undefined
 let collectionFailure: AggregateError | undefined
 
 const evidence: ConsumerEvidence = {
@@ -103,8 +105,8 @@ const evidence: ConsumerEvidence = {
     configuredCandidateRevision ?? (candidateInput ? 'unknown external archive revision' : null),
   runtime: process.versions.node,
   packageManager: 'unavailable',
-  database: option('database', 'sqlite'),
-  compatibility: option('compatibility', 'latest'),
+  profile: option('profile', 'all'),
+  database: option('database', 'all'),
   userIdType: option('user-id-type', 'integer'),
   usersTable: option('users-table', 'users'),
   prepareOnly: process.argv.includes('--prepare-only'),
@@ -118,8 +120,8 @@ try {
   const settings = await import('./helpers/consumer/settings.js')
   tempRoot = await settings.runRoot()
   evidencePath ??= join(tempRoot, 'evidence.json')
+  evidence.profile = settings.profile
   evidence.database = settings.database
-  evidence.compatibility = settings.compatibility
   evidence.userIdType = settings.userIdType
   evidence.usersTable = settings.usersTable
   evidence.prepareOnly = settings.prepareOnly
@@ -168,25 +170,42 @@ try {
     (settings.candidateInput ? 'unknown external archive revision' : evidence.revision)
   evidence.candidateSha256 = await harness.digest(candidate)
 
-  const [fresh, minimum, serviceOnly] = await Promise.all([
+  const [fresh, minimum, serviceOnly, postgres] = await Promise.all([
     import('./helpers/consumer/fresh.js'),
     import('./helpers/consumer/minimum.js'),
     import('./helpers/consumer/service_only.js'),
+    import('./helpers/consumer/postgres.js'),
   ])
-  if (settings.mode === 'fresh') {
-    evidence.runs.push(
-      await fresh.runFresh(candidate, 'fresh-' + settings.database + '-' + settings.compatibility)
-    )
+  const runCell = (cell: ConsumerCell): Promise<{ appRoot: string }> => {
+    const scenario = cell.profile === 'floor' ? 'minimum' : settings.mode
+    const runName = `${scenario}-${cell.profile}-${cell.database}`
+    if (scenario === 'minimum') return minimum.runMinimumCompatibility(candidate, runName, cell)
+    if (scenario === 'service-only') return serviceOnly.runServiceOnly(candidate, runName, cell)
+    return fresh.runFresh(candidate, runName, cell)
   }
-  if (settings.mode === 'minimum') {
-    evidence.runs.push(
-      await minimum.runMinimumCompatibility(candidate, 'minimum-' + settings.database)
-    )
+  // Without CONSUMER_PG_EXTERNAL=1 the harness starts the repository's managed cluster and stops
+  // it afterwards unless it was already running.
+  if (settings.databases.includes('pg') && process.env.CONSUMER_PG_EXTERNAL !== '1') {
+    const pnpmRun = (script: string) =>
+      harness.run(
+        'pnpm',
+        ['--config.verify-deps-before-run=false', 'run', script],
+        settings.repoRoot
+      )
+    if (!pnpmRun('pg:start').includes('already running')) stopPostgres = () => pnpmRun('pg:stop')
   }
-  if (settings.mode === 'service-only') {
-    evidence.runs.push(
-      await serviceOnly.runServiceOnly(candidate, 'service-only-' + settings.database)
-    )
+  for (const profile of settings.profiles) {
+    for (const database of settings.databases) {
+      const run =
+        database === 'pg'
+          ? await postgres.withRunDatabase(settings.repoRoot, (runDatabase) =>
+              runCell({ profile, database, runDatabase })
+            )
+          : await runCell({ profile, database })
+      evidence.runs.push({ profile, database, ...run })
+      // A passing app is removed; a failing one stays for inspection next to the evidence.
+      await rm(run.appRoot, { recursive: true, force: true })
+    }
   }
 
   evidence.status = 'passed'
@@ -195,6 +214,18 @@ try {
   evidence.status = 'failed'
   evidence.error = redact(errorMessage(error))
 } finally {
+  if (stopPostgres) {
+    try {
+      stopPostgres()
+    } catch (error) {
+      failure =
+        failure === undefined
+          ? error
+          : new AggregateError([failure, error], 'Consumer run and PostgreSQL shutdown failed')
+      evidence.status = 'failed'
+      evidence.error = redact(errorMessage(failure))
+    }
+  }
   const collectionErrors: Error[] = []
   if (!evidencePath) {
     try {
@@ -239,6 +270,21 @@ try {
 
     try {
       await writeFile(evidencePath, JSON.stringify(redactedEvidence(evidence), null, 2) + '\n')
+    } catch (error) {
+      collectionErrors.push(error instanceof Error ? error : new Error(String(error)))
+    }
+  }
+
+  // A passed run whose evidence is written elsewhere leaves no scratch directory behind.
+  if (
+    evidence.status === 'passed' &&
+    tempRoot &&
+    evidencePath &&
+    dirname(evidencePath) !== tempRoot
+  ) {
+    try {
+      await rm(tempRoot, { recursive: true, force: true })
+      tempRoot = undefined
     } catch (error) {
       collectionErrors.push(error instanceof Error ? error : new Error(String(error)))
     }

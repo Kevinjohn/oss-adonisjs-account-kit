@@ -62,7 +62,7 @@ jobs:
           SHA256: ${{ steps.check.outputs.sha256 }}
           CONSUMER_EVIDENCE_PATH: ${{ runner.temp }}/release-consumer/evidence.json
         run: |
-          pnpm test:consumer -- --database=sqlite --candidate-tarball="tmp/release/$TARBALL" --candidate-revision="$GITHUB_SHA"
+          pnpm test:consumer -- --profile=latest --database=sqlite --candidate-tarball="tmp/release/$TARBALL" --candidate-revision="$GITHUB_SHA"
           jq -e --arg sha256 "$SHA256" '.status == "passed" and .candidateSha256 == $sha256' "$CONSUMER_EVIDENCE_PATH"
       - uses: actions/upload-artifact@v7
         with:

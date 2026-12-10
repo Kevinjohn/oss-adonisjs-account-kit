@@ -21,38 +21,49 @@ function option(name: string, fallback?: string) {
   return arg ? arg.slice(prefix.length) : fallback
 }
 
+export type Profile = 'floor' | 'latest'
+export type Database = 'sqlite' | 'pg'
+/** One profile and database pair; a PostgreSQL cell runs in its own database. */
+export interface ConsumerCell {
+  profile: Profile
+  database: Database
+  runDatabase?: string
+}
+
+export const usage = 'Use --profile=floor|latest|all --database=sqlite|pg|all'
 export const mode = option('mode', 'fresh')
-export const database = option('database', 'sqlite')
-export const compatibility = option('compatibility', 'latest')
+export const profile = option('profile', 'all')
+export const database = option('database', 'all')
 export const userIdType = option('user-id-type', 'integer') as UserIdType
 export const usersTable = option('users-table', 'users')
 export const prepareOnly = process.argv.includes('--prepare-only')
 export const candidateInput = option('candidate-tarball', process.env.CANDIDATE_TARBALL)
 export const candidateRevision = option('candidate-revision', process.env.CANDIDATE_REVISION)
-const supportedModes = new Set(['fresh', 'minimum', 'service-only'])
 
-if (!supportedModes.has(mode)) throw new Error(`Unknown mode: ${mode}`)
-if (prepareOnly && mode !== 'fresh') {
-  throw new Error('--prepare-only supports fresh mode only')
+if (!['floor', 'latest', 'all'].includes(profile) || !['sqlite', 'pg', 'all'].includes(database))
+  throw new Error(usage)
+if (!['fresh', 'service-only'].includes(mode)) throw new Error(`Unknown mode: ${mode}`)
+// The floor profile runs the exact-floor compatibility fixture; the other scenarios need latest.
+if (mode === 'service-only' && profile !== 'latest') {
+  throw new Error('--mode=service-only requires --profile=latest')
 }
-if (mode === 'minimum' && compatibility !== 'minimum') {
-  throw new Error('--mode=minimum requires --compatibility=minimum')
-}
-if (compatibility === 'minimum' && mode !== 'minimum') {
-  throw new Error('--compatibility=minimum requires --mode=minimum')
-}
-if (!['sqlite', 'postgres'].includes(database)) throw new Error(`Unknown database: ${database}`)
-if (!['minimum', 'latest'].includes(compatibility)) {
-  throw new Error(`Unknown compatibility set: ${compatibility}`)
+if (prepareOnly && (mode !== 'fresh' || profile !== 'latest')) {
+  throw new Error('--prepare-only supports the latest fresh run only')
 }
 if (!['integer', 'string', 'uuid'].includes(userIdType)) {
   throw new Error(`Unknown user ID type: ${userIdType}`)
 }
 if (!/^[a-z][a-z0-9_]*$/.test(usersTable))
   throw new Error(`Invalid users table name: ${usersTable}`)
-if (mode !== 'fresh' && (userIdType !== 'integer' || usersTable !== 'users')) {
-  throw new Error('Minimum and service-only runs currently require the default integer users table')
+if (
+  (mode !== 'fresh' || profile !== 'latest') &&
+  (userIdType !== 'integer' || usersTable !== 'users')
+) {
+  throw new Error('Other users tables and ID types require --profile=latest in fresh mode')
 }
+
+export const profiles: Profile[] = profile === 'all' ? ['floor', 'latest'] : [profile as Profile]
+export const databases: Database[] = database === 'all' ? ['sqlite', 'pg'] : [database as Database]
 
 let runDirectory: Promise<string> | undefined
 

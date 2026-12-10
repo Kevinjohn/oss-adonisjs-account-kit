@@ -12,8 +12,14 @@ import {
 import { digest, expectFailure, hashFiles, run } from './harness.ts'
 import { renderApiVariant } from './api_variants.ts'
 import { copyFixture } from './fixture.ts'
-import { resetExclusivePostgresSchema } from './postgres.ts'
-import { fixtureRoot, prepareOnly, runRoot, userIdType, usersTable } from './settings.ts'
+import {
+  type ConsumerCell,
+  fixtureRoot,
+  prepareOnly,
+  runRoot,
+  userIdType,
+  usersTable,
+} from './settings.ts'
 
 /** Checks the generated config as written, before the app's formatter can repair it. */
 async function checkGeneratedStyle(appRoot: string, env: NodeJS.ProcessEnv) {
@@ -41,7 +47,7 @@ const rcEntry = (path: string) =>
 const entryCount = (rc: string, path: string) =>
   (rc.match(new RegExp(`@kevinjohn/adonisjs-account-kit/${path}`, 'g')) ?? []).length
 
-export async function runFresh(candidate: string, runName: string) {
+export async function runFresh(candidate: string, runName: string, cell: ConsumerCell) {
   const tempRoot = await runRoot()
   const appRoot = join(tempRoot, runName)
   await copyFixture(fixtureRoot, appRoot)
@@ -51,7 +57,7 @@ export async function runFresh(candidate: string, runName: string) {
       await writeFile(join(appRoot, path), contents)
   }
   await mkdir(join(appRoot, 'tmp'), { recursive: true })
-  const env = databaseEnvironment(appRoot)
+  const env = databaseEnvironment(cell)
   const adapterPath = join(tempRoot, `${runName}-adapter.ts`)
   const configPath = join(appRoot, 'config/account_kit.ts')
   const adonisrcPath = join(appRoot, 'adonisrc.ts')
@@ -64,8 +70,7 @@ export async function runFresh(candidate: string, runName: string) {
     throw new Error('Fresh fixture did not contain a removable provider entry')
   await writeFile(adonisrcPath, withoutProvider)
 
-  const installed = await installArchive(appRoot, candidate)
-  await resetExclusivePostgresSchema(appRoot)
+  const installed = await installArchive(appRoot, candidate, cell)
   await configure(appRoot, env)
   await checkGeneratedStyle(appRoot, env)
   run('pnpm', ['exec', 'node', 'ace', 'codegen'], appRoot, env)

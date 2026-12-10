@@ -46,7 +46,7 @@ test('service-only consumers inherit the API example range for their selected dr
   const { dependencies } = JSON.parse(readFileSync(join(root, 'examples/api/package.json'), 'utf8'))
   for (const [database, driver, excluded] of [
     ['sqlite', 'better-sqlite3', 'pg'],
-    ['postgres', 'pg', 'better-sqlite3'],
+    ['pg', 'pg', 'better-sqlite3'],
   ]) {
     const manifest = await serviceOnlyManifest('candidate.tgz', database)
     assert.equal(manifest.dependencies[driver], dependencies[driver])
@@ -55,7 +55,7 @@ test('service-only consumers inherit the API example range for their selected dr
 })
 
 test('generated service source parses for SQLite and PostgreSQL', ({ assert: japaAssert }) => {
-  for (const database of ['sqlite', 'postgres'] as const) {
+  for (const database of ['sqlite', 'pg'] as const) {
     const result = ts.transpileModule(generateServiceSource(database), {
       fileName: 'service.ts',
       compilerOptions: {
@@ -144,7 +144,7 @@ test('service-only evidence selects the PostgreSQL driver and server version', a
     JSON.stringify({ runtime: process.versions.node, databaseVersion: 'PostgreSQL 16.5' })
   )
   try {
-    const evidence = await collectServiceOnlyEvidence(appRoot, evidencePath, 'postgres')
+    const evidence = await collectServiceOnlyEvidence(appRoot, evidencePath, 'pg')
     assert.equal(evidence.databaseVersion, 'PostgreSQL 16.5')
     assert.deepEqual(
       evidence.dependencyVersions,
@@ -259,13 +259,13 @@ test('redaction preserves evidence keys and tool-owned values', () => {
   const expectedKeys = [
     'candidateRevision',
     'commands',
-    'compatibility',
     'database',
     'error',
     'logs',
     'mode',
     'packageManager',
     'prepareOnly',
+    'profile',
     'revision',
     'runs',
     'runtime',
@@ -303,7 +303,8 @@ test('redaction preserves evidence keys and tool-owned values', () => {
       const evidence = JSON.parse(readFileSync(evidencePath, 'utf8'))
       assert.deepEqual(Object.keys(evidence).sort(), expectedKeys)
       assert.equal(evidence.status, 'failed')
-      assert.equal(evidence.database, 'sqlite')
+      assert.equal(evidence.database, 'all')
+      assert.equal(evidence.profile, 'all')
       assert.equal(evidence.candidateRevision, '[REDACTED]')
       assert.match(result.stdout, /Candidate revision: \[REDACTED\]/)
       assert.match(result.stdout, /Status: failed/)

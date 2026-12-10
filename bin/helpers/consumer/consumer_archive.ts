@@ -2,15 +2,18 @@ import { createRequire } from 'node:module'
 import { readFile, realpath, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { run } from './harness.ts'
-import { ensureExclusivePostgresDatabase, withPostgresClient } from './postgres.ts'
-import { compatibility, database, repoRoot } from './settings.ts'
+import { withPostgresClient } from './postgres.ts'
+import { type ConsumerCell, type Profile, repoRoot } from './settings.ts'
 
-function setCompatibilityVersions(manifest: {
-  dependencies: Record<string, string>
-  devDependencies: Record<string, string>
-}) {
+function setCompatibilityVersions(
+  manifest: {
+    dependencies: Record<string, string>
+    devDependencies: Record<string, string>
+  },
+  profile: Profile
+) {
   const versions =
-    compatibility === 'minimum'
+    profile === 'floor'
       ? {
           '@adonisjs/core': '7.0.0',
           '@adonisjs/assembler': '8.0.0',
@@ -31,14 +34,13 @@ function setCompatibilityVersions(manifest: {
   manifest.dependencies.pg = '^8.23.1'
 }
 
-export async function installArchive(appRoot: string, archive: string) {
+export async function installArchive(appRoot: string, archive: string, cell: ConsumerCell) {
   const manifestPath = join(appRoot, 'package.json')
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
   manifest.dependencies['@kevinjohn/adonisjs-account-kit'] = `file:${resolve(archive)}`
-  setCompatibilityVersions(manifest)
+  setCompatibilityVersions(manifest, cell.profile)
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
   run('pnpm', ['install', '--no-frozen-lockfile'], appRoot)
-  await ensureExclusivePostgresDatabase(appRoot)
 
   const installed = join(appRoot, 'node_modules/@kevinjohn/adonisjs-account-kit')
   const installedPath = await realpath(installed)
@@ -75,20 +77,16 @@ export async function installArchive(appRoot: string, archive: string) {
   sqlite.close()
 
   let databaseVersion = `SQLite ${sqliteVersion}`
-  if (database === 'postgres') {
-    databaseVersion = await postgresVersion(appRoot)
+  if (cell.runDatabase) {
+    databaseVersion = await postgresVersion(appRoot, cell.runDatabase)
   }
   return { installedPath, version: packageMetadata.version, dependencyVersions, databaseVersion }
 }
 
 /** Read the installed consumer server version while owning its client lifetime. */
-export async function postgresVersion(appRoot: string): Promise<string> {
-  return withPostgresClient(
-    appRoot,
-    process.env.DB_DATABASE ?? 'account_kit_consumer',
-    async (client) => {
-      const result = await client.query('SHOW server_version')
-      return `PostgreSQL ${result.rows[0].server_version}`
-    }
-  )
+export async function postgresVersion(appRoot: string, runDatabase: string): Promise<string> {
+  return withPostgresClient(appRoot, runDatabase, async (client) => {
+    const result = await client.query('SHOW server_version')
+    return `PostgreSQL ${result.rows[0].server_version}`
+  })
 }
