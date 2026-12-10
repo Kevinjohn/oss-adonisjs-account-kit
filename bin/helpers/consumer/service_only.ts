@@ -4,7 +4,7 @@ import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { databaseEnvironment } from './consumer_app.ts'
 import { run } from './harness.ts'
-import { database, fixtureRoot, runRoot } from './settings.ts'
+import { type ConsumerCell, fixtureRoot, runRoot } from './settings.ts'
 
 export const optionalBackendIntegrations = [
   '@adonisjs/auth',
@@ -54,7 +54,7 @@ export async function collectServiceOnlyEvidence(
   evidencePath: string,
   selectedDatabase: string
 ) {
-  if (selectedDatabase !== 'sqlite' && selectedDatabase !== 'postgres') {
+  if (selectedDatabase !== 'sqlite' && selectedDatabase !== 'pg') {
     throw new Error(`Unknown service-only database: ${selectedDatabase}`)
   }
 
@@ -110,7 +110,7 @@ export async function collectServiceOnlyEvidence(
 }
 
 export function generateServiceSource(selectedDatabase: string) {
-  if (selectedDatabase !== 'sqlite' && selectedDatabase !== 'postgres') {
+  if (selectedDatabase !== 'sqlite' && selectedDatabase !== 'pg') {
     throw new Error(`Unknown service-only database: ${selectedDatabase}`)
   }
   const connection =
@@ -255,7 +255,8 @@ export async function serviceOnlyManifest(candidate: string, selectedDatabase: s
   }
 }
 
-export async function runServiceOnly(candidate: string, runName: string) {
+export async function runServiceOnly(candidate: string, runName: string, cell: ConsumerCell) {
+  const { database } = cell
   const appRoot = join(await runRoot(), runName)
   const serviceEvidencePath = join(appRoot, 'service-evidence.json')
   await mkdir(appRoot)
@@ -274,7 +275,7 @@ export async function runServiceOnly(candidate: string, runName: string) {
   }
   run('pnpm', ['run', 'build'], appRoot)
   run('pnpm', ['run', 'start'], appRoot, {
-    ...databaseEnvironment(appRoot),
+    ...databaseEnvironment(cell),
     ACCOUNT_KIT_SERVICE_EVIDENCE_PATH: serviceEvidencePath,
   })
   const serviceEvidence = await collectServiceOnlyEvidence(appRoot, serviceEvidencePath, database)

@@ -46,7 +46,7 @@ test('service-only consumers inherit the API example range for their selected dr
   const { dependencies } = JSON.parse(readFileSync(join(root, 'examples/api/package.json'), 'utf8'))
   for (const [database, driver, excluded] of [
     ['sqlite', 'better-sqlite3', 'pg'],
-    ['postgres', 'pg', 'better-sqlite3'],
+    ['pg', 'pg', 'better-sqlite3'],
   ]) {
     const manifest = await serviceOnlyManifest('candidate.tgz', database)
     assert.equal(manifest.dependencies[driver], dependencies[driver])
@@ -55,7 +55,7 @@ test('service-only consumers inherit the API example range for their selected dr
 })
 
 test('generated service source parses for SQLite and PostgreSQL', ({ assert: japaAssert }) => {
-  for (const database of ['sqlite', 'postgres'] as const) {
+  for (const database of ['sqlite', 'pg'] as const) {
     const result = ts.transpileModule(generateServiceSource(database), {
       fileName: 'service.ts',
       compilerOptions: {
@@ -144,7 +144,7 @@ test('service-only evidence selects the PostgreSQL driver and server version', a
     JSON.stringify({ runtime: process.versions.node, databaseVersion: 'PostgreSQL 16.5' })
   )
   try {
-    const evidence = await collectServiceOnlyEvidence(appRoot, evidencePath, 'postgres')
+    const evidence = await collectServiceOnlyEvidence(appRoot, evidencePath, 'pg')
     assert.equal(evidence.databaseVersion, 'PostgreSQL 16.5')
     assert.deepEqual(
       evidence.dependencyVersions,
@@ -259,13 +259,13 @@ test('redaction preserves evidence keys and tool-owned values', () => {
   const expectedKeys = [
     'candidateRevision',
     'commands',
-    'compatibility',
     'database',
     'error',
     'logs',
     'mode',
     'packageManager',
     'prepareOnly',
+    'profile',
     'revision',
     'runs',
     'runtime',
@@ -303,7 +303,8 @@ test('redaction preserves evidence keys and tool-owned values', () => {
       const evidence = JSON.parse(readFileSync(evidencePath, 'utf8'))
       assert.deepEqual(Object.keys(evidence).sort(), expectedKeys)
       assert.equal(evidence.status, 'failed')
-      assert.equal(evidence.database, 'sqlite')
+      assert.equal(evidence.database, 'all')
+      assert.equal(evidence.profile, 'all')
       assert.equal(evidence.candidateRevision, '[REDACTED]')
       assert.match(result.stdout, /Candidate revision: \[REDACTED\]/)
       assert.match(result.stdout, /Status: failed/)
@@ -344,5 +345,24 @@ test('a candidate evidence failure writes a failed record with collected source 
     assert.match(readFileSync(join(directory, 'commands.log'), 'utf8'), /pnpm --version/)
   } finally {
     rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+// The harness replaces every occurrence of DB_PASSWORD in output and evidence, so a CI password
+// that is also an image, user or connection name would hide those words in a failed leg's logs.
+test('CI consumer jobs use a PostgreSQL password that appears nowhere else in the job', () => {
+  const workflow = readFileSync(
+    join(import.meta.dirname, '../../.github/workflows/compat.yml'),
+    'utf8'
+  )
+  const jobs = workflow.split(/\n(?= {2}[\w-]+:\n)/).filter((job) => job.includes('test:consumer'))
+  assert.ok(jobs.length >= 2)
+  for (const job of jobs) {
+    const name = job.match(/^ {2}([\w-]+):/m)![1]
+    const password = job.match(/^ {6}DB_PASSWORD: (.+)$/m)?.[1]
+    assert.ok(password, `${name} sets DB_PASSWORD`)
+    assert.equal(job.match(/^ {10}POSTGRES_PASSWORD: (.+)$/m)?.[1], password, name)
+    const rest = job.replaceAll(/^.*(?:DB|POSTGRES)_PASSWORD: .*$/gm, '')
+    assert.ok(!rest.includes(password), `${name}: ${password} appears outside its password lines`)
   }
 })

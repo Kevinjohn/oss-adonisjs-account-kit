@@ -131,26 +131,60 @@ jobs:
         run: pnpm quick:test --files=transaction_sqlite.spec.ts
       - run: pnpm build
 
+  # Each leg packs the candidate and installs it into its own temporary consumer: the floor profile
+  # runs the exact-floor compatibility fixture, the latest profile the fresh API example, and the
+  # service-only leg the backend-free startup. PostgreSQL legs use the service below; the harness
+  # creates a database for each run and drops it afterwards.
   consumer:
     if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, pg]
+        profile: [floor, latest]
+        mode: [fresh]
+        include:
+          - { database: sqlite, profile: latest, mode: service-only }
+          - { database: pg, profile: latest, mode: service-only }
+    services:
+      postgres:
+        image: ${{ matrix.database == 'pg' && 'postgres:16' || '' }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}
+          POSTGRES_DB: package_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      CONSUMER_PG_EXTERNAL: '1'
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: ci-${{ github.run_id }}
+      DB_DATABASE: package_test
     steps:
       - uses: actions/checkout@v7
       - name: Configure consumer evidence path
-        run: printf 'CONSUMER_EVIDENCE_PATH=%s/consumer-evidence/fresh-sqlite/evidence.json\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+        run: printf 'CONSUMER_EVIDENCE_PATH=%s/consumer-evidence/${{ matrix.mode }}-${{ matrix.profile }}-${{ matrix.database }}/evidence.json\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build && pnpm test:consumer
+      - run: pnpm build && pnpm test:consumer -- --profile=${{ matrix.profile }} --database=${{ matrix.database }} --mode=${{ matrix.mode }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: consumer-evidence-fresh-sqlite
-          path: ${{ runner.temp }}/consumer-evidence/fresh-sqlite/
+          name: consumer-evidence-${{ matrix.mode }}-${{ matrix.profile }}-${{ matrix.database }}
+          path: ${{ runner.temp }}/consumer-evidence/${{ matrix.mode }}-${{ matrix.profile }}-${{ matrix.database }}/
           if-no-files-found: error
 
   # The committed example is the default cell; the harness renders the other users table and ID
@@ -159,7 +193,32 @@ jobs:
   consumer-variants:
     if: ${{ github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || !github.event.repository.private) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, pg]
+    services:
+      postgres:
+        image: ${{ matrix.database == 'pg' && 'postgres:16' || '' }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}
+          POSTGRES_DB: package_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      CONSUMER_PG_EXTERNAL: '1'
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: ci-${{ github.run_id }}
+      DB_DATABASE: package_test
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -173,136 +232,14 @@ jobs:
         run: |
           candidate=$(ls tmp/candidate/*.tgz)
           for cell in integer:account_users string:users string:account_users uuid:users uuid:account_users; do
-            CONSUMER_EVIDENCE_PATH="$RUNNER_TEMP/consumer-evidence/variants-sqlite/${cell/:/-}/evidence.json" \
-              pnpm test:consumer -- --database=sqlite --candidate-tarball="$candidate" --candidate-revision="$GITHUB_SHA" --user-id-type="${cell%%:*}" --users-table="${cell##*:}"
+            CONSUMER_EVIDENCE_PATH="$RUNNER_TEMP/consumer-evidence/variants-${{ matrix.database }}/${cell/:/-}/evidence.json" \
+              pnpm test:consumer -- --profile=latest --database=${{ matrix.database }} --candidate-tarball="$candidate" --candidate-revision="$GITHUB_SHA" --user-id-type="${cell%%:*}" --users-table="${cell##*:}"
           done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: consumer-evidence-variants-sqlite
-          path: ${{ runner.temp }}/consumer-evidence/variants-sqlite/
-          if-no-files-found: error
-
-  consumer-sqlite-modes:
-    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [minimum, service-only]
-    steps:
-      - uses: actions/checkout@v7
-      - name: Configure consumer evidence path
-        run: printf 'CONSUMER_EVIDENCE_PATH=%s/consumer-evidence/${{ matrix.mode }}-sqlite/evidence.json\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - if: matrix.mode == 'minimum'
-        run: pnpm test:consumer -- --mode=minimum --compatibility=minimum --database=sqlite
-      - if: matrix.mode == 'service-only'
-        run: pnpm test:consumer -- --mode=service-only --database=sqlite
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: consumer-evidence-${{ matrix.mode }}-sqlite
-          path: ${{ runner.temp }}/consumer-evidence/${{ matrix.mode }}-sqlite/
-          if-no-files-found: error
-
-  consumer-postgres:
-    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [fresh, minimum, service-only]
-    env:
-      DB_HOST: 127.0.0.1
-      DB_PORT: 55432
-      DB_USER: account_kit
-      DB_PASSWORD: ''
-      DB_DATABASE: account_kit_consumer
-    steps:
-      - uses: actions/checkout@v7
-      - name: Configure consumer evidence path
-        run: printf 'CONSUMER_EVIDENCE_PATH=%s/consumer-evidence/${{ matrix.mode }}-postgres/evidence.json\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - name: Prepare native PostgreSQL 16
-        run: |
-          bin=/usr/lib/postgresql/16/bin
-          utilities=(pg_ctl postgres initdb pg_isready psql createdb)
-          for utility in "${utilities[@]}"; do
-            if [[ ! -x "$bin/$utility" ]]; then
-              sudo apt-get update
-              sudo apt-get install --no-install-recommends --yes postgresql-16
-              break
-            fi
-          done
-          for utility in "${utilities[@]}"; do
-            if [[ ! -x "$bin/$utility" ]]; then
-              echo "::error::PostgreSQL 16 tool is missing: $bin/$utility"
-              exit 1
-            fi
-          done
-          echo "$bin" >> "$GITHUB_PATH"
-          version="$("$bin/pg_ctl" --version)"
-          printf '%s\n' "$version"
-          if [[ "$version" != "pg_ctl (PostgreSQL) 16."* ]]; then
-            echo "::error::Expected PostgreSQL 16 tools, got: $version"
-            exit 1
-          fi
-      - name: Start managed PostgreSQL cluster
-        id: start_postgres
-        run: |
-          output="$(pnpm pg:start)"
-          printf '%s\n' "$output"
-          if [[ "$output" == *"already running on port"* ]]; then
-            echo "::error::Refusing to claim an already running PostgreSQL cluster"
-            exit 1
-          fi
-          echo "started=true" >> "$GITHUB_OUTPUT"
-      - name: Create dedicated consumer database
-        run: createdb -h 127.0.0.1 -p 55432 -U account_kit account_kit_consumer
-      - if: matrix.mode == 'fresh'
-        run: pnpm test:consumer -- --database=postgres
-      # The other users table and ID type cells reuse this cluster outside pull requests, like the
-      # SQLite variants job.
-      - if: matrix.mode == 'fresh' && github.event_name != 'pull_request'
-        name: Run the non-default users table and ID type cells
-        run: |
-          pnpm pack --pack-destination tmp/candidate
-          candidate=$(ls tmp/candidate/*.tgz)
-          for cell in integer:account_users string:users string:account_users uuid:users uuid:account_users; do
-            CONSUMER_EVIDENCE_PATH="$RUNNER_TEMP/consumer-evidence/fresh-postgres/variants/${cell/:/-}/evidence.json" \
-              pnpm test:consumer -- --database=postgres --candidate-tarball="$candidate" --candidate-revision="$GITHUB_SHA" --user-id-type="${cell%%:*}" --users-table="${cell##*:}"
-          done
-      - if: matrix.mode == 'minimum'
-        run: pnpm test:consumer -- --mode=minimum --compatibility=minimum --database=postgres
-      - if: matrix.mode == 'service-only'
-        run: pnpm test:consumer -- --mode=service-only --database=postgres
-      - name: Stop managed PostgreSQL cluster
-        if: ${{ always() && steps.start_postgres.outputs.started == 'true' }}
-        run: |
-          if ! pnpm pg:stop; then
-            echo "::error::Failed to stop this job's managed PostgreSQL cluster"
-            exit 1
-          fi
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: consumer-evidence-${{ matrix.mode }}-postgres
-          path: ${{ runner.temp }}/consumer-evidence/${{ matrix.mode }}-postgres/
+          name: consumer-evidence-variants-${{ matrix.database }}
+          path: ${{ runner.temp }}/consumer-evidence/variants-${{ matrix.database }}/
           if-no-files-found: error
 
   mysql-experimental:

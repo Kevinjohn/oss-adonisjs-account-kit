@@ -1,17 +1,19 @@
-// Prepares the dedicated PostgreSQL database that consumer runs own.
+// Creates and drops the PostgreSQL database that each consumer cell owns.
+import { randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { database, secret } from './settings.ts'
+import { postgresSettings } from './settings.ts'
 
 /** A client for one database on the consumer server, loaded from the app's own `pg`. */
 export function pgClient(appRoot: string, databaseName: string) {
   const require = createRequire(join(appRoot, 'package.json'))
   const { Client } = require('pg')
+  const server = postgresSettings()
   return new Client({
-    host: process.env.DB_HOST ?? '127.0.0.1',
-    port: Number(process.env.DB_PORT ?? '55432'),
-    user: process.env.DB_USER ?? 'account_kit',
-    password: secret || undefined,
+    host: server.host,
+    port: Number(server.port),
+    user: server.user,
+    password: server.password || undefined,
     database: databaseName,
   })
 }
@@ -47,30 +49,50 @@ export async function withPostgresClient<T>(
   return result!
 }
 
-export async function resetExclusivePostgresSchema(appRoot: string) {
-  if (database !== 'postgres') return
-  const databaseName = process.env.DB_DATABASE ?? 'account_kit_consumer'
-  if (databaseName !== 'account_kit_consumer') {
-    throw new Error(
-      'PostgreSQL consumer runs only reset the dedicated account_kit_consumer database'
-    )
+/**
+ * Runs an operation in a new, uniquely named database on the server and drops it afterwards.
+ * `clientRoot` resolves the `pg` client; the server database is only used to check the server
+ * major and to issue the create and drop. A database is dropped as soon as its creation
+ * succeeded, even if that client then fails to close. A failed drop is reported with the
+ * database name, after any operation failure.
+ */
+export async function withRunDatabase<T>(
+  clientRoot: string,
+  operation: (runDatabase: string) => Promise<T>
+): Promise<T> {
+  const serverDatabase = postgresSettings().database
+  const runDatabase = `account_kit_consumer_${randomBytes(8).toString('hex')}`
+  const failures: unknown[] = []
+  let created = false
+  let result: T
+  try {
+    await withPostgresClient(clientRoot, serverDatabase, async (client) => {
+      const { rows } = await client.query('SHOW server_version_num')
+      const versionNumber = Number(rows[0]?.server_version_num)
+      if (Math.trunc(versionNumber / 10000) !== 16) {
+        throw new Error(
+          `Consumer PostgreSQL runs require PostgreSQL 16; the server reports ${rows[0]?.server_version_num}`
+        )
+      }
+      await client.query(`CREATE DATABASE ${runDatabase}`)
+      created = true
+    })
+    result = await operation(runDatabase)
+  } catch (error) {
+    failures.push(error)
   }
-  await withPostgresClient(appRoot, databaseName, async (client) => {
-    await client.query('DROP SCHEMA public CASCADE')
-    await client.query('CREATE SCHEMA public')
-  })
-}
-
-export async function ensureExclusivePostgresDatabase(appRoot: string) {
-  if (database !== 'postgres') return
-  const databaseName = process.env.DB_DATABASE ?? 'account_kit_consumer'
-  if (databaseName !== 'account_kit_consumer') {
-    throw new Error('PostgreSQL consumer runs require the dedicated account_kit_consumer database')
+  if (created) {
+    try {
+      await withPostgresClient(clientRoot, serverDatabase, (client) =>
+        client.query(`DROP DATABASE IF EXISTS ${runDatabase} WITH (FORCE)`)
+      )
+    } catch (error) {
+      throw new AggregateError(
+        [...failures, error],
+        `Could not drop consumer database ${runDatabase}`
+      )
+    }
   }
-  await withPostgresClient(appRoot, 'postgres', async (client) => {
-    const existing = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [
-      databaseName,
-    ])
-    if (existing.rowCount === 0) await client.query('CREATE DATABASE account_kit_consumer')
-  })
+  if (failures.length > 0) throw failures[0]
+  return result!
 }

@@ -3,79 +3,30 @@ import type { Database } from '@adonisjs/lucid/database'
 import type { Trx } from '@kevinjohn/adonisjs-account-kit'
 import { databaseName } from './connection.js'
 
-/** Recreates the consumer tables and logs the Lucid `returning` result shapes. */
+/** The fixture's users table and the package's account tables, which `ace.ts` migrated. */
+const migratedTables = [
+  'users',
+  'password_reset_tokens',
+  'email_verification_tokens',
+  'account_invitations',
+  'account_transaction_lock',
+  'login_link_tokens',
+  'account_sessions',
+]
+
+/**
+ * Checks the migrated account schema, recreates the fixture's own tables and logs the Lucid
+ * `returning` result shapes.
+ */
 export async function createSchema(db: Database) {
   const schema = db.connection().schema
+  for (const table of migratedTables) {
+    assert.ok(await schema.hasTable(table), `the package migrations did not create ${table}`)
+  }
   await schema.dropTableIfExists('account_kit_deferred_failure')
   await schema.dropTableIfExists('role_assignments')
   await schema.dropTableIfExists('account_kit_outbox')
-  await schema.dropTableIfExists('account_transaction_lock')
-  await schema.dropTableIfExists('account_email_changes')
-  await schema.dropTableIfExists('email_verification_tokens')
-  await schema.dropTableIfExists('login_link_tokens')
-  await schema.dropTableIfExists('account_invitations')
-  await schema.dropTableIfExists('password_reset_tokens')
-  await schema.dropTableIfExists('users')
 
-  await schema.createTable('users', (table) => {
-    table.increments('id').primary()
-    table.string('full_name').notNullable()
-    table.string('email').notNullable().unique()
-    table.string('unverified_email').nullable()
-    table.string('password').nullable()
-    table.timestamp('email_verified_at').nullable()
-    table.timestamp('created_at').notNullable()
-  })
-  await schema.createTable('login_link_tokens', (table) => {
-    table.increments('id')
-    table
-      .integer('tokenable_id')
-      .unsigned()
-      .notNullable()
-      .unique()
-      .references('id')
-      .inTable('users')
-      .onDelete('CASCADE')
-    table.string('email', 254).notNullable()
-    table.string('hash', 64).notNullable().unique()
-    table.string('client_challenge', 43).notNullable()
-    table.timestamp('expires_at', { useTz: true, precision: 3 }).notNullable()
-    table.timestamp('created_at', { useTz: true, precision: 3 }).notNullable()
-  })
-  await schema.createTable('password_reset_tokens', (table) => {
-    table.increments('id').primary()
-    table.integer('tokenable_id').notNullable().unique()
-    table.string('email').notNullable()
-    table.string('hash').notNullable().unique()
-    table.timestamp('expires_at').notNullable()
-    table.timestamp('created_at').notNullable()
-  })
-  await schema.createTable('account_invitations', (table) => {
-    table.increments('id').primary()
-    table.string('email').notNullable()
-    table.string('scope', 255).notNullable().defaultTo('')
-    table.unique(['email', 'scope'])
-    table.string('role').notNullable()
-    table.integer('inviter_id').nullable()
-    table.string('token_hash').notNullable().unique()
-    table.timestamp('expires_at').notNullable()
-    table.timestamp('created_at').notNullable()
-    table.timestamp('updated_at').notNullable()
-  })
-  await schema.createTable('email_verification_tokens', (table) => {
-    table.increments('id').primary()
-    table.integer('tokenable_id').notNullable().unique()
-    table.string('email').notNullable()
-    table.string('current_email').notNullable()
-    table.string('purpose').notNullable()
-    table.string('hash').notNullable().unique()
-    table.timestamp('expires_at').notNullable()
-    table.timestamp('created_at').notNullable()
-  })
-  await schema.createTable('account_transaction_lock', (table) => {
-    table.integer('id').primary()
-    table.integer('version').notNullable()
-  })
   await schema.createTable('account_kit_outbox', (table) => {
     table.increments('id').primary()
     table.string('operation').notNullable()
@@ -98,7 +49,7 @@ export async function createSchema(db: Database) {
       )
       .exec()
   }
-  await db.table('account_transaction_lock').insert({ id: 1, version: 0 })
+  // The lock migration seeds its single row.
   assert.ok(await db.from('account_transaction_lock').where('id', 1).first())
   const returningResult = await db
     .rawQuery('update account_transaction_lock set version = version where id = 1 returning id')
