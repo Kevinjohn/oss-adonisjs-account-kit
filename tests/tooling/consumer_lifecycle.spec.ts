@@ -1,8 +1,8 @@
 import { test } from '@japa/runner'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { acquireLock } from '../../bin/helpers/consumer/lifecycle.ts'
@@ -34,6 +34,65 @@ test('the managed PostgreSQL lock refuses a live holder and takes over an exited
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+/**
+ * A process that takes the lock, then reports `held` if the lock still names it a moment later,
+ * `stolen` if another racer removed or replaced it, or `refused` if it never took the lock.
+ */
+const racer = `
+const [lock] = process.argv.slice(1)
+const { acquireLock } = await import(${JSON.stringify(join(root, 'bin/helpers/consumer/lifecycle.ts'))})
+const { readFile } = await import('node:fs/promises')
+try {
+  await acquireLock(lock, 'race')
+} catch (error) {
+  console.log(/is held by process/.test(error.message) ? 'refused' : 'error ' + error.message)
+  process.exit(0)
+}
+await new Promise((resolve) => setTimeout(resolve, 300))
+const owner = await readFile(lock + '/owner', 'utf8').catch(() => '')
+console.log(owner === String(process.pid) ? 'held' : 'stolen')
+`
+
+test('processes racing for one stale lock leave exactly one holder', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'consumer-lock-race-'))
+  const lock = join(directory, 'consumer-pg.lock')
+  const exited = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], {
+    encoding: 'utf8',
+  }).stdout.trim()
+  try {
+    // Separate processes, because the race is between their filesystem calls; each round
+    // interleaves differently, and removing the shared path blindly loses a lock in most.
+    for (let round = 0; round < 12; round++) {
+      await rm(lock, { recursive: true, force: true })
+      await mkdir(lock)
+      await writeFile(join(lock, 'owner'), exited)
+      const outcomes = await Promise.all(
+        Array.from({ length: 6 }, () =>
+          run(process.execPath, ['--input-type=module', '-e', racer, lock])
+        )
+      )
+      assert.deepEqual(
+        outcomes.toSorted(),
+        ['held', 'refused', 'refused', 'refused', 'refused', 'refused'],
+        `round ${round}`
+      )
+    }
+    const leftovers = await readdir(directory)
+    assert.deepEqual(leftovers, ['consumer-pg.lock'], 'a stale lock or staging directory was left')
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+}).timeout(30_000)
+
+/** The trimmed standard output of a command, once it exits. */
+function run(command: string, args: string[]) {
+  return new Promise<string>((resolve, reject) => {
+    execFile(command, args, { encoding: 'utf8' }, (error, stdout) =>
+      error ? reject(error) : resolve(stdout.trim())
+    )
+  })
+}
 
 /**
  * Runs the harness with a `pnpm` stand-in that logs its arguments and sends SIGINT to the
