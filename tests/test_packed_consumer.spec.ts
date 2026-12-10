@@ -145,3 +145,27 @@ test('fresh consumer copies exclude local databases, secrets and installed artif
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test('a consumer install resolves from its ranges, not the copied fixture lockfile', async ({
+  assert,
+}) => {
+  const { prepareManifest } = await import('../bin/helpers/consumer/consumer_archive.ts')
+  const directory = await mkdtemp(join(tmpdir(), 'consumer-manifest-'))
+  try {
+    await writeFile(
+      join(directory, 'package.json'),
+      JSON.stringify({ dependencies: { '@adonisjs/core': '7.0.0' }, devDependencies: {} })
+    )
+    await writeFile(join(directory, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\n")
+    await prepareManifest(directory, '/candidate/account-kit.tgz', 'latest')
+    assert.isFalse(existsSync(join(directory, 'pnpm-lock.yaml')))
+    const manifest = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'))
+    assert.equal(manifest.dependencies['@adonisjs/core'], '^7.0.0')
+    assert.equal(
+      manifest.dependencies['@kevinjohn/adonisjs-account-kit'],
+      'file:/candidate/account-kit.tgz'
+    )
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})

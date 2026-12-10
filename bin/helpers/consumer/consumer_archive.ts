@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { readFile, realpath, writeFile } from 'node:fs/promises'
+import { readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { run } from './harness.ts'
 import { withPostgresClient } from './postgres.ts'
@@ -34,12 +34,21 @@ function setCompatibilityVersions(
   manifest.dependencies.pg = '^8.23.1'
 }
 
-export async function installArchive(appRoot: string, archive: string, cell: ConsumerCell) {
+/**
+ * Points the consumer at the archive and the profile's versions. The copied fixture lockfile is
+ * removed so the install resolves the newest versions the ranges allow, not the locked ones.
+ */
+export async function prepareManifest(appRoot: string, archive: string, profile: Profile) {
   const manifestPath = join(appRoot, 'package.json')
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
   manifest.dependencies['@kevinjohn/adonisjs-account-kit'] = `file:${resolve(archive)}`
-  setCompatibilityVersions(manifest, cell.profile)
+  setCompatibilityVersions(manifest, profile)
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+  await rm(join(appRoot, 'pnpm-lock.yaml'), { force: true })
+}
+
+export async function installArchive(appRoot: string, archive: string, cell: ConsumerCell) {
+  await prepareManifest(appRoot, archive, cell.profile)
   run('pnpm', ['install', '--no-frozen-lockfile'], appRoot)
 
   const installed = join(appRoot, 'node_modules/@kevinjohn/adonisjs-account-kit')
