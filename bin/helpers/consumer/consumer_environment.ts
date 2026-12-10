@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:net'
-import { type ConsumerCell, secret } from './settings.ts'
+import { type ConsumerCell, postgresSettings } from './settings.ts'
 
 /** Probes a free loopback port to reduce collisions; closing the probe does not reserve it. */
 async function freePort() {
@@ -33,11 +33,12 @@ export function databaseEnvironment({ database, runDatabase }: ConsumerCell) {
     DB_CONNECTION: database === 'sqlite' ? 'sqlite' : 'postgres',
   }
   if (database === 'pg') {
+    const server = postgresSettings()
     Object.assign(dbEnv, {
-      DB_HOST: process.env.DB_HOST ?? '127.0.0.1',
-      DB_PORT: process.env.DB_PORT ?? '55432',
-      DB_USER: process.env.DB_USER ?? 'account_kit',
-      DB_PASSWORD: secret,
+      DB_HOST: server.host,
+      DB_PORT: server.port,
+      DB_USER: server.user,
+      DB_PASSWORD: server.password,
       DB_DATABASE: runDatabase,
     })
   }

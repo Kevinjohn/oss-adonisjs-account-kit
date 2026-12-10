@@ -19,7 +19,12 @@ async function runChild(script: string, temporary: string) {
       {
         cwd: repoRoot,
         // The consumer settings create their run directory under TMPDIR; keep it in the test's.
-        env: { ...process.env, TMPDIR: temporary, DB_DATABASE: 'server_database' },
+        env: {
+          ...process.env,
+          TMPDIR: temporary,
+          CONSUMER_PG_EXTERNAL: '1',
+          DB_DATABASE: 'server_database',
+        },
         stdio: 'pipe',
       }
     )
@@ -61,13 +66,17 @@ async function stubPostgres(root: string) {
         if (globalThis.scenario.includes('query')) throw globalThis.operationError
         if (globalThis.scenario.includes('create') && sql.startsWith('CREATE')) throw globalThis.createError
         if (globalThis.scenario.includes('drop') && sql.startsWith('DROP')) throw globalThis.dropError
-        return { rowCount: 0, rows: [{ server_version: '16.fake' }] }
+        const versionNumber = globalThis.scenario.includes('version') ? '170002' : '160015'
+        return { rowCount: 0, rows: [{ server_version: '16.fake', server_version_num: versionNumber }] }
       }
       async end() {
         globalThis.events.push('end')
         clearInterval(this.live)
         console.log('CLOSED', this.live._destroyed)
         if (globalThis.scenario.includes('end')) throw globalThis.endError
+        // The first client to close is the one that created the run database.
+        globalThis.closed = (globalThis.closed ?? 0) + 1
+        if (globalThis.scenario.includes('close') && globalThis.closed === 1) throw globalThis.endError
       }
     }`
   )
@@ -127,7 +136,16 @@ test.group('Consumer PostgreSQL cleanup', () => {
     }).timeout(15_000)
   }
 
-  for (const scenario of ['success', 'operation', 'create', 'drop', 'operation+drop']) {
+  const runDatabaseScenarios = [
+    'success',
+    'operation',
+    'version',
+    'create',
+    'close',
+    'drop',
+    'operation+drop',
+  ]
+  for (const scenario of runDatabaseScenarios) {
     test(`withRunDatabase: ${scenario} drops what it created and preserves failures`, async () => {
       const root = await mkdtemp(join(tmpdir(), 'consumer-postgres-run-database-'))
       try {
@@ -145,26 +163,39 @@ test.group('Consumer PostgreSQL cleanup', () => {
               return 'operation result'
             })
           } catch (error) { failure = error }
-          if (scenario === 'create') {
-            assert.equal(failure, createError)
+          const check = ['connect', 'SHOW server_version_num']
+          if (scenario === 'version' || scenario === 'create') {
+            // Nothing was created, so nothing is dropped and the operation never runs.
             assert.equal(runDatabase, undefined)
-            assert.equal(events.length, 3)
-            assert.match(events[1], /^CREATE DATABASE account_kit_consumer_[0-9a-f]{16}$/)
             assert.deepEqual(options, ['server_database'])
+            if (scenario === 'version') {
+              assert.match(failure.message, /require PostgreSQL 16; the server reports 170002/)
+              assert.deepEqual(events, [...check, 'end'])
+            } else {
+              assert.equal(failure, createError)
+              assert.equal(events.length, 4)
+              assert.match(events[2], /^CREATE DATABASE account_kit_consumer_[0-9a-f]{16}$/)
+            }
           } else {
-            assert.match(runDatabase, /^account_kit_consumer_[0-9a-f]{16}$/)
+            const created = events[2].replace('CREATE DATABASE ', '')
+            assert.match(created, /^account_kit_consumer_[0-9a-f]{16}$/)
+            const drop = ['connect', 'DROP DATABASE IF EXISTS ' + created + ' WITH (FORCE)', 'end']
             assert.deepEqual(events, [
-              'connect', 'CREATE DATABASE ' + runDatabase, 'end',
-              'operation',
-              'connect', 'DROP DATABASE IF EXISTS ' + runDatabase + ' WITH (FORCE)', 'end',
+              ...check, 'CREATE DATABASE ' + created, 'end',
+              ...(scenario === 'close' ? [] : ['operation']),
+              ...drop,
             ])
             assert.deepEqual(options, ['server_database', 'server_database'])
-            if (scenario === 'operation+drop') {
+            if (scenario === 'close') assert.equal(failure, endError)
+            else if (scenario === 'operation') assert.equal(failure, operationError)
+            else if (scenario.includes('drop')) {
               assert(failure instanceof AggregateError)
-              assert.deepEqual(failure.errors, [operationError, dropError])
-            } else if (scenario === 'operation') assert.equal(failure, operationError)
-            else if (scenario === 'drop') assert.equal(failure, dropError)
-            else {
+              assert.equal(failure.message, 'Could not drop consumer database ' + created)
+              assert.deepEqual(
+                failure.errors,
+                scenario === 'drop' ? [dropError] : [operationError, dropError]
+              )
+            } else {
               assert.equal(failure, undefined)
               assert.equal(result, 'operation result')
             }
@@ -179,5 +210,48 @@ test.group('Consumer PostgreSQL cleanup', () => {
         await rm(root, { recursive: true, force: true })
       }
     }).timeout(15_000)
+  }
+})
+
+test('managed PostgreSQL ignores exported DB settings except the cluster port', async () => {
+  const { postgresSettings } = await import('../../bin/helpers/consumer/settings.ts')
+  const names = [
+    'CONSUMER_PG_EXTERNAL',
+    'DB_HOST',
+    'DB_PORT',
+    'DB_USER',
+    'DB_PASSWORD',
+    'DB_DATABASE',
+  ]
+  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]))
+  try {
+    Object.assign(process.env, {
+      DB_HOST: 'remote.example.test',
+      DB_PORT: '55999',
+      DB_USER: 'remote_user',
+      DB_PASSWORD: 'remote_password',
+      DB_DATABASE: 'remote_database',
+    })
+    delete process.env.CONSUMER_PG_EXTERNAL
+    assert.deepEqual(postgresSettings(), {
+      host: '127.0.0.1',
+      port: '55999',
+      user: 'account_kit',
+      password: '',
+      database: 'package_test',
+    })
+    process.env.CONSUMER_PG_EXTERNAL = '1'
+    assert.deepEqual(postgresSettings(), {
+      host: 'remote.example.test',
+      port: '55999',
+      user: 'remote_user',
+      password: 'remote_password',
+      database: 'remote_database',
+    })
+  } finally {
+    for (const name of names) {
+      if (saved[name] === undefined) delete process.env[name]
+      else process.env[name] = saved[name]
+    }
   }
 })

@@ -103,3 +103,23 @@ export function runRoot(): Promise<string> {
 }
 
 export const secret = process.env.DB_PASSWORD ?? ''
+
+/**
+ * The PostgreSQL server a run uses. With `CONSUMER_PG_EXTERNAL=1` it comes from `DB_*`; otherwise
+ * it is the managed `pg.sh` cluster on loopback, whatever other `DB_*` values are exported. Only
+ * `DB_PORT` applies to both, because `pg.sh` starts the cluster on it.
+ */
+export function postgresSettings() {
+  const env = process.env
+  const port = env.DB_PORT ?? '55432'
+  if (env.CONSUMER_PG_EXTERNAL !== '1') {
+    return { host: '127.0.0.1', port, user: 'account_kit', password: '', database: 'package_test' }
+  }
+  return {
+    host: env.DB_HOST ?? '127.0.0.1',
+    port,
+    user: env.DB_USER ?? 'account_kit',
+    password: env.DB_PASSWORD ?? '',
+    database: env.DB_DATABASE ?? 'package_test',
+  }
+}
