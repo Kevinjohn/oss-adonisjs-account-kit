@@ -1,0 +1,111 @@
+import { test } from '@japa/runner'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { acquireLock } from '../../bin/helpers/consumer/lifecycle.ts'
+
+const root = join(import.meta.dirname, '../..')
+
+test('the managed PostgreSQL lock refuses a live holder and takes over an exited one', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'consumer-lock-'))
+  const lock = join(directory, 'consumer-pg.lock')
+  try {
+    const release = await acquireLock(lock, 'another run')
+    assert.equal(await readFile(join(lock, 'owner'), 'utf8'), String(process.pid))
+    await assert.rejects(
+      acquireLock(lock, 'another run'),
+      new RegExp(`is held by process ${process.pid}: another run`)
+    )
+    await release()
+    assert.equal(existsSync(lock), false)
+
+    const exited = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], {
+      encoding: 'utf8',
+    })
+    await mkdir(lock)
+    await writeFile(join(lock, 'owner'), exited.stdout.trim())
+    const takeOver = await acquireLock(lock, 'another run')
+    assert.equal(await readFile(join(lock, 'owner'), 'utf8'), String(process.pid))
+    await takeOver()
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+/**
+ * Runs the harness with a `pnpm` stand-in that logs its arguments and sends SIGINT to the
+ * harness at `interruptAt` (`version` or `start`), as Ctrl-C does while a command runs.
+ */
+function interruptedRun(interruptAt: string, args: string[]) {
+  const directory = mkdtempSync(join(tmpdir(), 'consumer-interrupted-'))
+  const pnpmLog = join(directory, 'pnpm.log')
+  const commandDirectory = join(directory, 'bin')
+  const candidate = join(directory, 'candidate.tgz')
+  writeFileSync(candidate, 'not installed')
+  spawnSync('mkdir', [commandDirectory])
+  writeFileSync(
+    join(commandDirectory, 'pnpm'),
+    `#!/bin/sh
+printf '%s\\n' "$*" >> '${pnpmLog}'
+case "$*" in
+  --version) [ '${interruptAt}' = version ] && kill -INT "$PPID"; echo 11.23.0;;
+  *pg:start*) [ '${interruptAt}' = start ] && kill -INT "$PPID"; echo 'server started';;
+esac
+exit 0
+`
+  )
+  chmodSync(join(commandDirectory, 'pnpm'), 0o755)
+  const evidencePath = join(directory, 'evidence.json')
+  const environment: NodeJS.ProcessEnv = {
+    ...process.env,
+    TMPDIR: directory,
+    CONSUMER_EVIDENCE_PATH: evidencePath,
+    PATH: `${commandDirectory}:${process.env.PATH ?? ''}`,
+  }
+  delete environment.CONSUMER_PG_EXTERNAL
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--import=@poppinss/ts-exec',
+      join(root, 'bin/test_consumer.ts'),
+      `--candidate-tarball=${candidate}`,
+      ...args,
+    ],
+    { cwd: root, encoding: 'utf8', env: environment, timeout: 60_000 }
+  )
+  try {
+    return {
+      result,
+      evidence: JSON.parse(readFileSync(evidencePath, 'utf8')),
+      pnpm: readFileSync(pnpmLog, 'utf8').trim().split('\n'),
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+}
+
+test('an interrupted run starts no further commands and exits 130', () => {
+  const { result, evidence, pnpm } = interruptedRun('version', [
+    '--profile=floor',
+    '--database=sqlite',
+  ])
+  assert.equal(result.status, 130, result.stdout + result.stderr)
+  assert.equal(evidence.status, 'failed')
+  assert.match(evidence.error, /Interrupted by SIGINT/)
+  assert.deepEqual(pnpm, ['--version'])
+})
+
+test('an interrupted managed run stops the cluster it started and releases its lock', () => {
+  const { result, evidence, pnpm } = interruptedRun('start', ['--profile=floor', '--database=pg'])
+  assert.equal(result.status, 130, result.stdout + result.stderr)
+  assert.match(evidence.error, /Interrupted by SIGINT/)
+  assert.deepEqual(pnpm, [
+    '--version',
+    '--config.verify-deps-before-run=false run pg:start',
+    '--config.verify-deps-before-run=false run pg:stop',
+  ])
+  assert.equal(existsSync(join(root, 'tmp', 'consumer-pg.lock')), false)
+})

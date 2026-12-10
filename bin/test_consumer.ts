@@ -3,6 +3,7 @@
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { acquireLock, interruption, interruptionPoint } from './helpers/consumer/lifecycle.ts'
 import type { ConsumerCell } from './helpers/consumer/settings.ts'
 
 interface CommandRecord {
@@ -95,8 +96,18 @@ let tempRoot: string | undefined
 let commands: CommandRecord[] = []
 let logs: LogRecord[] = []
 let failure: unknown
-let stopPostgres: (() => void) | undefined
+let releasePostgres: (() => Promise<void>) | undefined
 let collectionFailure: AggregateError | undefined
+
+// The first signal stops new commands and lets the run drop its database and stop its cluster; a
+// second one exits at once.
+const onSignal = (signal: NodeJS.Signals) => {
+  if (interruption.signal) process.exit(signal === 'SIGINT' ? 130 : 143)
+  interruption.signal = signal
+  console.error(`Consumer run interrupted by ${signal}; cleaning up`)
+}
+process.on('SIGINT', onSignal)
+process.on('SIGTERM', onSignal)
 
 const evidence: ConsumerEvidence = {
   revision: 'unavailable',
@@ -185,18 +196,35 @@ try {
     return fresh.runFresh(candidate, runName, cell)
   }
   // Without CONSUMER_PG_EXTERNAL=1 the harness starts the repository's managed cluster and stops
-  // it afterwards unless it was already running.
+  // it afterwards unless it was already running. The lock keeps a second managed run from using
+  // the cluster this run will stop.
   if (settings.databases.includes('pg') && process.env.CONSUMER_PG_EXTERNAL !== '1') {
-    const pnpmRun = (script: string) =>
+    const pnpmRun = (script: string, cleanup = false) =>
       harness.run(
         'pnpm',
         ['--config.verify-deps-before-run=false', 'run', script],
-        settings.repoRoot
+        settings.repoRoot,
+        process.env,
+        { cleanup }
       )
-    if (!pnpmRun('pg:start').includes('already running')) stopPostgres = () => pnpmRun('pg:stop')
+    await mkdir(join(settings.repoRoot, 'tmp'), { recursive: true })
+    const releaseLock = await acquireLock(
+      join(settings.repoRoot, 'tmp', 'consumer-pg.lock'),
+      'another managed PostgreSQL consumer run; wait for it or set CONSUMER_PG_EXTERNAL=1'
+    )
+    let started = false
+    releasePostgres = async () => {
+      try {
+        if (started) pnpmRun('pg:stop', true)
+      } finally {
+        await releaseLock()
+      }
+    }
+    started = !pnpmRun('pg:start').includes('already running')
   }
   for (const profile of settings.profiles) {
     for (const database of settings.databases) {
+      await interruptionPoint()
       const run =
         database === 'pg'
           ? await postgres.withRunDatabase(settings.repoRoot, (runDatabase) =>
@@ -209,15 +237,16 @@ try {
     }
   }
 
+  await interruptionPoint()
   evidence.status = 'passed'
 } catch (error) {
   failure = error
   evidence.status = 'failed'
   evidence.error = redact(errorMessage(error))
 } finally {
-  if (stopPostgres) {
+  if (releasePostgres) {
     try {
-      stopPostgres()
+      await releasePostgres()
     } catch (error) {
       failure =
         failure === undefined
@@ -312,5 +341,10 @@ try {
   }
 }
 
-if (collectionFailure) throw new Error(redact(errorMessage(collectionFailure)))
-if (failure) throw new Error(redact(errorMessage(failure)))
+if (interruption.signal) {
+  if (failure) console.error(redact(errorMessage(failure)))
+  process.exitCode = interruption.signal === 'SIGINT' ? 130 : 143
+} else {
+  if (collectionFailure) throw new Error(redact(errorMessage(collectionFailure)))
+  if (failure) throw new Error(redact(errorMessage(failure)))
+}

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { relative } from 'node:path'
+import { throwIfInterrupted } from './lifecycle.ts'
 import { repoRoot, secret } from './settings.ts'
 
 export const output: { command: string; text: string }[] = []
@@ -13,12 +14,15 @@ export function redact(value: unknown) {
   return secret ? String(value).split(secret).join('[REDACTED]') : String(value)
 }
 
+/** Runs a command; after an interruption only `cleanup` commands still start. */
 export function run(
   command: string,
   args: string[],
   cwd: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  { cleanup = false } = {}
 ) {
+  if (!cleanup) throwIfInterrupted()
   const record: CommandRecord = {
     command,
     args,
