@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { access, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { run } from './harness.ts'
 import { withPostgresClient } from './postgres.ts'
@@ -47,6 +47,34 @@ export async function prepareManifest(appRoot: string, archive: string, profile:
   await rm(join(appRoot, 'pnpm-lock.yaml'), { force: true })
 }
 
+type ExportTarget = string | { [condition: string]: ExportTarget }
+
+/**
+ * Fails unless the installed manifest declares exactly this revision's `main` and `exports`, and
+ * the archive contains every file they name. The consumers only load what the installed manifest
+ * lists, so an archive that dropped an export would otherwise pass.
+ */
+export async function assertExportContract(
+  installedRoot: string,
+  expected: { main: string; exports: Record<string, ExportTarget> }
+) {
+  const installed = JSON.parse(await readFile(join(installedRoot, 'package.json'), 'utf8'))
+  const contract = (manifest: typeof expected) =>
+    JSON.stringify({ main: manifest.main, exports: manifest.exports })
+  if (contract(installed) !== contract(expected)) {
+    throw new Error(
+      `The installed package's main and exports differ from this revision's package.json: ${contract(installed)}`
+    )
+  }
+  const targets = (target: ExportTarget): string[] =>
+    typeof target === 'string' ? [target] : Object.values(target).flatMap(targets)
+  for (const file of [expected.main, ...Object.values(expected.exports).flatMap(targets)]) {
+    await access(join(installedRoot, file)).catch((error) => {
+      throw new Error(`The packed archive is missing ${file}`, { cause: error })
+    })
+  }
+}
+
 export async function installArchive(appRoot: string, archive: string, cell: ConsumerCell) {
   await prepareManifest(appRoot, archive, cell.profile)
   run('pnpm', ['install', '--no-frozen-lockfile'], appRoot)
@@ -64,6 +92,10 @@ export async function installArchive(appRoot: string, archive: string, cell: Con
   if (packageMetadata.name !== '@kevinjohn/adonisjs-account-kit') {
     throw new Error(`Unexpected installed package name: ${packageMetadata.name}`)
   }
+  await assertExportContract(
+    installed,
+    JSON.parse(await readFile(join(repoRoot, 'package.json'), 'utf8'))
+  )
   const dependencyVersions: Record<string, string> = {}
   for (const name of [
     '@adonisjs/core',

@@ -169,3 +169,55 @@ test('a consumer install resolves from its ranges, not the copied fixture lockfi
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test('the packed export contract must match this revision and name existing files', async ({
+  assert,
+}) => {
+  const { assertExportContract } = await import('../bin/helpers/consumer/consumer_archive.ts')
+  const directory = await mkdtemp(join(tmpdir(), 'consumer-exports-'))
+  const expected = {
+    main: 'build/index.js',
+    exports: {
+      '.': './build/index.js',
+      './adapters/prisma': './build/src/adapters/prisma.js',
+      './commands': { types: './build/commands.d.ts', default: './build/commands/main.js' },
+    },
+  }
+  const install = async (manifest: object, files: string[]) => {
+    await rm(directory, { recursive: true, force: true })
+    for (const file of files) {
+      await mkdir(join(directory, file, '..'), { recursive: true })
+      await writeFile(join(directory, file), '')
+    }
+    await writeFile(join(directory, 'package.json'), JSON.stringify(manifest))
+  }
+  const files = [
+    'build/index.js',
+    'build/src/adapters/prisma.js',
+    'build/commands.d.ts',
+    'build/commands/main.js',
+  ]
+  try {
+    await install(expected, files)
+    await assertExportContract(directory, expected)
+
+    const withoutPrisma: Record<string, unknown> = { ...expected.exports }
+    delete withoutPrisma['./adapters/prisma']
+    await install({ ...expected, exports: withoutPrisma }, files)
+    await assert.rejects(
+      () => assertExportContract(directory, expected),
+      /differ from this revision's package.json/
+    )
+
+    await install(
+      expected,
+      files.filter((file) => file !== 'build/commands.d.ts')
+    )
+    await assert.rejects(
+      () => assertExportContract(directory, expected),
+      /missing \.\/build\/commands\.d\.ts/
+    )
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
