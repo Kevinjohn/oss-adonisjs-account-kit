@@ -917,7 +917,7 @@ exports `configProvider` only from Core 7.5.1. The repository lint rule rejects 
 packed `configure` there, applies the generated package migrations through Ace and checks Lucid
 recorded each one, then exercises the package on that schema. The latest profile runs the fresh
 API example without its lockfile (or, with `--mode=service-only`, the service-only startup).
-PostgreSQL runs take `tmp/consumer-pg.lock`, start the managed `pnpm pg:start` cluster on loopback
+PostgreSQL runs take `tmp/consumer-pg.lock` (or `CONSUMER_PG_LOCK`), start the managed `pnpm pg:start` cluster on loopback
 and stop it afterwards; set `CONSUMER_PG_EXTERNAL=1` with `DB_HOST`, `DB_PORT`, `DB_USER`,
 `DB_PASSWORD` and `DB_DATABASE` to use another PostgreSQL 16 server instead. Each PostgreSQL run
 checks the server is major 16, creates its own database and drops it afterwards, also after

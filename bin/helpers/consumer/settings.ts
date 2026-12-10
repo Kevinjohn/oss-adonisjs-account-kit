@@ -104,6 +104,10 @@ export function runRoot(): Promise<string> {
 
 export const secret = process.env.DB_PASSWORD ?? ''
 
+/** The lock a managed PostgreSQL run holds; `CONSUMER_PG_LOCK` moves it, as the tests do. */
+export const postgresLockPath =
+  process.env.CONSUMER_PG_LOCK || join(repoRoot, 'tmp', 'consumer-pg.lock')
+
 /**
  * The PostgreSQL server a run uses. With `CONSUMER_PG_EXTERNAL=1` it comes from `DB_*`; otherwise
  * it is the managed `pg.sh` cluster on loopback, whatever other `DB_*` values are exported. Only

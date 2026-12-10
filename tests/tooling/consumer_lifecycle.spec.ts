@@ -103,6 +103,7 @@ function interruptedRun(interruptAt: string, args: string[]) {
   const pnpmLog = join(directory, 'pnpm.log')
   const commandDirectory = join(directory, 'bin')
   const candidate = join(directory, 'candidate.tgz')
+  const lock = join(directory, 'consumer-pg.lock')
   writeFileSync(candidate, 'not installed')
   spawnSync('mkdir', [commandDirectory])
   writeFileSync(
@@ -111,7 +112,9 @@ function interruptedRun(interruptAt: string, args: string[]) {
 printf '%s\\n' "$*" >> '${pnpmLog}'
 case "$*" in
   --version) [ '${interruptAt}' = version ] && kill -INT "$PPID"; echo 11.23.0;;
-  *pg:start*) [ '${interruptAt}' = start ] && kill -INT "$PPID"; echo 'server started';;
+  *pg:start*)
+    [ -d '${lock}' ] && echo 'lock held' >> '${pnpmLog}'
+    [ '${interruptAt}' = start ] && kill -INT "$PPID"; echo 'server started';;
 esac
 exit 0
 `
@@ -122,6 +125,7 @@ exit 0
     ...process.env,
     TMPDIR: directory,
     CONSUMER_EVIDENCE_PATH: evidencePath,
+    CONSUMER_PG_LOCK: lock,
     PATH: `${commandDirectory}:${process.env.PATH ?? ''}`,
   }
   delete environment.CONSUMER_PG_EXTERNAL
@@ -140,6 +144,7 @@ exit 0
       result,
       evidence: JSON.parse(readFileSync(evidencePath, 'utf8')),
       pnpm: readFileSync(pnpmLog, 'utf8').trim().split('\n'),
+      lockLeft: existsSync(lock),
     }
   } finally {
     rmSync(directory, { recursive: true, force: true })
@@ -158,15 +163,19 @@ test('an interrupted run starts no further commands and exits 130', () => {
 })
 
 test('an interrupted managed run stops the cluster it started and releases its lock', () => {
-  const { result, evidence, pnpm } = interruptedRun('start', ['--profile=floor', '--database=pg'])
+  const { result, evidence, pnpm, lockLeft } = interruptedRun('start', [
+    '--profile=floor',
+    '--database=pg',
+  ])
   assert.equal(result.status, 130, result.stdout + result.stderr)
   assert.match(evidence.error, /Interrupted by SIGINT/)
   assert.deepEqual(pnpm, [
     '--version',
     '--config.verify-deps-before-run=false run pg:start',
+    'lock held',
     '--config.verify-deps-before-run=false run pg:stop',
   ])
-  assert.equal(existsSync(join(root, 'tmp', 'consumer-pg.lock')), false)
+  assert.equal(lockLeft, false)
 })
 
 test('combined failures keep every nested diagnostic', async () => {

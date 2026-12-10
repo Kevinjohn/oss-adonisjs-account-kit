@@ -208,9 +208,9 @@ try {
         process.env,
         { cleanup }
       )
-    await mkdir(join(settings.repoRoot, 'tmp'), { recursive: true })
+    await mkdir(dirname(settings.postgresLockPath), { recursive: true })
     const releaseLock = await acquireLock(
-      join(settings.repoRoot, 'tmp', 'consumer-pg.lock'),
+      settings.postgresLockPath,
       'another managed PostgreSQL consumer run; wait for it or set CONSUMER_PG_EXTERNAL=1'
     )
     let started = false
