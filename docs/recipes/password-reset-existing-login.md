@@ -20,7 +20,7 @@ The setup command adds the Lucid adapter and account configuration. Keep your ex
 auth middleware and token provider. Configuration generates the shared account schema, including
 account columns and proof tables; inspect all generated migrations before running them.
 
-For contributor checks, `pnpm test:consumer -- --database=sqlite --prepare-only` installs a local
+For contributor checks, `pnpm test:consumer -- --profile=latest --database=sqlite --prepare-only` installs a local
 packed archive into a disposable copy of `examples/api`. That fixture already has Account Kit
 integration; it is not an existing-application scaffold or released-consumer installation.
 

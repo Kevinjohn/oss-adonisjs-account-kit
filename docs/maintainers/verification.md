@@ -29,7 +29,7 @@ last recorded outcome. Record the exact source revision and archive SHA-256 with
 5. `pnpm test:mysql` when a MySQL 8.4 server is available: [MySQL package tests](#mysql-package-tests).
 6. `pnpm test:adapter` and `pnpm docs:build`: [source checks](#source-checks).
 7. Pack one candidate archive and record its SHA-256; it must not change for the rest of the run: [identity and execution boundaries](#identity-and-execution-boundaries).
-8. `pnpm test:consumer` for SQLite and PostgreSQL, in default, `minimum` and `service-only` modes: [reproducible checks](#reproducible-checks) and [packed consumers](#packed-consumers-and-fresh-recipe-transplants).
+8. `pnpm test:consumer` (floor and latest profiles on SQLite and PostgreSQL) and `pnpm test:consumer -- --profile=latest --mode=service-only`: [reproducible checks](#reproducible-checks) and [packed consumers](#packed-consumers-and-fresh-recipe-transplants).
 9. Install the same archive into each reference example and run its checks: [reference examples](#reference-examples-using-the-same-vendor-archive).
 10. Confirm the failure-path evidence still holds on the candidate: [credential and invitation failure coverage](#credential-and-invitation-failure-coverage).
 11. Record the upgrade impact against the last published package: [upgrade impact and final handoff](#upgrade-impact-and-final-handoff).
@@ -80,9 +80,9 @@ and verifies the packaged migration templates through the compiled Ace command.
 
 The compatibility workflow runs the minimum and latest peer suites on PostgreSQL 16, plus the
 experimental MySQL 8.4 suite. Its packed-consumer coverage consists of six separate invocations:
-fresh/latest, minimum, and service-only on SQLite and PostgreSQL. Each PostgreSQL invocation uses
-an isolated Ubuntu 24.04 runner, verifies native PostgreSQL 16 tools, starts the managed cluster,
-and creates the dedicated `account_kit_consumer` database before starting the consumer. Each leg is
+the floor and latest profiles and the service-only mode on SQLite and PostgreSQL. Each PostgreSQL
+invocation runs against a health-checked `postgres:16` service with `CONSUMER_PG_EXTERNAL=1`; the
+harness creates a uniquely named database for each run and drops it afterwards. Each leg is
 configured to upload its `evidence.json` and available `commands.log` even after a failed command;
 missing evidence makes artefact upload fail.
 
@@ -564,12 +564,8 @@ pnpm quick:test
 pnpm test:built-exports
 pnpm test:pg
 pnpm test:adapter
-pnpm test:consumer -- --database=sqlite
-pnpm test:consumer -- --database=postgres
-pnpm test:consumer -- --mode=minimum --compatibility=minimum --database=sqlite
-pnpm test:consumer -- --mode=minimum --compatibility=minimum --database=postgres
-pnpm test:consumer -- --mode=service-only --database=sqlite
-pnpm test:consumer -- --mode=service-only --database=postgres
+pnpm test:consumer
+pnpm test:consumer -- --profile=latest --mode=service-only
 ```
 
 The five non-default users table and ID type cells (`integer`/`account_users`, `string` and
@@ -916,8 +912,14 @@ command collections registered to run `migration:run --force`, the same path a c
 both the entry-point and Ace steps fail with the consumer's original `SyntaxError`; the subpath
 exports `configProvider` only from Core 7.5.1. The repository lint rule rejects that import.
 
+`--profile=floor|latest|all` and `--database=sqlite|pg|all` select the runs; both default to
+`all`. The floor profile runs the exact-floor fixture and the latest profile the fresh API example
+(or, with `--mode=service-only`, the service-only startup). PostgreSQL runs start the managed
+`pnpm pg:start` cluster and stop it afterwards; set `CONSUMER_PG_EXTERNAL=1` with `DB_HOST`,
+`DB_PORT`, `DB_USER`, `DB_PASSWORD` and `DB_DATABASE` to use another PostgreSQL 16 server instead.
+Each PostgreSQL run creates its own database through `DB_DATABASE` and drops it afterwards.
 For a prebuilt immutable candidate, supply `--candidate-tarball=PATH --candidate-revision=REV`.
-Schema variants use `--mode=fresh --user-id-type=string` (or `uuid`) with
+Schema variants use `--profile=latest --user-id-type=string` (or `uuid`) with
 `--users-table=account_users`. The committed example is the integer `users` cell; the harness
 renders the other cells' app-owned files (`bin/helpers/consumer/api_variants.ts`) over its copy
 and regenerates the package migrations through `configure`. The harness records a representative

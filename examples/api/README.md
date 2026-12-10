@@ -270,9 +270,8 @@ repository, inserts the exact candidate tarball as its `@kevinjohn/adonisjs-acco
 package configure command, and tests the installed package. It never resolves the repository source
 or reuses this checkout's `node_modules`.
 
-Use the repository's `test:consumer` script to run it. PostgreSQL runs require the dedicated
-`account_kit_consumer` database; the harness resets its `public` schema before each independent
-scenario.
+Use the repository's `test:consumer` script to run it. Each PostgreSQL run creates its own
+database on the configured server and drops it afterwards.
 The `compatibility/` folder is an input for this harness, not part of the application: it is a
 separate minimum-version consumer.
 
