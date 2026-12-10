@@ -118,6 +118,7 @@ const evidence: ConsumerEvidence = {
 
 try {
   const settings = await import('./helpers/consumer/settings.js')
+  settings.validateArguments(process.argv.slice(2))
   tempRoot = await settings.runRoot()
   evidencePath ??= join(tempRoot, 'evidence.json')
   evidence.profile = settings.profile

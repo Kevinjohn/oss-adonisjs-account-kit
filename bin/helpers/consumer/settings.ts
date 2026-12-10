@@ -21,6 +21,34 @@ function option(name: string, fallback?: string) {
   return arg ? arg.slice(prefix.length) : fallback
 }
 
+const valueOptions = new Set([
+  'mode',
+  'profile',
+  'database',
+  'user-id-type',
+  'users-table',
+  'candidate-tarball',
+  'candidate-revision',
+])
+
+/**
+ * Rejects unknown, malformed and repeated options before the harness runs anything. The options
+ * above read the first match only, so a typo or a second value would otherwise change the run
+ * silently. A standalone `--` (from `pnpm test:consumer -- ...`) is allowed.
+ */
+export function validateArguments(args: string[]) {
+  const seen = new Set<string>()
+  for (const arg of args) {
+    if (arg === '--') continue
+    const match = /^--([a-z-]+)(=?)/.exec(arg)
+    const name = match?.[1] ?? ''
+    const known = match?.[2] === '=' ? valueOptions.has(name) : arg === '--prepare-only'
+    if (!known) throw new Error(`Unknown or malformed argument: ${arg}. ${usage}`)
+    if (seen.has(name)) throw new Error(`Repeated argument: --${name}`)
+    seen.add(name)
+  }
+}
+
 export type Profile = 'floor' | 'latest'
 export type Database = 'sqlite' | 'pg'
 /** One profile and database pair; a PostgreSQL cell runs in its own database. */

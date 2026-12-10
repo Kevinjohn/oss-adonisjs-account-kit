@@ -51,6 +51,23 @@ test('rejects profiles and databases outside the supported matrix with a usage e
   }
 })
 
+test('rejects unknown, malformed and repeated arguments before setup', async ({ assert }) => {
+  await rejectedBeforeSetup(
+    ['--database', 'sqlite', '--profile=floor'],
+    'Unknown or malformed argument: --database',
+    assert
+  )
+  await rejectedBeforeSetup(
+    ['--profile=floor', '--profile=latest'],
+    'Repeated argument: --profile',
+    assert
+  )
+  await rejectedBeforeSetup(['--compatibility=minimum'], 'Unknown or malformed argument', assert)
+  await rejectedBeforeSetup(['--prepare-only=yes'], 'Unknown or malformed argument', assert)
+  // pnpm's standalone separator is accepted; the next argument is then validated as usual.
+  await rejectedBeforeSetup(['--', '--mode=unknown'], 'Unknown mode: unknown', assert)
+})
+
 test('keeps service-only and variant runs on the latest profile', async ({ assert }) => {
   for (const profile of ['floor', 'all']) {
     await rejectedBeforeSetup(
