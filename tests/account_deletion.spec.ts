@@ -409,7 +409,7 @@ test.group('account deletion', (group) => {
   })
 })
 
-test.group('permanent account deletion with SoftDeletes', (group) => {
+test.group('permanent account deletion with Lucid Soft Delete', (group) => {
   const kit = useTestApp(group)
   const events: LifecycleNotification[] = []
   group.setup(async () => {

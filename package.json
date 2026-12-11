@@ -1,7 +1,7 @@
 {
   "name": "@kevinjohn/adonisjs-account-kit",
   "description": "Password reset, email verification, invitations and email/password management for AdonisJS",
-  "version": "0.17.3",
+  "version": "0.17.4",
   "engines": {
     "node": ">=24.0.0"
   },
@@ -116,7 +116,7 @@
     "@japa/expect-type": "^2.0.4",
     "@japa/file-system": "^3.0.0",
     "@japa/runner": "^5.3.0",
-    "@kevinjohn/adonisjs-lucid-soft-delete": "https://github.com/Kevinjohn/oss-adonisjs-lucid-soft-delete/releases/download/v0.3.3/kevinjohn-adonisjs-lucid-soft-delete-0.3.3.tgz",
+    "@kevinjohn/adonisjs-lucid-soft-delete": "https://github.com/Kevinjohn/oss-adonisjs-lucid-soft-delete/releases/download/v0.9.3/kevinjohn-adonisjs-lucid-soft-delete-0.9.3.tgz",
     "@poppinss/ts-exec": "^1.5.2",
     "@types/luxon": "^3.0.0",
     "@types/node": "^24.0.0",
