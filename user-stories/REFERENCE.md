@@ -1,10 +1,6 @@
 # Reference
 
-This reference and the catalogue describe source at `263f92f5`. The published [v0.16.0 GitHub
-pre-release archive](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.16.0)
-predates this source baseline; `Current` means available in that source revision under the stated
-conditions, not necessarily in the archive. See the [Unreleased changelog](../CHANGELOG.md#unreleased)
-for later source changes.
+See the [catalogue](README.md) for the reviewed source revision and release context. `Current` means the source exposes the journey under the stated conditions.
 
 ## Actors and boundaries
 
@@ -37,21 +33,27 @@ The shell journey in [US-ACCOUNT-36](US-ACCOUNT-36-use-operator-account-commands
 
 [`ManagedRoutes.register`](../src/http/route_registration.ts) mounts one named handler per selected endpoint. On request, [`executeManagedRequest`](../src/http/managed_execution.ts) applies proof headers, enforces the Shield prerequisite on session writes and the session CSRF endpoint, resolves `kit()`, checks guard support and charges the proof-route budget where applicable. The shared wrapper reads the guard credential for limited and active endpoints. Active endpoints enforce activity unless `verificationRequired: false`; dispatch reuses a matching native guard verification when available, otherwise it calls `requireActive` or `current`. Public endpoints skip this shared check. Their own handlers can still require a current account, as in [social identity linking](US-ACCOUNT-21-link-social-identity.md) and [provider reauthentication](US-ACCOUNT-23-prove-social-action.md).
 
-[Managed session logout](US-ACCOUNT-04-sign-out.md) can terminate a stale session and return 204 when resolution raises `E_ACCOUNT_KIT_INVALID_SESSION` and either current input was obtained or the session still carries sign-in state. An anonymous request without that state is refused. For endpoint-specific checks and results, find the relevant story in [PATHS](PATHS.md#managed-http-paths).
+[Managed session logout](US-ACCOUNT-04-sign-out.md) can terminate a stale session and return 204 when resolution raises `E_ACCOUNT_KIT_INVALID_SESSION` and either current input was obtained or the session still carries sign-in state. An anonymous request without that state is refused. [Opt-in browser session cleanup](US-ACCOUNT-72-clear-stale-browser-session.md) runs earlier when mounted by the host. For endpoint-specific checks and results, find the relevant story in [PATHS](PATHS.md#managed-http-paths).
 
 The [managed HTTP guide](../docs/guide/managed-http.md#inspection-never-consumes-proof) documents proof headers, retries and the 202 `{ committed: true }` acknowledgement when a full committed result is unavailable. The [error reference](../docs/reference/errors.md) documents public codes. [Public identity mapping](../src/error_identity.ts) masks invalid sessions as `E_INVALID_CREDENTIALS`, invitation management denial as invitation not found, authorisation denial as forbidden, and internal server failures as operation failed. Required password screening outages retain their own 503 code and retry message. Invalid-token codes depend on the proof kind. For a duplicate, the registration service throws the exported `E_ACCOUNT_KIT_REGISTRATION_EMAIL_ALREADY_REGISTERED` constructor with inherited code `E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED` (422, field `email`). Email-change and invitation conflicts retain `E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED` (409). Default managed signup handles a duplicate as the native 422 field error with rule `unique` on `email`. With the [private signup option](US-ACCOUNT-02-create-and-verify-account.md), eligible new and duplicate requests share a generic no-store 202, including after reported committed follow-up failures. [Managed response mapping](../src/http/responses.ts) negotiates JSON or JSON:API and preserves throttle headers. The route wrapper logs mapped server errors and passes unmapped errors to the application. Endpoints with their own acknowledgement or recovery path describe it in their story.
 
 ## Managed proof submissions
 
-At source revision `a9405ec2`, the five managed email-link flows use fixed POST paths. Read the token from the email link on the landing page and send it in the request body. Each [inspection route](PATHS.md#managed-http-paths) checks the proof without consuming it. The route wrapper excludes inspections from the committed-failure acknowledgement. Password reset, verification, magic link and email change complete on a separate POST. Invitation acceptance uses its own POST and validates the body token before invoking a host validator for the remaining fields. See the [managed handlers](../src/http/handlers_invitations.ts), [route descriptors](../src/http/routes.ts) and [action link story](US-ACCOUNT-35-configure-notifications.md).
+Since v0.17.0, the five managed email-link flows use fixed POST paths. Read the token from the email link on the landing page and send it in the request body. Each [inspection route](PATHS.md#managed-http-paths) checks the proof without consuming it. The route wrapper excludes inspections from the committed-failure acknowledgement. Password reset, verification, magic link and email change complete on a separate POST. Invitation acceptance uses its own POST and validates the body token before invoking a host validator for the remaining fields. See the [managed handlers](../src/http/handlers_invitations.ts), [route descriptors](../src/http/routes.ts) and [action link story](US-ACCOUNT-35-configure-notifications.md).
 
-The same source limits validation to the request body for [account export and deletion](../src/http/handlers_account_data.ts), [social password proof and unlink](../src/http/managed_social_account_handlers.ts), and [social confirmation, registration continuation and handoff redemption](../src/http/social.ts). URL query parameters cannot supply those validated fields.
+Managed handlers also limit validation to the request body for [account export and deletion](../src/http/handlers_account_data.ts), [social password proof and unlink](../src/http/managed_social_account_handlers.ts), and [social confirmation, registration continuation and handoff redemption](../src/http/social.ts). URL query parameters cannot supply those validated fields.
 
 ## Managed password fields
 
 The default managed JSON validators require confirmation fields alongside the service inputs: password change uses `newPasswordConfirmation` equal to `newPassword`; reset, set-password activation and invitation acceptance use `passwordConfirmation` equal to `password`. These fields belong to the HTTP schemas, not the corresponding service method signatures. Managed signup (US-ACCOUNT-02) uses `passwordConfirmation` equal to `password` in its default validator. Invitation acceptance and signup may replace their validators through managed extensions. The `registration.register` service does not take a confirmation argument.
 
 The default managed validators and OpenAPI schemas use bounds of 8 to 256 Unicode code points. The service applies its configured policy within those bounds. Existing-password proof and sign-in use separate rules. For new passwords, see [configure password screening](US-ACCOUNT-70-configure-password-screening.md) for the opt-in checks, affected actions and failure policy.
+
+## Example application journeys
+
+The [API routes](../examples/api/start/routes.ts) demonstrate application-owned session and access-token controllers. Their paths and response shapes can differ from [managed HTTP](PATHS.md#managed-http-paths). The API example's OAuth, invitation, protected profile and reports endpoints illustrate host integration; the app's reports are an example of [requiring an active account](US-ACCOUNT-40-require-active-account.md).
+
+The [Hypermedia](../examples/hypermedia/start/routes.ts), [Inertia React](../examples/inertia-react/start/routes.ts) and [Inertia Vue](../examples/inertia-vue/start/routes.ts) examples mount comparable browser account journeys. Account creation, password recovery, email verification, sign-in and sign-out, account status, and profile, email and password settings illustrate the corresponding service stories. [Cancelling a pending email change](US-ACCOUNT-75-cancel-pending-email-change.md) has its own form and redirect. The examples explicitly choose path placement for their email-link landing pages; managed proof inputs still use the fixed body-based endpoints above.
 
 ## Source map
 

@@ -282,8 +282,10 @@ public flow hides account or invitation state.
 
 ### Diagnostics and redaction
 
-Proof URLs contain bearer credentials in their path and must be redacted from request paths and
-queries at the frontend, reverse proxy, access logger, analytics, and error-reporting boundaries.
+Proof links contain bearer credentials. The default puts the token in a fragment; redact that
+fragment wherever frontend telemetry or error reporting records the full URL. Applications that
+choose path placement must also redact it from request paths at the proxy, access logger and
+other reporting boundaries.
 Do not log passwords, full bearer or action tokens, provider secrets, raw provider profiles, or
 unnecessary personal data. AdonisJS Mail's `mail:queueing` and `mail:queued` event payloads can
 include rendered message bodies and proof links; do not log those payloads wholesale. Record only

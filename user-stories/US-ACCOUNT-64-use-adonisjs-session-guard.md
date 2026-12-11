@@ -7,15 +7,16 @@ As an application developer, I want AdonisJS Auth middleware to use Account Kit'
 **Entry:** In `config/auth.ts`, configure `accountKitSessionGuard({ provider })` from `@kevinjohn/adonisjs-account-kit/auth` and select it in Auth middleware.
 **Documentation:** [Account Kit session guard](../docs/guide/authentication.md#account-kit-session-guard)
 **Source:** [Auth export](../src/auth/main.ts), [guard implementation](../src/auth/session_guard.ts)
-**Coverage:** [Guard tests](../tests/session_guard.spec.ts), [stale browser session middleware tests](../tests/stale_browser_session_middleware.spec.ts), [Japa `loginAs` HTTP test](../tests/session_guard_login_as.spec.ts), [package export tests](../tests/package_exports.spec.ts)
+**Coverage:** [Guard tests](../tests/session_guard.spec.ts), [Japa `loginAs` HTTP test](../tests/session_guard_login_as.spec.ts), [package export tests](../tests/package_exports.spec.ts)
 
 ## Acceptance criteria
 
 - `provider` is an AdonisJS session user provider or its configuration provider. Its original user model must expose a string or number `id` that matches the provider’s user ID and the Account Kit adapter’s account ID. The guard disables remember-me tokens. Use `auth.use(name).forRequest()` with Account Kit login and logout to establish and end Account Kit session data.
+- Direct native `login()` and `logout()` are refused.
 - Concurrent calls to `authenticate()` and `check()` on the same request wait for one in-flight verification. Auth sets the signed-in model as `auth.user`, marks the guard authenticated and emits `session_auth:authentication_succeeded` after the revision, tracked handle and expiry when enabled, and account access policy pass. This applies the [current-account deadline checks](US-ACCOUNT-39-current-account.md), including the configured absolute expiry for tracked sessions. A failed Account Kit session check clears the guard's authenticated state and exposes `E_UNAUTHORIZED_ACCESS` for `E_ACCOUNT_KIT_INVALID_SESSION`. Other failures propagate.
 - `auth.use(name).current()` returns trusted `CurrentAccountInput` for `authentication.current` or `withCurrent`. It includes a live sign-in handle when session management is enabled. Use a separate active-account check when the route requires one.
 - With Japa's Auth and session client plugins, `loginAs(user)` uses `authenticateAsClient(user)` to create a new session sign-in. It checks account existence and `canAccess` before issuing session data, and creates a registry row when session management is enabled.
-- Opt-in `StaleBrowserSessionMiddleware` from `@kevinjohn/adonisjs-account-kit/middleware/stale_browser_session`, mounted with `router.use` after `initialize_auth_middleware`, checks a request whose session holds the guard's sign-in. When the configured guard rejects it, the middleware revokes that sign-in with `authentication.revokeCredential` (deleting its registry row when it carries a handle) and clears the session before the request continues. It throws `RuntimeException` unless Account Kit authentication names an `accountKitSessionGuard`; check and revocation failures propagate.
+- To clear a rejected browser session before the route handles the request, use the separate opt-in in [US-ACCOUNT-72](US-ACCOUNT-72-clear-stale-browser-session.md).
 
 ## User flow
 

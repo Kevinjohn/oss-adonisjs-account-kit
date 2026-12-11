@@ -13,7 +13,7 @@ As an account holder, I want to download a JSON export of account data so that I
 
 - **Inputs and result:** `accountData.export({ actorId, currentPassword?, recentProof? })` returns the version 1 JSON export. Password accounts prove the current password; password-less accounts use purpose-bound `account_export` proof and require `socialAuthentication`. When supplied, `exportAccountData` contributes application data; otherwise `application` is `null`. The operation also consumes the user throttle budget and, for social-only proof, consumes a one-use proof transactionally; it does not change account fields.
 
-- The access-token metadata includes only rows owned by the account for the configured provider type. The callback receives the current user and transaction and must return JSON-serialisable data. Managed success returns the document as a 200 `account-export.json` attachment with `Cache-Control: no-store`. If a post-commit fault occurs after the document is complete, the service throws `E_ACCOUNT_KIT_POST_COMMIT` carrying the document; the managed handler records a diagnostic and still sends it.
+- The access-token metadata includes only rows owned by the account for the configured provider type. The callback receives the current user and transaction and must return JSON-serialisable data. The managed handler validates proof fields from the request body. Managed success returns the document as a 200 `account-export.json` attachment with `Cache-Control: no-store`. If a post-commit fault occurs after the document is complete, the service throws `E_ACCOUNT_KIT_POST_COMMIT` carrying the document; the managed handler records a diagnostic and still sends it.
 - When tracked browser sessions are included, each `expiresAt` is the effective deadline: the earlier of stored expiry and `last_seen_at + idleExpiry`, capped by `created_at + absoluteExpiry` when configured. Current session policy applies to existing rows when either duration is set or shortened; export includes the computed deadline without filtering expired rows.
 
 ## User flow
@@ -29,7 +29,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  M["Managed export resolves actor and validates proof fields"] --> A["accountData.export"]
+  M["Managed export resolves actor and validates proof fields from request.body()"] --> A["accountData.export"]
   H0["Host supplies authorised actor and identity proof"] --> A
   A --> B["Check capability, throttle actor and confirm proof for account_export in transaction"]
   B -->|Refused| D["Return no export data; roll back if transaction began"]

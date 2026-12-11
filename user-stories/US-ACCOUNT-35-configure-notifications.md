@@ -11,7 +11,7 @@ As an application operator, I want to connect account events to mail or host-own
 
 ## Acceptance criteria
 
-- **Inputs and result:** Configure `notify` provision callbacks for the enabled events, or use `createMailNotifications`/`createLogNotifications`; message rendering and translation helpers are public. The package invokes notification callbacks after the operation commits. A transport/observer failure after commit does not roll back the account mutation. Separate transaction hooks are not notification callbacks.
+- **Inputs and result:** Configure `notify` provision callbacks for the enabled events, or use `createMailNotifications`/`createLogNotifications`; message rendering and translation helpers are public. The package invokes notification callbacks after the operation commits. A transport/observer failure after commit does not roll back the account mutation. Use [US-ACCOUNT-74](US-ACCOUNT-74-recover-committed-follow-up.md) to recover a committed outcome. Separate transaction hooks are not notification callbacks.
 - **Helper inputs:** `createMailNotifications` requires `from` and `brandName`; `createLogNotifications` requires `logger`, `brandName` and `environment` (`development` or `test`) and refuses `production` because logged links are live bearer credentials.
 
 - With `createActionUrls`, the default link opens the configured frontend destination with `#token=…`. The browser reads the fragment and sends the token in the managed POST body. A server-rendered landing page can select `tokenPlacement: 'path'` and redact the proof path in request logs, proxies and telemetry. See [notification configuration](../docs/guide/notifications.md#configuration).

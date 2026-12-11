@@ -37,7 +37,7 @@ flowchart TD
   B -->|Accepted| C["invalidateChangedCredentials advances revision and revokes sessions and tokens of the configured provider type"]
   C --> D["Commit; run credential observer and lifecycle event"]
   D --> E["Return void or surface committed follow-up failure"]
-  E -->|Managed| F["Attempt browser termination after commit; return 204 on success or rethrow for the managed committed-failure response"]
+  E -->|Managed| F["Attempt browser termination; log any cleanup failure and preserve 204 or prior committed fault"]
 ```
 
 **Code references:** [implementation](../src/session_management.ts), [`tests/session_management.spec.ts`](../tests/session_management.spec.ts), [managed sessions](../src/http/handlers_session_management.ts), [session termination](../src/http/session_end.ts), [credential mutation](../src/credential_revision.ts), [managed committed-failure response](../src/http/managed.ts), [token owner scope](../src/access_token_owner.ts), [provider isolation tests](../tests/access_token_scope.spec.ts)

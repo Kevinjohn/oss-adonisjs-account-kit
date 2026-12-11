@@ -11,8 +11,8 @@ As a signed-in account holder, I want to sign out of the current session or toke
 
 ## Acceptance criteria
 
-- **Inputs and result:** `authentication.revokeCredential(guard, credential?, current?)` returns `void`. The host authenticates the request and supplies its guard; managed access-token routes require `credentialForRevocation(context)` to select the current token; a session registry row is removed when a current session handle is supplied and session management is enabled.
-- Managed session logout terminates a stale session and returns 204 when current-account resolution raises `E_ACCOUNT_KIT_INVALID_SESSION` and either current input was obtained or the session still carries sign-in state. An anonymous request without that state is refused.
+- **Inputs and result:** `authentication.revokeCredential(guard, credential?, current?)` returns `void`. The host authenticates the request and supplies its guard; managed access-token routes require `credentialForRevocation(context)` to select the current token; a supplied session handle selects the account-owned registry row even if session management has since been disabled. A named or strategy-bearing guard must match the configured guard when `current` is supplied.
+- Managed session logout terminates a stale session and returns 204 when current-account resolution raises `E_ACCOUNT_KIT_INVALID_SESSION` and either current input was obtained or the session still carries sign-in state. An anonymous request without that state is refused. When the [opt-in stale browser middleware](US-ACCOUNT-72-clear-stale-browser-session.md) has already cleared the sign-in, the managed route sees the signed-out request.
 
 ## User flow
 
@@ -34,9 +34,11 @@ flowchart TD
   M -->|Invalid session without retained state, or another error| X["Propagate refusal"]
   N --> A["authentication.revokeCredential"]
   H["Host supplies guard and available credential/current evidence"] --> A
-  A --> B["Require authentication configuration"]
-  B --> C["When tracking and a handle are supplied, delete the account-owned registry row in a transaction"]
-  C -->|No transaction or committed, including post-commit fault| D["Call guard.terminate with credential"]
+  A --> B["Require authentication and, when supplied with current context, validate guard name or strategy"]
+  B -->|Configuration refused| X
+  B -->|No current handle| D["Call guard.terminate with credential"]
+  B -->|Current handle| C["Lock account and delete its matching registry row if the table exists"]
+  C -->|Committed, including post-commit fault| D
   C -->|Pre-commit failure| F["Propagate error before guard termination"]
   D -->|Success without a prior post-commit fault| E["Service resolves void; managed handler returns 204"]
   D -->|Prior post-commit fault| P["Surface committed failure even if termination succeeded"]
