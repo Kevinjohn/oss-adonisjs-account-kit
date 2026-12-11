@@ -2,8 +2,14 @@
 
 ## Unreleased
 
-- Refresh the Account Kit user-story catalogue for v0.17.3-era source, document six existing
-  browser and operator journeys, and check catalogue links and Mermaid flows.
+## 0.17.4 - 2026-12-11
+
+### Changed
+
+- Test permanent account deletion and retirement visibility against Lucid Soft Delete 0.9.3.
+- Verify the packed package in SQLite and PostgreSQL consumer apps at the supported peer floor
+  and with the latest supported peers.
+- Document six existing browser and operator journeys in the user-story catalogue.
 
 ## 0.17.3 - 2026-12-09
 

@@ -178,7 +178,7 @@ In one transaction under the user lock:
 6. Delete the user row through `users.delete`.
 
 The Lucid adapter physically deletes an active user composed with
-`@kevinjohn/adonisjs-lucid-soft-delete`'s `SoftDeletes`. It calls the model's `forceDelete()`
+`@kevinjohn/adonisjs-lucid-soft-delete`'s `withSoftDeletes`. It calls the model's `forceDelete()`
 when available, otherwise `delete()`, through the same transaction with model delete hooks.
 A delete-hook failure rolls back the user deletion and package-row changes. Ordinary model
 `delete()` calls outside this operation still soft-delete the user.
