@@ -40,7 +40,7 @@ flowchart TD
   D -->|No| E["Throw E_ACCOUNT_KIT_SESSION_NOT_FOUND"]
   D -->|Yes| F["Run configured transaction hook, retain current marker and commit"]
   F --> G["Run revocation event and return current marker or record it on committed error"]
-  G -->|Managed| H["Attempt browser session termination if current was revoked; return 204 on success or rethrow for the managed committed-failure response"]
+  G -->|Managed| H["If current browser was revoked, attempt termination and log any cleanup failure; preserve 204 or prior committed fault"]
 ```
 
 **Code references:** [implementation](../src/session_management.ts), [`tests/session_management.spec.ts`](../tests/session_management.spec.ts), [managed sessions](../src/http/handlers_session_management.ts), [session termination](../src/http/session_end.ts), [managed committed-failure response](../src/http/managed.ts), [token owner scope](../src/access_token_owner.ts), [provider isolation tests](../tests/access_token_scope.spec.ts)

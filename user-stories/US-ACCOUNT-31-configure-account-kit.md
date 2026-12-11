@@ -11,8 +11,8 @@ As an application operator, I want to configure package integration from reviewe
 
 ## Acceptance criteria
 
-- **Inputs and result:** `account-kit:setup` accepts the interactive prompts or the same JSON keys with `--input`; defaults, exact prompt labels, options and conditional questions are listed in the [setup choices reference](../docs/reference/setup-choices.md#interactive-interview). No flag previews by default, `--apply` writes a conflict-free plan, `--check` inspects saved choices, and `--production` adds deployment checks. It writes selected integration files only; migration execution, guard policy and active route cutover remain operator-controlled.
-- Setup reads the selected guard from `config/auth.ts`: `sessionGuard`, `accountKitSessionGuard` or `tokensGuard`, inline or bound to a top-level `const`. A different strategy, or an inline user provider whose model differs from the selected one, is a blocking diagnostic. A user provider imported from another module is an action diagnostic to verify its model (and, for tokens, the `accessTokens` provider) by hand.
+- **Inputs and result:** `account-kit:setup` accepts the interactive prompts or the same JSON keys with `--input`; defaults, exact prompt labels, options and conditional questions are listed in the [setup choices reference](../docs/reference/setup-choices.md#interactive-interview). No flag previews by default, `--apply` writes a conflict-free plan, `--check` inspects saved choices, and `--production` adds deployment checks. Use `--check` without `--input` or `--apply`. It writes selected integration files only; migration execution, guard policy and active route cutover remain operator-controlled.
+- Setup reads the selected guard from `config/auth.ts`: `sessionGuard`, `accountKitSessionGuard` or `tokensGuard`, inline or bound to a top-level `const`. It can also recognise a local provider declared as a top-level `const`. An unsupported guard or mismatched strategy, local provider model or access-token provider is a blocking diagnostic. A user provider imported from another module is an action diagnostic to verify its model (and, for tokens, the `accessTokens` provider) by hand.
 - Removing an existing password, magic-link or social login method is blocked when the impact inventory is unavailable or any account would lose its last usable method. With zero affected accounts, apply still requires `--retirement-maintenance-window` to acknowledge a host-operated maintenance window. The flag does not lock credentials or prevent concurrent changes; the operator must enforce the window.
 
 - Setup uses the [shared migration destination and ordering rules](../docs/guide/setup.md#reconfigure-saved-choices). Destination errors are blocking diagnostics. The host supplies the generated configuration’s callbacks, either inline or through the [provider callback registry](US-ACCOUNT-65-register-provider-callbacks.md).
@@ -23,7 +23,7 @@ As an application operator, I want to configure package integration from reviewe
 - Setup no longer prompts for `policy.unverifiedActions`. Version 1 input and saved choices retain the field for Account Kit 0.16 compatibility: setup accepts any valid subset and normalises changed or new saved choices to all three actions. Unchanged saved choices keep their original bytes and are not rewritten.
 - Setup-owned TypeScript files and `.env.account-kit.example` carry a digest marker for their path and generated body; the managed integration in `config/session.ts` carries its own marked block. Setup can update unchanged marked content across template changes. A marker mismatch is treated as an owner edit; setup does not overwrite it. Edited managed-session blocks and other edited generated files block reconciliation. For customised `config/account_kit.ts`, environment examples or migrations, unchanged saved choices keep the file and report an action diagnostic; changed choices require conflict resolution. Exact unmarked output from earlier generated files, including v0.16 session wrappers, is recognised and receives a marker when updated.
 - The generated managed-session check recognises `prod` and `production` case-insensitively when preventing the memory store in production. It can recognise the earlier unmarked v0.16 wrapper form and migrate it to the marked form on update. See [setup ownership and recovery](../docs/guide/how-setup-works.md).
-- Apply can write the active managed mount when the reviewed choices confirm `authentication.applicationRouteRevocation`. The operator verifies revocation before selecting this option and still runs migrations separately.
+- Apply can write the active managed mount when the reviewed choices confirm `authentication.applicationRouteRevocation`. Follow [US-ACCOUNT-76](US-ACCOUNT-76-apply-account-migrations.md) for migrations and [US-ACCOUNT-73](US-ACCOUNT-73-activate-guided-managed-routes.md) for the revocation check and activation. For a pending record after interruption, see [US-ACCOUNT-77](US-ACCOUNT-77-resume-interrupted-setup.md).
 
 ## User flow
 
@@ -51,13 +51,13 @@ Scope: this is the Account Kit service/command path. Host UI, route policy and e
 
 ```mermaid
 flowchart TD
- A["account-kit:setup inspects files"] --> A1{"Was --check supplied?"}
+ A["SetupAccountKit.run calls inspectSetup and reads config/auth.ts via inspectGuards"] --> A1{"Was --check supplied?"}
  A1 -->|Yes| A2{"Valid saved choices present?"}
  A2 -->|No| A3["Refuse with run-setup-first diagnostic"]
  A2 -->|Yes| C
  A1 -->|No| B["Load --input JSON or run prompts. Fresh defaults enable offline screening; legacy unverifiedActions input remains accepted without a prompt."]
  B --> C["When an existing installation is detected, run readRetirementInventory for the proposed retirement"]
- C --> R["planSetup validates choices, reconciles marked generated files and known legacy output, and preserves customised config, environment examples and migrations when choices are unchanged"]
+ C --> R["planParsedSetup validates the inspected guard and provider and other choices, reconciles marked generated files and known legacy output, and preserves customised config, environment examples and migrations when choices are unchanged"]
  R --> OWN{"New output, valid ownership marker, or known legacy generated output?"}
  OWN -->|Yes| T["Plan safe update and config from policy.password and emailVerificationCompletionMode; application mode omits auth.signup."]
  OWN -->|No| Q["Report conflict, or keep customised config, environment examples or migrations with an action diagnostic when saved choices are unchanged."]
@@ -74,7 +74,7 @@ flowchart TD
  G -->|No| L["Run applySetup"]
  L -->|Completes| F["Report written count"]
  L -->|Failure before writing| H
- L -->|Interrupted after a write| I["Report files already written; review before rerunning"]
+ L -->|Interrupted after a write| I["Report files already written; follow US-ACCOUNT-77"]
 ```
 
-**Code references:** [setup defaults](../src/setup/defaults.ts), [token prompts](../src/setup/prompts.ts), [choice parsing and retired-field validation](../src/setup/parse.ts), [compatibility normalisation and owned changes](../src/setup/changes.ts), [managed file plan](../src/setup/plan_managed_files.ts), [session integration plan](../src/setup/plan_session_config.ts), [marker format](../src/setup/owned_file_marker.ts), [managed-session parsing and production guard](../src/setup/session_config.ts), [generated configuration](../src/setup/generated_account_config.ts), [generated route exclusions](../src/setup/managed_routes.ts), [implementation](../commands/setup.ts), [planSetup](../src/setup/plan.ts), [validate and retirementDiagnostics](../src/setup/validate.ts), [applySetup](../src/setup/apply.ts), [`tests/setup_command.spec.ts`](../tests/setup_command.spec.ts), [ownership and legacy-wrapper tests](../tests/setup_session_prerequisites.spec.ts)
+**Code references:** [setup defaults](../src/setup/defaults.ts), [token prompts](../src/setup/prompts.ts), [choice parsing and retired-field validation](../src/setup/parse.ts), [compatibility normalisation and owned changes](../src/setup/changes.ts), [managed file plan](../src/setup/plan_managed_files.ts), [session integration plan](../src/setup/plan_session_config.ts), [marker format](../src/setup/owned_file_marker.ts), [managed-session parsing and production guard](../src/setup/session_config.ts), [generated configuration](../src/setup/generated_account_config.ts), [generated route exclusions](../src/setup/managed_routes.ts), [implementation](../commands/setup.ts), [planParsedSetup](../src/setup/plan.ts), [guard inspection](../src/setup/guard_inspection.ts), [authentication diagnostics](../src/setup/validate_authentication.ts), [validate and retirementDiagnostics](../src/setup/validate.ts), [applySetup](../src/setup/apply.ts), [`tests/setup_command.spec.ts`](../tests/setup_command.spec.ts), [ownership and legacy-wrapper tests](../tests/setup_session_prerequisites.spec.ts)

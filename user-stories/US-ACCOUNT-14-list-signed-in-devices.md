@@ -28,7 +28,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  M["executeManagedRequest resolves the selected guard's credential and calls authentication.current"] -->|Accepted| MH["account.sessions.list handler"]
+  M["executeManagedRequest resolves current credential; reuses accepted native guard evidence or calls authentication.current"] -->|Accepted| MH["account.sessions.list handler"]
   M -->|Refused| MX["Managed error mapper reports authentication refusal"]
   MH --> A["authentication.sessions.list"]
   H["Host supplies current credential evidence"] --> A

@@ -14,6 +14,8 @@ As an application integrator, I want to exercise my custom user adapter against 
 - **Inputs and result:** `usersAdapterContract(fixture)()` runs with a `UsersAdapter`, transaction runner, `storedPassword`, `verifyPassword`, `acquireAccountLock`, `assertLockBlocksWriter`, and optional unique `emailPrefix`, registration data, string-ID setting and registration-update assertions. It resolves when the contract assertions pass; assertion failures reject. The helper exercises normalised lookup/create, password verification and non-plaintext storage, verification timestamps, update/rollback behaviour, optional prepared-hash and registration-update paths when supplied, deletion when supported, and the package-owned account lock through an independent writer. It is not a dry run: it commits fixture accounts and updates. Optional deletion removes only the inactive fixture and its recreation; the primary, any prepared-hash fixture and, when deletion is unsupported, the inactive fixture remain, and cleanup is not guaranteed after failure or interruption.
 - **Environment and cleanup:** Run only against a dedicated disposable database with the same schema and connection arrangement as the adapter. Before reuse, remove all rows tied to the run's unique prefix or recreate the database, including after an interrupted test. A passing helper call is test evidence for the supplied fixture and database, not a claim that every application runtime combination was tested.
 
+- If supplied, `resolveMetadata` must identify the stored user row under the package lock. The helper also exercises optional `listVisibleIds(after, limit)` against the full visible inventory and asserts that seeded users appear, pages respect the limit and IDs advance.
+
 ## User flow
 
 ```mermaid
@@ -37,8 +39,10 @@ flowchart TD
  Z --> B["Run create, normalised lookup, password and verification checks inside fixture transaction"]
  B --> C["Commit account; inspect stored password and check lookups, email updates, rollback and verification transactions"]
  C --> D["Invoke independent-writer probe with fixture's package account-lock callback"]
- D --> E["Check password updates, optional prepared-hash paths and inactive/pending-email behaviour"]
- E --> F["Run optional registration-update and supported deletion checks"]
+ D --> M["If resolveMetadata exists, lock and read the row in its named table"]
+ M --> E["Check password updates, optional prepared-hash paths and inactive/pending-email behaviour"]
+ E --> L["If listVisibleIds exists, page through visible IDs and check bounds, cursor and seeded rows"]
+ L --> F["Run optional registration-update and supported deletion checks"]
  F --> G{"Do all assertions resolve?"}
  G -->|No| H["Reject with assertion or fixture error; committed fixture rows may remain"]
  G -->|Yes| I["Resolve; primary, any prepared-hash and any undeleted inactive fixture rows remain for caller cleanup"]

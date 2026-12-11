@@ -13,7 +13,7 @@ As an account holder, I want to close the account after proving identity so that
 
 - **Inputs and result:** `accountData.delete({ actorId, currentPassword?, recentProof? })` returns `void`. Password accounts prove the current password; password-less accounts use purpose-bound `account_delete` proof and need `socialAuthentication` enabled; without it they are refused with `E_ACCOUNT_KIT_NO_PASSWORD`, even when a proof is supplied. The configured transaction callback handles application-owned rows before package/user deletion.
 - Sent invitations follow `accountDeletion.invitations`: the default `revoke` deletes them; `keep` clears their `inviter_id` and retains them with their existing expiry. Other account-owned package rows and the user are deleted in the same transaction. The token table is cleaned for the account and configured provider type under access-token authentication. Under session authentication, the same cleanup runs if the configured token table still exists, including after a strategy switch.
-- Managed deletion validates proof fields and returns 204 on success. The session handler attempts browser session termination after commit, including when a committed follow-up failure is surfaced.
+- Managed deletion validates proof fields from the request body and returns 204 on success. The session handler attempts browser session termination after commit, including when a committed follow-up failure is surfaced.
 - If the managed write recognises a committed follow-up failure, it returns 202 with `{ committed: true }`.
 
 ## User flow
@@ -35,7 +35,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  M["Managed deletion resolves actor and validates proof fields"] --> A["accountData.delete"]
+  M["Managed deletion resolves actor and validates proof fields from request.body()"] --> A["accountData.delete"]
   H0["Host supplies authorised actor and identity proof"] --> A
   A --> B{"Capability enabled and users.delete available?"}
   B -->|No| D0["Refuse before spending throttle"]
@@ -54,7 +54,7 @@ flowchart TD
   USER -->|Error| D
   USER -->|Success| F["Commit deletion"]
   F --> G["Run deletion notice and lifecycle event; return void or committed error"]
-  G -->|Managed| H["Attempt browser session termination after commit; return 204 on success or rethrow for the managed committed-failure response"]
+  G -->|Managed| H["Attempt browser session termination; log any cleanup failure and preserve 204 or prior committed fault"]
 ```
 
 **Code references:** [implementation](../src/account_deletion.ts), [`confirmActor`](../src/actor_confirmation.ts), [`tests/account_deletion.spec.ts`](../tests/account_deletion.spec.ts), [managed account data](../src/http/handlers_account_data.ts), [session termination](../src/http/session_end.ts), [package-owned rows](../src/user_rows.ts), [managed committed-failure response](../src/http/managed.ts)

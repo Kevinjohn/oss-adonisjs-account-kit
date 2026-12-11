@@ -12,7 +12,7 @@ As an application operator, I want to leave out selected Account Kit commands so
 ## Acceptance criteria
 
 - The optional `exclude` list contains unique [main-loader command names](PATHS.md#ace-commands). Omit it or use an empty list to retain all main commands. An unknown or repeated name throws `E_ACCOUNT_KIT_INVALID_CONFIGURATION` for `commands.exclude` when `defineCommands` is called.
-- Ace does not list or resolve excluded commands through this loader. Existing unrelated command entries stay in `adonisrc.ts`. After [rerunning configure](US-ACCOUNT-60-install-account-kit-package.md#acceptance-criteria), check that the default loader has not been added alongside the filtered loader.
+- Ace does not list or resolve excluded commands through this loader. Existing unrelated command entries stay in `adonisrc.ts`. [Configure](US-ACCOUNT-60-install-account-kit-package.md#acceptance-criteria) preserves a filtered loader called directly in a static `commands` array, including through an aliased import. If you exclude `account-kit:retirement-impact`, guided setup cannot run its retirement inventory and keeps login retirement blocked.
 
 ## User flow
 
@@ -36,6 +36,10 @@ flowchart TD
     E -->|Command| G{"Is commandName excluded?"}
     G -->|Yes| H["getCommand returns null"]
     G -->|No| I["Delegate to default loader getCommand"]
+ J["Configure inspects the static commands array"] --> K["hasRegisteredCommand recognises the imported defineCommands call and keeps it"]
+ L["When needed, guided setup calls account-kit:retirement-impact through Ace"] --> M{"Retirement-impact excluded?"}
+ M -->|Yes| N["Warn of unavailable inventory and block login retirement"]
+ M -->|No| O["Continue retirement impact inventory"]
 ```
 
-**Code references:** [defineCommands](../src/define_commands.ts), [default command loader](../commands/main.ts)
+**Code references:** [defineCommands](../src/define_commands.ts), [default command loader](../commands/main.ts), [configure inspection](../src/setup/commands_inspection.ts), [setup inventory](../commands/setup.ts)

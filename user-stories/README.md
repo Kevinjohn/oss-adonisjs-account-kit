@@ -1,8 +1,8 @@
 # User story catalogue
 
-The catalogue contains 56 Account Kit stories, including three stories for testing helpers shipped by the package. The reviewed source revision is `263f92f5`. The source includes changes after the published [v0.16.0 GitHub pre-release archive](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.16.0); `Current` describes this source revision and does not mean every detail is available from that archive. See the [Unreleased changelog](../CHANGELOG.md#unreleased) for release differences. The managed proof routes, action links, OpenAPI and notification capture stories also reflect the later source revision `a9405ec2` (unreleased). Application-owned screens, routes and policies depend on the host integration.
+This catalogue covers 62 Account Kit stories at reviewed main revision [`2a579e29e79651cccca3473a15bc959a1db8af1a`](https://github.com/Kevinjohn/oss-adonisjs-account-kit/tree/2a579e29e79651cccca3473a15bc959a1db8af1a). The latest pre-release at this baseline is [v0.17.3](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.17.3). `Current` describes availability in the reviewed source under the stated conditions. Application-owned screens, routes and policies depend on the host integration.
 
-[PR #1278](https://github.com/Kevinjohn/oss-adonisjs-account-kit/pull/1278) reconciled all 56 story flows against `8b0bf00329e165ff314e06b092f69e26c007fca8`. That reviewed baseline already includes PRs #1264 through #1277. The targeted follow-up at `263f92f5b2661e34aade0c0e6dc8c176e21d22d9` checks their affected contracts and the documentation-only changes since that baseline; it does not repeat the full catalogue audit.
+The previous full source review covered `8b0bf00329e165ff314e06b092f69e26c007fca8` in [PR #1278](https://github.com/Kevinjohn/oss-adonisjs-account-kit/pull/1278). Later targeted reviews covered affected contracts at `263f92f5b2661e34aade0c0e6dc8c176e21d22d9`, managed proofs at `a9405ec295f9375bdd28c70644a2abfab6c0794f`, and setup guard detection and middleware registration in [PR #1294](https://github.com/Kevinjohn/oss-adonisjs-account-kit/pull/1294).
 
 [Find a story by managed HTTP path, public import or Ace command](PATHS.md).
 
@@ -66,6 +66,12 @@ The catalogue contains 56 Account Kit stories, including three stories for testi
 | [US-ACCOUNT-69](US-ACCOUNT-69-fake-account-operation.md)          | Fake an Account Kit operation in a test          | Current for application tests                                                                           |
 | [US-ACCOUNT-70](US-ACCOUNT-70-configure-password-screening.md)    | Configure screening for new passwords            | Current when screening is configured                                                                    |
 | [US-ACCOUNT-71](US-ACCOUNT-71-read-extension-account.md)          | Read an account from an extension                | Current for trusted server-side extensions                                                              |
+| [US-ACCOUNT-72](US-ACCOUNT-72-clear-stale-browser-session.md)     | Clear a stale browser session                    | Current with the opt-in stale browser session middleware                                                |
+| [US-ACCOUNT-73](US-ACCOUNT-73-activate-guided-managed-routes.md)  | Activate guided managed routes                   | Operator                                                                                                |
+| [US-ACCOUNT-74](US-ACCOUNT-74-recover-committed-follow-up.md)     | Recover a committed follow-up failure            | Operator                                                                                                |
+| [US-ACCOUNT-75](US-ACCOUNT-75-cancel-pending-email-change.md)     | Cancel a pending email change                    | Current when `emailPasswordManagement` is enabled and an address change is pending                      |
+| [US-ACCOUNT-76](US-ACCOUNT-76-apply-account-migrations.md)        | Apply Account Kit database migrations            | Operator                                                                                                |
+| [US-ACCOUNT-77](US-ACCOUNT-77-resume-interrupted-setup.md)        | Resume an interrupted guided setup               | Operator                                                                                                |
 
 ## Stories moved to Account Admission
 

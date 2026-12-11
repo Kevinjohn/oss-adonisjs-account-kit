@@ -53,10 +53,10 @@ flowchart TD
   MI0["Host calls emailVerification.inspect"] --> A["emailVerification.inspect checks capability and reads live matching activation proof without consuming"]
   A --> Q["Return boolean or managed proof response"]
   MH -->|POST complete| N["Managed POST chooses input handling by completionMode"]
-  N -->|set-password| MV["Validate password and matching confirmation; check password rules"]
+  N -->|set-password| MV["Validate token and matching password fields from request.body(); check password rules"]
   MV -->|Refused| P
   MV -->|Accepted| CAP
-  N -->|confirm-only| MI["Read optional raw password input and forward token"]
+  N -->|confirm-only| MI["Validate body token; forward body password when present"]
   MI --> CAP["emailVerification.complete checks capability"]
   DH["Host calls emailVerification.complete directly"] --> CAP
   CAP --> CM{"completionMode"}
@@ -65,7 +65,7 @@ flowchart TD
   CO1 -->|Valid| CO2["Transaction: consumeUserToken validates and consumes live activation proof"]
   CO2 -->|Proof invalid or fault| R["Roll back and surface error"]
   CO2 -->|Proof accepted| CO4{"Does account already have a password?"}
-  CO4 -->|No| CO5["Roll back consumption; throw E_ACCOUNT_KIT_INVALID_INPUT"]
+  CO4 -->|No| CO5["Roll back consumption; throw E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED with the invalid-input code"]
   CO4 -->|Yes| CO6["activateClaim confirms address, matches live invitation grants and clears recovery proofs and pending social state; commit"]
   CO6 -->|Pre-commit fault| R
   CO6 -->|Committed| CO3["Run lifecycle and invitation follow-ups"]

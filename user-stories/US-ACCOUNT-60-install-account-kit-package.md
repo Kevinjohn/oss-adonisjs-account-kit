@@ -3,9 +3,9 @@
 As an application operator, I want to run the package's configure step so that a new AdonisJS application gets the Account Kit config, migrations, provider and commands without hand-writing them.
 
 **Status:** Operator
-**Access:** Requires shell access to the application. Existing generated config and migration files are kept; codemods update application registration and environment declarations. The operator still runs the migrations and reviews the generated config.
+**Access:** Requires shell access to the application. Existing generated config and migration files are kept; codemods update application registration and environment declarations. The operator still runs the migrations in the [schema installation journey](US-ACCOUNT-76-apply-account-migrations.md) and reviews the generated config.
 **Entry:** Install `@adonisjs/limiter` and add the current Account Kit GitHub release archive with `pnpm`. Then run `node ace configure @kevinjohn/adonisjs-account-kit [--users-table] [--user-id-type] [--provider-registered] [--migration-directory=path]` for application-owned integration. [US-ACCOUNT-31](US-ACCOUNT-31-configure-account-kit.md) covers guided setup.
-**Documentation:** [Install the v0.14.0 archive](../README.md#install), [Getting started](../docs/guide/getting-started.md#1-install), [Custom schema](../docs/guide/custom-schema.md)
+**Documentation:** [Install the release archive](../README.md#install), [Getting started](../docs/guide/getting-started.md#1-install), [Custom schema](../docs/guide/custom-schema.md)
 **Source:** [`configure.ts`](../configure.ts), exported as `configure` from [`index.ts`](../index.ts)
 **Coverage:** [`tests/configure.spec.ts`](../tests/configure.spec.ts), [`tests/configure_contract.spec.ts`](../tests/configure_contract.spec.ts)
 
@@ -21,7 +21,7 @@ As an application operator, I want to run the package's configure step so that a
 | `--provider-registered` | Boolean flag | Optional. Only for an `adonisrc.ts` whose `providers` list cannot be inspected statically: it states that Account Kit is already registered exactly once, and the provider list is left unchanged. |
 
 - The step writes `config/account_kit.ts`, generates the package migrations (skipping any whose migration file already exists, with a `Skipped` message), adds the `account_kit_provider` provider unless it is already registered, adds the package `commands` entry, registers early `accountKitProofHeaders` server middleware before body parser and Shield, and declares `APP_URL` and `ACCOUNT_KIT_FRONTEND_URL` in `start/env.ts`.
-- Existing generated config and migration files are kept. Configure still updates registration in `adonisrc.ts`. If you replaced the default loader with [`defineCommands`](US-ACCOUNT-66-select-account-kit-commands.md), a rerun can add the default loader again. Review the `commands` array after configure and remove the added default entry to preserve your selection.
+- Existing generated config and migration files are kept. Configure still updates registration in `adonisrc.ts`. A static `commands` array that already calls the package’s [`defineCommands`](US-ACCOUNT-66-select-account-kit-commands.md) retains that loader, including when its import has an alias.
 - An `adonisrc.ts` whose `defineConfig` call, config properties or syntax cannot be inspected (not a static object literal, computed properties, spreads that do not expose `providers` and `commands`, TypeScript syntax errors) stops with exit code 1 before any write, whatever the flags. A shape it cannot inspect logs restructuring guidance; a syntax error or an unloadable `adonisrc.ts` logs only `Unable to inspect adonisrc.ts: <reason>.` A `providers` list that cannot be inspected stops with exit code 1 and guidance unless `--provider-registered` is given.
 
 - Configure uses the [shared migration destination and ordering rules](../docs/guide/setup.md#reconfigure-saved-choices). It reports an unsafe destination or migration order before writing any files.
@@ -62,7 +62,7 @@ flowchart TD
     F -->|Yes| M{"inspectMigrationDirectory and orderMigrations succeed?"}
     M -->|No| D
     M -->|Yes| H["makeUsingStub writes config and migrations; existing files are kept"]
-    H --> I["updateRcFile adds provider if absent and commands entry unless detected"]
+    H --> I["updateRcFile adds provider if absent and keeps a detected default or defineCommands loader"]
     I --> P["registerMiddleware adds early accountKitProofHeaders server middleware"]
     P --> J["defineEnvValidations declares APP_URL and ACCOUNT_KIT_FRONTEND_URL"]
     H -->|Later failure| X["Propagate error; earlier writes may remain"]
@@ -71,4 +71,4 @@ flowchart TD
     J -->|Failure| X
 ```
 
-**Code references:** [`configure`](../configure.ts), [`buildMigrationTemplateData`](../src/setup/migration_definitions.ts), [`providers inspection`](../src/setup/providers_inspection.ts), [command registration inspection](../src/setup/commands_inspection.ts), [migration directory](../src/setup/migration_paths.ts), [migration ordering](../src/setup/migration_order.ts), [`config stub`](../stubs/config/account_kit.stub), [`tests/configure.spec.ts`](../tests/configure.spec.ts)
+**Code references:** [`configure`](../configure.ts), [command loader inspection](../src/setup/commands_inspection.ts), [`buildMigrationTemplateData`](../src/setup/migration_definitions.ts), [`providers inspection`](../src/setup/providers_inspection.ts), [command registration inspection](../src/setup/commands_inspection.ts), [migration directory](../src/setup/migration_paths.ts), [migration ordering](../src/setup/migration_order.ts), [`config stub`](../stubs/config/account_kit.stub), [`tests/configure.spec.ts`](../tests/configure.spec.ts)

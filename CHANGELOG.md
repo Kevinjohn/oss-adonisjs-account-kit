@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Refresh the Account Kit user-story catalogue for v0.17.3-era source, document six existing
+  browser and operator journeys, and check catalogue links and Mermaid flows.
+
 ## 0.17.3 - 2026-12-09
 
 This patch adds an opt-in stale browser session middleware and lets `account-kit:setup` read more `config/auth.ts` shapes. See the [v0.17.2 to v0.17.3 comparison](https://github.com/Kevinjohn/oss-adonisjs-account-kit/compare/v0.17.2...v0.17.3).

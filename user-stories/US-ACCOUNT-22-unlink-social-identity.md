@@ -13,7 +13,7 @@ As a signed-in account holder, I want to remove a linked provider identity so th
 
 - Choose an owned identity with numeric `identityId` and provide a one-use `social_unlink` proof. Managed DELETE requires a canonical positive safe-integer ID and non-empty `{ proof }` body, plus Shield CSRF for sessions.
 - A password or another confirmed identity for an enabled provider must remain. If refused before commit, proof consumption rolls back. Success returns `void` or managed 204 and ends older credentials, including the credential used for the request. Sign in again with a remaining method.
-- The credential observer runs after commit. Notification requires a confirmed relationship and confirmed account address. Follow-up failure preserves the unlink and can return managed 202 `{ committed: true }`.
+- The credential observer runs after commit. Notification requires a confirmed relationship and confirmed account address. Managed session requests attempt browser termination after commit, even if a recognised follow-up error already occurred. Cleanup failure is logged and preserves the response selected for the operation. Follow-up failure preserves the unlink and can return managed 202 `{ committed: true }`.
 
 ## User flow
 
@@ -46,4 +46,4 @@ flowchart TD
  O -->|Committed fault| D["Service reports committed failure; managed route returns 202 committed"]
 ```
 
-**Code references:** [service entry](../src/social_identity.ts), [unlink transaction](../src/social_links.ts), [credential invalidation](../src/credential_revision.ts), [managed execution](../src/http/managed_execution.ts), [managed handlers](../src/http/managed_social_account_handlers.ts), [managed responses](../src/http/managed.ts), [unlink tests](../tests/social_identity_unlink.spec.ts)
+**Code references:** [service entry](../src/social_identity.ts), [unlink transaction](../src/social_links.ts), [credential invalidation](../src/credential_revision.ts), [managed execution](../src/http/managed_execution.ts), [managed handlers](../src/http/managed_social_account_handlers.ts), [session cleanup](../src/http/session_end.ts), [managed responses](../src/http/managed.ts), [unlink tests](../tests/social_identity_unlink.spec.ts)
