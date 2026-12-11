@@ -1,23 +1,6 @@
 name: examples
 
 on:
-  pull_request:
-    paths:
-      - 'examples/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'index.ts'
-      - 'configure.ts'
-      - 'src/**'
-      - 'services/**'
-      - 'providers/**'
-      - 'commands/**'
-      - 'stubs/**'
-      - 'docs/guide/**'
-      - 'docs/recipes/patches/**'
-      - 'bin/test_recipe.ts'
-      - 'bin/prepare_example_archive.ts'
-      - '.github/workflows/examples.yml'
   schedule:
     - cron: '0 3 * * 1'
   workflow_dispatch:

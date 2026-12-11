@@ -12,6 +12,7 @@ on:
       - '.github/workflows/docs.yml'
       - '.github/workflows/scorecard.yml'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore:
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/FUNDING.yml'
@@ -36,7 +37,7 @@ jobs:
   plan:
     # Push and pull request runs start once the repository is public, where hosted minutes are
     # free. Manual runs always start.
-    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
+    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (github.event_name == 'workflow_dispatch' || !github.event.repository.private) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
