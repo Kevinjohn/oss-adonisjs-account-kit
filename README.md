@@ -195,6 +195,7 @@ needs:
 | [Access Control](https://github.com/Kevinjohn/oss-adonisjs-access-control)                             | Team memberships, a ranked role matrix and generated Bouncer abilities            |
 | [Confirm Action with Password](https://github.com/Kevinjohn/oss-adonisjs-confirm-action-with-password) | Step-up password confirmation bound to one operation, scope and request payload   |
 | [Masquerade](https://github.com/Kevinjohn/oss-adonisjs-masquerade)                                     | Time-bounded support impersonation without logging in as the target account       |
+| [Audit Log](https://github.com/Kevinjohn/oss-adonisjs-audit-log)                                       | Transactional security and domain audit logging with zero-coupling suite adapters |
 | [Starter Examples](https://github.com/Kevinjohn/oss-adonisjs-starter-examples)                         | Four runnable AdonisJS 7 apps (API, Hypermedia, React, Vue) and a shared cookbook |
 
 ## Where to go next
