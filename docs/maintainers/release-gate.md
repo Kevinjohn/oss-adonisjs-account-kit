@@ -1,19 +1,26 @@
 # Release gate and historical candidate evidence
 
-Follow [Releasing](releasing.md) for the current GitHub release procedure. The release workflow
-waits for the latest `checks` push or manual run on `main` at the exact release commit and requires
-both database jobs to succeed. The read-only `package` job runs
-`bin/release_check.sh`, tests that archive in a fresh SQLite consumer and compares the consumer's
-recorded SHA-256 with the digest from packaging. The consumer check must pass before the artefact
-is uploaded. The `release` job verifies the downloaded archive and notes before publishing, then
-checks the digest in the GitHub release asset metadata and notes. Only the `release` job has
+Follow [Releasing](releasing.md) for the current GitHub release procedure. Before dispatching the
+package release workflow, run Code Conventions `release-readiness.yml` on `main` with the package's
+short repository slug in `candidates`, wait for success, and pass its numeric run ID as the required
+`readiness_run` input. The package repository's `RELEASE_EVIDENCE_READ` secret must contain a token
+with Actions:read access to Code Conventions only.
+
+The release workflow waits for the exact main-commit `checks` run and requires both database jobs
+to succeed. Its read-only `package` job reuses the archive produced by release readiness, runs the
+fresh SQLite consumer against those bytes and verifies the archive digest before uploading the
+artifact. It does not repack a different candidate. The `release` job verifies the downloaded
+archive, tag, notes and GitHub asset digest before publishing. Only the `release` job has
 `contents: write`. The documentation site build is a separate workflow gate.
 
 The local release script checks that the version tag does not already exist, requires a dated
-changelog section for that version and an empty Unreleased section, then builds and packs the
-working-tree candidate. It writes the release notes with the archive's SHA-256, and in Actions
-the version, archive name and digest as step outputs for the `release` job. The local script
-prepares the candidate. The workflow runs the candidate consumer check and prerequisite jobs.
+changelog section for that version and an empty Unreleased section, then builds and packs a local
+working-tree candidate. It does not replace the shared readiness run or establish published
+evidence.
+
+After every candidate in the release set is published, update the Code Conventions version index
+and run `pnpm verify:published <evidence-directory>` there. See the [release candidate verification
+procedure](https://github.com/Kevinjohn/oss-adonisjs-code-conventions#verify-a-release-candidate).
 
 Before running the release workflow, the owner performs any manual viewport, keyboard or other
 checks outside the automated suites. Candidate test runs do not record those checks as completed.

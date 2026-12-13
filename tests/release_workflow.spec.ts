@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
 import { test } from '@japa/runner'
 import { repoRoot } from './helpers/tracked_markdown.ts'
 
@@ -27,15 +29,21 @@ test('packaging waits for successful CI and publication waits for packaging', as
 }) => {
   const workflow = await readFile(join(repoRoot, '.github/workflows/release.yml'), 'utf8')
   const all = jobs(workflow)
-  assert.sameMembers([...all.keys()], ['ci', 'package', 'release'])
+  assert.sameMembers([...all.keys()], ['ci', 'readiness', 'package', 'release'])
   assert.deepEqual(all.get('ci')?.needs, [])
-  assert.deepEqual(all.get('package')?.needs, ['ci'])
-  assert.deepEqual(all.get('release')?.needs, ['package'])
+  assert.deepEqual(all.get('readiness')?.needs, ['ci'])
+  assert.deepEqual(all.get('package')?.needs, ['ci', 'readiness'])
+  assert.deepEqual(all.get('release')?.needs, ['package', 'readiness'])
   for (const [, job] of all) assert.notMatch(job.block, /^ {4}if:/m)
   assert.match(
     all.get('ci')?.block ?? '',
     /^ {4}permissions:\n {6}actions: read\n {6}contents: read$/m
   )
+  const readiness = all.get('readiness')?.block ?? ''
+  assert.include(readiness, 'release-gate.yml@0bff80d3dec159c033276a7ab2f7cc910996b41f')
+  assert.include(readiness, 'readiness_run: ${{ inputs.readiness_run }}')
+  assert.include(readiness, 'readiness_token: ${{ secrets.RELEASE_EVIDENCE_READ }}')
+  assert.match(workflow, /^ {6}readiness_run:\n[\s\S]*?^ {8}required: true$/m)
 })
 
 test('the CI gate accepts only a push or manual run with both database jobs passing on the release SHA', async ({
@@ -123,13 +131,18 @@ test('only the job that creates the release can write, and it runs no repository
   )
   assert.lengthOf(writers, 1)
   const [, release] = writers[0]
-  const steps = [...release.block.matchAll(/^ {6}- (?:uses|run): (.+)$/gm)].map(([, step]) => step)
-  assert.lengthOf(steps, 1)
+  const steps = [...release.block.matchAll(/^ {6}- (?:uses|name): (.+)$/gm)].map(([, step]) => step)
+  assert.lengthOf(steps, 2)
   assert.match(steps[0], /^actions\/download-artifact@/)
   const runs = [...release.block.matchAll(/^ {8}run: (.+)$/gm)].map(([, run]) => run)
   assert.lengthOf(runs, 1)
   assert.equal(runs[0], '|')
   assert.match(release.block, /^ {10}gh release create /m)
+  assert.match(release.block, /GITHUB_RUN_ATTEMPT/)
+  assert.match(release.block, /matching-refs\/tags\/v\$VERSION/)
+  assert.match(release.block, /notes_sha256/)
+  assert.match(release.block, /GATE_COMMIT/)
+  assert.match(release.block, /main changed after readiness was established/)
   assert.notInclude(release.block, 'actions/checkout')
   assert.notInclude(release.block, 'pnpm')
 })
@@ -143,11 +156,11 @@ test('the release job receives the version, tarball and digest the gate wrote', 
   const packageJob = all.get('package')?.block ?? ''
   const release = all.get('release')?.block ?? ''
   assert.match(packageJob, /^ {8}id: check$/m)
-  for (const key of ['version', 'tarball', 'sha256']) {
+  for (const key of ['version', 'tarball', 'sha256', 'commit', 'notes_sha256']) {
     assert.include(packageJob, `${key}: \${{ steps.check.outputs.${key} }}`)
     assert.include(release, `\${{ needs.package.outputs.${key} }}`)
   }
-  assert.include(release, 'needs: package')
+  assert.include(release, 'needs: [package, readiness]')
 })
 
 test('packaging tests the release archive and checks the consumer digest before upload', async ({
@@ -155,8 +168,8 @@ test('packaging tests the release archive and checks the consumer digest before 
 }) => {
   const workflow = await readFile(join(repoRoot, '.github/workflows/release.yml'), 'utf8')
   const block = jobs(workflow).get('package')?.block ?? ''
-  const pack = block.indexOf('pnpm release')
-  const consumer = block.indexOf('pnpm test:consumer')
+  const pack = block.indexOf('bash bin/release_check.sh')
+  const consumer = block.indexOf('pnpm test:consumer -- --profile=latest')
   const digest = block.indexOf('.status == "passed" and .candidateSha256 == $sha256')
   const upload = block.indexOf('actions/upload-artifact@')
   assert.isAtLeast(pack, 0)
@@ -166,4 +179,55 @@ test('packaging tests the release archive and checks the consumer digest before 
   assert.include(block, '--candidate-tarball="tmp/release/$TARBALL"')
   assert.include(block, 'TARBALL: ${{ steps.check.outputs.tarball }}')
   assert.include(block, 'SHA256: ${{ steps.check.outputs.sha256 }}')
+})
+
+test('the publication gate rejects a mismatched readiness receipt before any write command', async ({
+  assert,
+}) => {
+  const workflow = await readFile(join(repoRoot, '.github/workflows/release.yml'), 'utf8')
+  const release = jobs(workflow).get('release')?.block ?? ''
+  const script = release.match(/^ {8}run: \|\n((?:^ {10}.*\n)+)/m)?.[1]?.replace(/^ {10}/gm, '')
+  if (!script) throw new Error('Could not read the release publication script from workflow.yml')
+
+  const directory = await mkdtemp(join(tmpdir(), 'release-writer-'))
+  try {
+    await mkdir(join(directory, 'tmp/release'), { recursive: true })
+    await writeFile(join(directory, 'tmp/release/candidate.tgz'), 'verified candidate')
+    const archiveDigest = createHash('sha256')
+      .update(await readFile(join(directory, 'tmp/release/candidate.tgz')))
+      .digest('hex')
+    const notes = `Release notes\n\nSHA-256: \`${archiveDigest}\`\n`
+    await writeFile(join(directory, 'tmp/release/notes.md'), notes)
+    const notesDigest = createHash('sha256').update(notes).digest('hex')
+    const calls = join(directory, 'gh-calls')
+    const gh = join(directory, 'gh')
+    await writeFile(gh, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$GH_CALLS"\n', { mode: 0o755 })
+
+    const result = spawnSync('bash', ['-c', script], {
+      cwd: directory,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${directory}${delimiter}${process.env.PATH}`,
+        GH_CALLS: calls,
+        GITHUB_REPOSITORY: 'demo/account-kit',
+        GITHUB_SHA: 'a'.repeat(40),
+        GITHUB_RUN_ATTEMPT: '1',
+        VERSION: '1.2.3',
+        TARBALL: 'candidate.tgz',
+        SHA256: archiveDigest,
+        COMMIT: 'a'.repeat(40),
+        NOTES_SHA256: notesDigest,
+        GATE_VERSION: '1.2.4',
+        GATE_TARBALL: 'candidate.tgz',
+        GATE_SHA256: archiveDigest,
+        GATE_COMMIT: 'a'.repeat(40),
+      },
+    })
+    assert.notEqual(result.status, 0, result.stderr)
+    assert.include(result.stderr, 'Version differs from readiness gate')
+    await assert.rejects(() => readFile(calls), /ENOENT/)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
 })

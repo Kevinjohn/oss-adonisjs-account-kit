@@ -65,7 +65,10 @@ export const database = option('database', 'all')
 export const userIdType = option('user-id-type', 'integer') as UserIdType
 export const usersTable = option('users-table', 'users')
 export const prepareOnly = process.argv.includes('--prepare-only')
-export const candidateInput = option('candidate-tarball', process.env.CANDIDATE_TARBALL)
+export const candidateInput = option(
+  'candidate-tarball',
+  process.env.SUITE_CANDIDATE_TARBALL ?? process.env.CANDIDATE_TARBALL
+)
 export const candidateRevision = option('candidate-revision', process.env.CANDIDATE_REVISION)
 
 if (!['floor', 'latest', 'all'].includes(profile) || !['sqlite', 'pg', 'all'].includes(database))

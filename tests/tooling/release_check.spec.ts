@@ -33,6 +33,7 @@ async function releaseCheck(changelog: string, repository: 'clean' | 'tagged' | 
     const environment: NodeJS.ProcessEnv = {
       ...process.env,
       GITHUB_REPOSITORY: 'owner/repo',
+      GITHUB_SHA: 'a'.repeat(40),
       GITHUB_OUTPUT: outputs,
     }
     delete environment.GITHUB_ENV
@@ -82,9 +83,11 @@ test('release gate gives the release job its version, tarball name and archive d
   const result = await releaseCheck('# Changelog\n\n## 9.9.9 - 2026-01-01\n\n- A\n')
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.archiveSha256 ?? '', /^[a-f0-9]{64}$/)
-  assert.equal(
+  assert.match(
     result.output,
-    `version=9.9.9\ntarball=release-fixture-9.9.9.tgz\nsha256=${result.archiveSha256}\n`
+    new RegExp(
+      `^version=9\\.9\\.9\\ntarball=release-fixture-9\\.9\\.9\\.tgz\\nsha256=${result.archiveSha256}\\ncommit=[a-f0-9]{40}\\nnotes_sha256=[a-f0-9]{64}\\n$`
+    )
   )
 })
 

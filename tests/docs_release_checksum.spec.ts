@@ -9,13 +9,13 @@ test('the documented release workflow publishes the generated checksum notes', a
   assert,
 }) => {
   const [guide, workflow, manifest] = await Promise.all([
-    readFile(join(repoRoot, 'docs/maintainers/release-gate.md'), 'utf8'),
+    readFile(join(repoRoot, 'docs/maintainers/releasing.md'), 'utf8'),
     readFile(join(repoRoot, '.github/workflows/release.yml'), 'utf8'),
     readFile(join(repoRoot, 'package.json'), 'utf8'),
   ])
   assert.include(guide, 'bin/release_check.sh')
   assert.equal(JSON.parse(manifest).scripts.release, 'bash bin/release_check.sh')
-  assert.match(workflow, /^\s+run: pnpm release\s*$/m)
+  assert.match(workflow, /^ {8}run: bash bin\/release_check\.sh\s*$/m)
   assert.match(workflow, /^ {10}notes=tmp\/release\/notes\.md$/m)
   const commands = [...workflow.matchAll(/^ {10}(gh release create [^\n]+)/gm)].map(
     ([, command]) => command

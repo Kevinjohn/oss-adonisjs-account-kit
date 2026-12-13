@@ -72,7 +72,9 @@ is the one status that reports the result.
 The `compat` workflow checks minimum and latest peer versions, the packed consumer application
 and experimental MySQL 8.4 compatibility. The `examples` workflow checks recipes and example
 applications. Both run weekly, on relevant pull requests and on manual dispatch. Releases require
-successful `checks` on the release commit on `main`, from a push or manual dispatch.
+successful `checks` on the release commit on `main` and a successful Code Conventions release
+readiness run. See [the release procedure](docs/maintainers/releasing.md) for its inputs and
+evidence requirements.
 
 The _Tested against_ table in `README.md` mirrors `.github/workflows/checks.yml` and
 `.github/workflows/compat.yml`; change them in the same PR.
