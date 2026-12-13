@@ -10,16 +10,18 @@ The release workflow waits for the exact main-commit `checks` run and requires b
 to succeed. Its read-only `package` job reuses the archive produced by release readiness, runs the
 fresh SQLite consumer against those bytes and verifies the archive digest before uploading the
 artifact. It does not repack a different candidate. The `release` job verifies the downloaded
-archive, tag, notes and GitHub asset digest before publishing. Only the `release` job has
-`contents: write`. The documentation site build is a separate workflow gate.
+archive and notes, confirms the remote tag is absent, publishes, then verifies the created tag and
+GitHub asset digest and notes. Only the `release` job has `contents: write`. The documentation site
+build is a separate workflow gate.
 
 The local release script checks that the version tag does not already exist, requires a dated
 changelog section for that version and an empty Unreleased section, then builds and packs a local
 working-tree candidate. It does not replace the shared readiness run or establish published
 evidence.
 
-After every candidate in the release set is published, update the Code Conventions version index
-and run `pnpm verify:published <evidence-directory>` there. See the [release candidate verification
+After every candidate in the release set is published, update the version index in
+`oss-adonisjs-repos`, then run `pnpm verify:published <evidence-directory>` from Code Conventions.
+See the [release candidate verification
 procedure](https://github.com/Kevinjohn/oss-adonisjs-code-conventions#verify-a-release-candidate).
 
 Before running the release workflow, the owner performs any manual viewport, keyboard or other

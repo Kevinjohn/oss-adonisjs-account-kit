@@ -16,17 +16,19 @@
 5. Run Actions → release → Run workflow on `main` and set the required numeric `readiness_run`
    input to the successful readiness run ID.
 
-Apart from the owner checks in the [release gate](release-gate.md), nothing else is manual. The
-release is a GitHub prerelease with the tarball attached; its notes carry the install command and
-the SHA-256. `bash bin/release_check.sh` prepares a candidate locally.
+The [release gate](release-gate.md) lists the manual owner checks. After the full candidate set is
+published, update the shared version index as described below. The release is a GitHub prerelease
+with the tarball attached; its notes carry the install command and the SHA-256.
+`bash bin/release_check.sh` prepares a candidate locally.
 The release workflow waits for the exact main-commit `checks` run and requires both database jobs
 to pass. It reuses the exact archive from the readiness run, runs the fresh SQLite consumer against
 those bytes and verifies the tag and release asset; it does not repack a different candidate. The
 `release` job has `contents: write`. The `compat` and `examples` workflows run separately on their
 existing triggers.
 
-After every candidate in the release set is published, update the Code Conventions version index
-and run `pnpm verify:published <evidence-directory>` there. See the [release candidate verification
+After every candidate in the release set is published, update the version index in
+`oss-adonisjs-repos`, then run `pnpm verify:published <evidence-directory>` from Code Conventions.
+See the [release candidate verification
 procedure](https://github.com/Kevinjohn/oss-adonisjs-code-conventions#verify-a-release-candidate).
 
 Use `Added`, `Changed`, `Fixed` and `Removed` sections as applicable for new entries, with
