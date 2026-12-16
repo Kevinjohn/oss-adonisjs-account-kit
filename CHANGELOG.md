@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Update `@adonisjs/mail` devDependency to `^10.4.1` (Nodemailer 10) and refresh the Mail/Nodemailer documentation.
+
 ## 0.17.4 - 2026-12-11
 
 ### Changed

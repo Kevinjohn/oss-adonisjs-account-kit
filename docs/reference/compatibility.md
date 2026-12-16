@@ -163,7 +163,7 @@ Retained paths are not classified as unreachable merely because the audit labels
 
 ### Follow-up register
 
-- **Mail/Nodemailer:** Recheck the supported Mail release when its Nodemailer dependency changes. Issue [#188](https://github.com/adonisjs/mail/issues/188) and [PR #187](https://github.com/adonisjs/mail/pull/187) were open at this snapshot. Evaluate the compatible Mail change and its transport tests separately; do not force Nodemailer 10 into Mail 10.4.0.
+- **Mail/Nodemailer:** Resolved upstream in `@adonisjs/mail@10.4.1` (2026-11-18), which adopts `nodemailer: ^10.2.1`. Account Kit's root `devDependencies` now require `@adonisjs/mail@^10.4.1` (the 2026-11-05 table above remains an unmodified historical snapshot of `10.4.0` / `nodemailer@9.1.1`). Consumer applications should install `@adonisjs/mail@^10.4.1` rather than overriding Nodemailer under `10.4.0`.
 - **Lucid/deepmerge:** Track a compatible Lucid parent release that removes or patches the `deepmerge@4.3.1` path. No patched deepmerge version was available in the recorded triage. Do not infer safety from the audit count or assume all consumer inputs are trusted.
 - **ESLint, TypeDoc, ts-morph and coverage parents:** Track supported adoption of patched minimatch/glob versions. Any parent update needs its own version diff and compatibility checks; do not use forced major overrides.
 - **VitePress:** Reconsider a security update only when a supported compatible path is available or as part of a separately chosen migration. Keep stable VitePress and the current root documentation install.
