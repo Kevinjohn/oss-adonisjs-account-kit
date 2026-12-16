@@ -12,7 +12,7 @@ import {
 import type * as TypeScript from 'typescript'
 import { addSetupDiagnostic } from './shared.ts'
 
-export function isSafeKernelService(
+function isSafeKernelService(
   source: SetupSource,
   module: string,
   binding: string,
@@ -65,7 +65,7 @@ export function isSafeKernelService(
   )
 }
 
-export function insertAfterArrayElement(
+function insertAfterArrayElement(
   source: SetupSource,
   array: TypeScript.ArrayLiteralExpression,
   index: number,
