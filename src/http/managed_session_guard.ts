@@ -1,12 +1,12 @@
 import type { HttpContext } from '@adonisjs/core/http'
-import { E_ACCOUNT_KIT_INVALID_SESSION } from '../errors.ts'
 import type { AccountKit } from '../account_kit.ts'
 import type { CurrentAccount, CurrentAccountInput } from '../types.ts'
 import { nativeSessionVerification } from './native_session_contract.ts'
 import type { ManagedGuard } from './managed_types.ts'
-import type { ManagedSessionGuardOptions, ManagedUser } from './guard.ts'
+import type { ManagedSessionGuardOptions } from './guard.ts'
 import { assertManagedSessionStore } from './session_store_protection.ts'
 import { markAuthenticated } from './authenticator_mark.ts'
+import { authenticate, requireManagedUser } from './managed_guard_helpers.ts'
 import {
   ManagedSessionRequestGuard,
   handleKey,
@@ -14,31 +14,6 @@ import {
   type SessionContext,
 } from './managed_session_request_guard.ts'
 
-function requireManagedUser(value: unknown): ManagedUser {
-  if (!value || typeof value !== 'object') throw new E_ACCOUNT_KIT_INVALID_SESSION()
-  const id = (value as { id?: unknown }).id
-  if (typeof id !== 'number' && typeof id !== 'string') throw new E_ACCOUNT_KIT_INVALID_SESSION()
-  return value as ManagedUser
-}
-/**
- * Authenticate the native guard, mapping `E_UNAUTHORIZED_ACCESS` to an invalid session.
- *
- * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
- */
-async function authenticate<User>(guard: { authenticate(): Promise<User> }): Promise<User> {
-  try {
-    return await guard.authenticate()
-  } catch (error) {
-    if (
-      error &&
-      typeof error === 'object' &&
-      'code' in error &&
-      error.code === 'E_UNAUTHORIZED_ACCESS'
-    )
-      throw new E_ACCOUNT_KIT_INVALID_SESSION()
-    throw error
-  }
-}
 /** Whether the session still carries sign-in state that logout needs to clear. */
 export function hasManagedSession(context: HttpContext, name: string): boolean {
   const { session, auth } = context as SessionContext<unknown>
@@ -142,3 +117,4 @@ class ManagedSessionGuard<User> implements ManagedGuard<undefined> {
     return new ManagedSessionRequestGuard(this.#options, ctx)
   }
 }
+import { E_ACCOUNT_KIT_INVALID_SESSION } from '../errors.ts'

@@ -6,8 +6,7 @@ import type { PasswordRules } from './types.ts'
 type PasswordField = 'password' | 'newPassword'
 
 const digestBytes = 16
-const commonDigests = Buffer.from(commonPasswordHashes, 'base64')
-const longCommonDigests = Buffer.from(longCommonPasswordHashes, 'base64')
+let tables: { common: Buffer; long: Buffer } | undefined
 
 function normalizeForComparison(value: string): string {
   return value.normalize('NFKC').toLowerCase()
@@ -15,7 +14,11 @@ function normalizeForComparison(value: string): string {
 
 function isCommonPassword(normalized: string): boolean {
   const digest = createHash('sha256').update(normalized).digest().subarray(0, digestBytes)
-  return containsDigest(commonDigests, digest) || containsDigest(longCommonDigests, digest)
+  tables ??= {
+    common: Buffer.from(commonPasswordHashes, 'base64'),
+    long: Buffer.from(longCommonPasswordHashes, 'base64'),
+  }
+  return containsDigest(tables.common, digest) || containsDigest(tables.long, digest)
 }
 
 function containsDigest(table: Buffer, digest: Buffer): boolean {

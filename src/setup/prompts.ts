@@ -76,7 +76,7 @@ export async function collectSetupChoices(
   const saved = { routePrefix: choices.routePrefix, authentication: choices.authentication }
   const promptForConfirmation = async (question: string, fallback = false) => {
     const input = await ask(question)
-    const answer = input.trim().toLowerCase()
+    const answer = input.toLowerCase()
     if (answer && !['yes', 'y', 'no', 'n'].includes(answer))
       throw new InvalidArgumentsException(`${question}: choose yes or no`)
     if (!answer) return fallback
@@ -304,7 +304,7 @@ export async function collectSetupChoices(
     const frontendOriginEnv = await ask(
       `Trusted frontend origin environment name (${choices.mail.frontendOriginEnv})`
     )
-    choices.mail.frontendOriginEnv = frontendOriginEnv.trim() || choices.mail.frontendOriginEnv
+    choices.mail.frontendOriginEnv = frontendOriginEnv || choices.mail.frontendOriginEnv
     const requiredDestinations = new Set(
       choices.features
         .map((feature) => emailDestinations[feature])
@@ -353,7 +353,7 @@ export async function collectSetupChoices(
   const maxLength = await ask(
     `New-password maximum length (${choices.policy.password.maxLength ?? 'none'}; blank to keep, none to remove)`
   )
-  if (maxLength.trim().toLowerCase() === 'none') choices.policy.password.maxLength = null
+  if (maxLength.toLowerCase() === 'none') choices.policy.password.maxLength = null
   else if (maxLength)
     choices.policy.password.maxLength = numberAnswer(
       maxLength,

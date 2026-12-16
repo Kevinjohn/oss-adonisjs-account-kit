@@ -1,5 +1,4 @@
 export {
-  generateManagedRoutesSource,
   generateDisabledRoutesSource,
   resolveRouteSource,
   readRetainedSetupChoices,

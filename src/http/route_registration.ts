@@ -5,13 +5,6 @@ import type { ManagedRoutesOptions } from './managed_types.ts'
 import type { ManagedRouteRegistration } from './openapi_types.ts'
 import type { ManagedRoute } from './routes.ts'
 
-export type {
-  JsonSchema,
-  ManagedOpenApiOptions,
-  ManagedRouteRegistration,
-  ReplaceableRequestEndpoint,
-} from './openapi_types.ts'
-
 const registrations = new WeakMap<Router, ManagedRouteRegistration>()
 
 /**

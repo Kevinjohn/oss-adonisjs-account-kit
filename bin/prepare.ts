@@ -14,6 +14,7 @@ const buildInputs = [
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
   'tsconfig.json',
+  'tsconfig.build.json',
   'bin/prepare.ts',
   'commands',
   'providers',

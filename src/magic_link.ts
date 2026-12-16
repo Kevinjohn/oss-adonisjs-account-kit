@@ -1,11 +1,10 @@
-import { RuntimeException } from '@adonisjs/core/exceptions'
 // Passwordless sign-in by a one-use email link bound to the client that asked for it.
 import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 import { DateTime } from 'luxon'
 import { requireAccountAccessDecision } from './account_access_decision.ts'
 import { isActiveAccount, buildAccountProjection } from './account_projection.ts'
-import { requireAuthentication } from './authentication_config.ts'
+import { requireAuthentication, requireConfiguredGuard } from './authentication_config.ts'
 import { revision } from './credential_revision.ts'
 import { establishCredential } from './credential_issuance.ts'
 import { consumeUserToken, lockUser, transaction } from './db.ts'
@@ -141,9 +140,7 @@ export async function completeMagicLink<Credential>(
   input: MagicLinkCompleteInput,
   guard: AuthenticationGuard<Credential>
 ): Promise<{ account: CurrentAccount; credential: Credential }> {
-  const auth = requireAuthentication(deps.config)
-  if (guard.strategy !== auth.strategy || guard.name !== auth.guard)
-    throw new RuntimeException(`account_kit: expected ${auth.guard} ${auth.strategy} guard`)
+  const auth = requireConfiguredGuard(deps.config, guard)
   if (!isTokenShaped(input.token) || !isClientVerifier(input.verifier))
     throw new E_ACCOUNT_KIT_INVALID_TOKEN()
 

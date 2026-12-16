@@ -31,13 +31,7 @@ export async function inspectDatabaseConnection(
     source,
     getDirectProperty(source, config, 'connections')?.initializer ?? config
   )
-  if (
-    !connection ||
-    !connections ||
-    connections === config ||
-    hasUnsafeObjectEntries(source, connections)
-  )
-    return null
+  if (!connection || !connections || connections === config) return null
   const { ts } = source
   let selected: string | null = null
   if (ts.isStringLiteral(connection)) selected = connection.text
@@ -63,12 +57,7 @@ export async function inspectDatabaseConnection(
     source,
     getDirectProperty(source, connections, selected)?.initializer ?? connections
   )
-  if (
-    !selectedConnection ||
-    selectedConnection === connections ||
-    hasUnsafeObjectEntries(source, selectedConnection)
-  )
-    return null
+  if (!selectedConnection || selectedConnection === connections) return null
   return { source, connection: selectedConnection }
 }
 

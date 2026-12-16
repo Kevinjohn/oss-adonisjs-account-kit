@@ -102,7 +102,7 @@ export async function inspectMigrationDirectory(
     if (!migrations) directory = fallbackDirectory
     else {
       const settings = matchDirectObject(source, migrations)
-      if (settings && !hasUnsafeObjectEntries(source, settings)) {
+      if (settings) {
         const paths = getDirectProperty(source, settings, 'paths')?.initializer
         if (!paths) directory = fallbackDirectory
         else if (source.ts.isArrayLiteralExpression(paths)) {

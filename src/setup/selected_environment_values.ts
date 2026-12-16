@@ -48,10 +48,9 @@ async function resolveEnvironmentValue(
   validate: (value: string) => boolean,
   expected: string
 ): Promise<string | null> {
-  if (!envName.test(variable) || variable.trim() !== variable) return null
-  const escapedVariable = variable.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const assignmentStart = new RegExp(`^\\s*(?:export\\s+)?${escapedVariable}\\b`)
-  const assignmentValue = new RegExp(`^\\s*(?:export\\s+)?${escapedVariable}\\s*=`)
+  if (!envName.test(variable)) return null
+  const assignmentStart = new RegExp(`^\\s*(?:export\\s+)?${variable}\\b`)
+  const assignmentValue = new RegExp(`^\\s*(?:export\\s+)?${variable}\\s*=`)
   if (Object.hasOwn(env, variable)) {
     const override = env[variable]
     return override === undefined ? null : requireSelectedValue(override, validate, expected)

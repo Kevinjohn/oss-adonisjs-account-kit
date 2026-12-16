@@ -2,10 +2,8 @@ import type {
   ManagedQueries,
   ManagedRequestBodies,
   ManagedSuccessBodies,
-} from './contract_types.ts'
-import type { ManagedEndpointName } from './route_types.ts'
-
-export type * from './contract_types.ts'
+} from '../../src/http/contract_types.ts'
+import type { ManagedEndpointName } from '../../src/http/route_types.ts'
 
 type CompleteInventory =
   Exclude<ManagedEndpointName, keyof ManagedSuccessBodies> extends never
