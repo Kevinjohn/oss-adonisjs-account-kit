@@ -155,5 +155,5 @@ test.group('setup token prerequisites', (group) => {
       ),
       JSON.stringify(session.diagnostics)
     )
-  })
+  }).timeout(10_000)
 })

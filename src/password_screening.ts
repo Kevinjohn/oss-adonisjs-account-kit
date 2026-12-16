@@ -6,19 +6,23 @@ import type { PasswordRules } from './types.ts'
 type PasswordField = 'password' | 'newPassword'
 
 const digestBytes = 16
-let tables: { common: Buffer; long: Buffer } | undefined
+class CommonPasswordLookup {
+  #tables: { common: Buffer; long: Buffer } | undefined
+
+  includes(normalized: string): boolean {
+    const digest = createHash('sha256').update(normalized).digest().subarray(0, digestBytes)
+    this.#tables ??= {
+      common: Buffer.from(commonPasswordHashes, 'base64'),
+      long: Buffer.from(longCommonPasswordHashes, 'base64'),
+    }
+    return containsDigest(this.#tables.common, digest) || containsDigest(this.#tables.long, digest)
+  }
+}
+
+const commonPasswords = new CommonPasswordLookup()
 
 function normalizeForComparison(value: string): string {
   return value.normalize('NFKC').toLowerCase()
-}
-
-function isCommonPassword(normalized: string): boolean {
-  const digest = createHash('sha256').update(normalized).digest().subarray(0, digestBytes)
-  tables ??= {
-    common: Buffer.from(commonPasswordHashes, 'base64'),
-    long: Buffer.from(longCommonPasswordHashes, 'base64'),
-  }
-  return containsDigest(tables.common, digest) || containsDigest(tables.long, digest)
 }
 
 function containsDigest(table: Buffer, digest: Buffer): boolean {
@@ -50,7 +54,7 @@ export function screenPasswordLocally(
   field: PasswordField
 ): void {
   const normalized = normalizeForComparison(password)
-  if (policy.rejectCommon && isCommonPassword(normalized))
+  if (policy.rejectCommon && commonPasswords.includes(normalized))
     throw new E_ACCOUNT_KIT_COMMON_PASSWORD(field)
   if (
     (policy.contextWords && containsContextWord(normalized, policy.contextWords)) ||

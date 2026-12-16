@@ -1,5 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { AccountKit } from '../account_kit.ts'
+import { E_ACCOUNT_KIT_INVALID_SESSION } from '../errors.ts'
 import type { CurrentAccount, CurrentAccountInput } from '../types.ts'
 import { nativeSessionVerification } from './native_session_contract.ts'
 import type { ManagedGuard } from './managed_types.ts'
@@ -117,4 +118,3 @@ class ManagedSessionGuard<User> implements ManagedGuard<undefined> {
     return new ManagedSessionRequestGuard(this.#options, ctx)
   }
 }
-import { E_ACCOUNT_KIT_INVALID_SESSION } from '../errors.ts'

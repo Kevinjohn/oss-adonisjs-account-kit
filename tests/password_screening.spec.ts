@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { mock } from 'node:test'
 import { test } from '@japa/runner'
 import { E_ACCOUNT_KIT_COMMON_PASSWORD, E_ACCOUNT_KIT_CONTEXT_PASSWORD } from '../src/errors.ts'
@@ -16,6 +19,11 @@ const enabled = [
 ] satisfies NonNullable<AccountKitConfig['enabled']>
 const acceptedPassword = 'Unique-Synthetic-Fixture-2026!'
 const terms = ['Harbourstone', 'sky']
+
+test('decodes both password tables on first use and retries the pair after a failed decode', async () => {
+  const child = fileURLToPath(new URL('./helpers/password_lookup_child.ts', import.meta.url))
+  await promisify(execFile)(process.execPath, ['--import=@poppinss/ts-exec', child])
+}).timeout(10_000)
 
 test.group('password-setting flows', (group) => {
   const kit = useTestApp(group)
