@@ -134,7 +134,7 @@ export function planSummary({
   }
 }
 
-export function listChangedFields(before: unknown, after: unknown, path = ''): string[] {
+function listChangedFields(before: unknown, after: unknown, path = ''): string[] {
   if (JSON.stringify(before) === JSON.stringify(after)) return []
   if (
     !before ||

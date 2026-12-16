@@ -6,7 +6,7 @@ const ownedMarkerTag = 'account-kit:owned sha256='
  * Return the single-line comment prefix used for ownership markers in a setup-owned file,
  * or `null` for formats such as JSON that do not support comments.
  */
-export function ownedFileMarkerPrefix(path: string): '//' | '#' | null {
+function ownedFileMarkerPrefix(path: string): '//' | '#' | null {
   if (path.endsWith('.ts')) return '//'
   if (path === '.env.account-kit.example') return '#'
   return null

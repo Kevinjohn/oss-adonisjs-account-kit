@@ -51,7 +51,7 @@ function assertStringArray(value: unknown, path: string): asserts value is strin
 }
 
 /** Fields earlier setup files recorded with their only supported value. */
-export const fixedUserFields = {
+const fixedUserFields = {
   connection: 'default',
   primaryKey: 'id',
   emailColumn: 'email',
