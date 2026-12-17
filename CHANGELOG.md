@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-### Changed
+## 0.17.5 - 2026-12-17
 
-- Update the test-only Lucid Soft Delete pin to 0.9.4.
-- Update `@adonisjs/mail` devDependency to `^10.4.1` (Nodemailer 10) and refresh the Mail/Nodemailer documentation.
+- Load common-password tables on first use and reuse the migration renderer within each setup plan.
+- Limit declaration builds to package sources and refresh development tooling.
+- Test account deletion with Lucid Soft Delete 0.9.5 and mail integration with AdonisJS Mail 10.4.1.
 
 ## 0.17.4 - 2026-12-11
 

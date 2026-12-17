@@ -67,8 +67,8 @@ importers:
         specifier: ^5.4.0
         version: 5.4.0
       '@kevinjohn/adonisjs-lucid-soft-delete':
-        specifier: https://github.com/Kevinjohn/oss-adonisjs-lucid-soft-delete/releases/download/v0.9.4/kevinjohn-adonisjs-lucid-soft-delete-0.9.4.tgz
-        version: https://github.com/Kevinjohn/oss-adonisjs-lucid-soft-delete/releases/download/v0.9.4/kevinjohn-adonisjs-lucid-soft-delete-0.9.4.tgz(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@adonisjs/core@7.7.2(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1))(@adonisjs/lucid@22.5.1(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@adonisjs/core@7.7.2(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1))(@vinejs/vine@4.4.0)(better-sqlite3@13.2.0)(luxon@3.7.2)(mysql2@3.27.0(@types/node@24.19.5))(pg@8.23.1)(supports-color@10.2.2))(luxon@3.7.2)(typescript@5.9.3)
+        specifier: https://github.com/Kevinjohn/oss-adonisjs-lucid-soft-delete/releases/download/v0.9.5/kevinjohn-adonisjs-lucid-soft-delete-0.9.5.tgz
+        version: https://github.com/Kevinjohn/oss-adonisjs-lucid-soft-delete/releases/download/v0.9.5/kevinjohn-adonisjs-lucid-soft-delete-0.9.5.tgz(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@adonisjs/core@7.7.2(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1))(@adonisjs/lucid@22.5.1(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@adonisjs/core@7.7.2(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1))(@vinejs/vine@4.4.0)(better-sqlite3@13.2.0)(luxon@3.7.2)(mysql2@3.27.0(@types/node@24.19.5))(pg@8.23.1)(supports-color@10.2.2))(luxon@3.7.2)(typescript@5.9.3)
       '@poppinss/ts-exec':
         specifier: ^1.5.2
         version: 1.5.2
@@ -938,9 +938,9 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@kevinjohn/adonisjs-lucid-soft-delete@https://github.com/Kevinjohn/oss-adonisjs-lucid-soft-delete/releases/download/v0.9.4/kevinjohn-adonisjs-lucid-soft-delete-0.9.4.tgz':
-    resolution: {integrity: sha512-uUblSEV/NmgsyrPip5hGUKmFiDzfhFZNG9yyCM/AvmLAGU57totEG4ga64WaGIEZissdx45nf1k6eL8O4+wqeA==, tarball: https://github.com/Kevinjohn/oss-adonisjs-lucid-soft-delete/releases/download/v0.9.4/kevinjohn-adonisjs-lucid-soft-delete-0.9.4.tgz}
-    version: 0.9.4
+  '@kevinjohn/adonisjs-lucid-soft-delete@https://github.com/Kevinjohn/oss-adonisjs-lucid-soft-delete/releases/download/v0.9.5/kevinjohn-adonisjs-lucid-soft-delete-0.9.5.tgz':
+    resolution: {integrity: sha512-scDre0KmwmDcBGtmdfRNuay1SwDyu0bqYbBfZoGab/vJjgvm4vRHvpdMOXj/KEUD5TPdm+hnBPLc+p54K4HlTA==, tarball: https://github.com/Kevinjohn/oss-adonisjs-lucid-soft-delete/releases/download/v0.9.5/kevinjohn-adonisjs-lucid-soft-delete-0.9.5.tgz}
+    version: 0.9.5
     engines: {node: '>=24.0.0'}
     peerDependencies:
       '@adonisjs/assembler': ^8.0.0
@@ -4994,7 +4994,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@kevinjohn/adonisjs-lucid-soft-delete@https://github.com/Kevinjohn/oss-adonisjs-lucid-soft-delete/releases/download/v0.9.4/kevinjohn-adonisjs-lucid-soft-delete-0.9.4.tgz(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@adonisjs/core@7.7.2(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1))(@adonisjs/lucid@22.5.1(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@adonisjs/core@7.7.2(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1))(@vinejs/vine@4.4.0)(better-sqlite3@13.2.0)(luxon@3.7.2)(mysql2@3.27.0(@types/node@24.19.5))(pg@8.23.1)(supports-color@10.2.2))(luxon@3.7.2)(typescript@5.9.3)':
+  '@kevinjohn/adonisjs-lucid-soft-delete@https://github.com/Kevinjohn/oss-adonisjs-lucid-soft-delete/releases/download/v0.9.5/kevinjohn-adonisjs-lucid-soft-delete-0.9.5.tgz(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@adonisjs/core@7.7.2(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1))(@adonisjs/lucid@22.5.1(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@adonisjs/core@7.7.2(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1))(@vinejs/vine@4.4.0)(better-sqlite3@13.2.0)(luxon@3.7.2)(mysql2@3.27.0(@types/node@24.19.5))(pg@8.23.1)(supports-color@10.2.2))(luxon@3.7.2)(typescript@5.9.3)':
     dependencies:
       '@adonisjs/core': 7.7.2(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1)
       '@adonisjs/lucid': 22.5.1(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@adonisjs/core@7.7.2(@adonisjs/assembler@8.6.2(typescript@5.9.3))(@vinejs/vine@4.4.0)(supports-color@10.2.2)(youch@4.1.1))(@vinejs/vine@4.4.0)(better-sqlite3@13.2.0)(luxon@3.7.2)(mysql2@3.27.0(@types/node@24.19.5))(pg@8.23.1)(supports-color@10.2.2)
