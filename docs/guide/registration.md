@@ -275,6 +275,7 @@ Set registration availability and `emailVerification.completionMode` explicitly,
 field mapping and user adapter, and confirm the users table has a unique normalised email key. Wire
 the application-owned signup controller to validate request fields and translate duplicate errors
 consistently. Give inactive credentials access only to verification resend, logout, and other
-intentionally limited actions. Completion is always a POST (never a GET); in `'set-password'` mode
-it requires a password and confirmation, while in `'confirm-only'` mode it accepts an empty body and
-rejects a password. Exercise both guard modes and both databases before deployment.
+intentionally limited actions. Both managed completion modes use POST `auth/email-verification/complete`
+with `token` in the request body. Include `password` and `passwordConfirmation` in
+`'set-password'` mode. In `'confirm-only'` mode omit the password. Exercise both guard modes and
+both databases before deployment.

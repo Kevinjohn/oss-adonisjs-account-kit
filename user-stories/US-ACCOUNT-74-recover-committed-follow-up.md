@@ -11,7 +11,7 @@ As an application operator, I want to identify the saved outcome of an account o
 
 ## Acceptance criteria
 
-- A delivery-only failure produces `E_ACCOUNT_KIT_DELIVERY`. An observer or commit-listener failure produces `E_ACCOUNT_KIT_POST_COMMIT`, including when delivery also fails. Either maps with `committed: true`. Managed writes that support partial success return 202 with `{ committed: true }`; a host-owned route chooses its normal or partial-success response and records a redacted diagnostic.
+- A delivery-only failure produces `E_ACCOUNT_KIT_DELIVERY`. An observer or commit-listener failure produces `E_ACCOUNT_KIT_POST_COMMIT`, including when delivery also fails. Either maps with `committed: true`. The managed dispatcher has a fallback 202 with `{ committed: true }` for writes other than inspections and for the social callback GET. A handler can provide its own acknowledgement, such as private signup or a magic-link request. A host-owned route chooses its response and records a redacted diagnostic.
 - Verify the saved result using the host's authorised reads. For signup, use sign-in and resend verification or generic password recovery. For a pending invitation, find it and resend it. For an accepted invitation, use sign-in or password recovery. A reset-link delivery failure still allows another generic reset request.
 - The API example outbox stores retryable password-reset-completion and password-change notices. Reset-link provisions, signup and invitation delivery rely on their own recovery paths. Any additional durable retry belongs to the host.
 
@@ -38,8 +38,8 @@ flowchart TD
   C -->|Observer or commit listener| F["Throw E_ACCOUNT_KIT_POST_COMMIT"]
   E --> G
   F --> G{"Response boundary"}
-  G -->|Managed write with committed response| H["ManagedRoutes returns 202 and committed true"]
+  G -->|Managed write with committed response| H["Handler may acknowledge locally. Otherwise dispatch uses answersCommittedFailure and returns 202 with committed true when eligible."]
   G -->|Application-owned| I["Host maps committed failure and selects its recovery path"]
 ```
 
-**Code references:** [effects and error precedence](../src/effects.ts), [committed error classification](../src/errors.ts), [public errors](../src/error_response.ts), [managed response](../src/http/managed.ts), [API example outbox](../examples/api/app/services/account_kit_outbox.ts)
+**Code references:** [effects and error precedence](../src/effects.ts), [committed error classification](../src/errors.ts), [public errors](../src/error_response.ts), [managed response](../src/http/managed.ts), [eligible endpoints](../src/http/routes.ts), [signup acknowledgement](../src/http/handlers_registration.ts), [magic-link acknowledgement](../src/http/handlers_magic_link.ts), [API example outbox](../examples/api/app/services/account_kit_outbox.ts)

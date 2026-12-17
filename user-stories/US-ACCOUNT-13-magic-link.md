@@ -11,7 +11,7 @@ As an existing account holder, I want to request and complete an opt-in password
 
 ## Acceptance criteria
 
-- **Inputs and result:** `magicLink.request({ email, clientKey, clientChallenge })` resolves `void` whether it issues a link or silently skips an unknown or ineligible address. Issuance requires an existing active account allowed by sign-in policy. The challenge is a 43-character base64url SHA-256 digest of a verifier kept by the initiating client. Optional `inspect({ token })` checks matching current email and active status without consuming the link. `complete({ token, verifier }, guard)` returns account and credential. A well-shaped completion with the wrong verifier consumes the link. An inactive account or denied `canAccess` check also consumes it. The owner must request a fresh link. Malformed proof and an address mismatch are refused without that consumption.
+- **Inputs and result:** `magicLink.request({ email, clientKey, clientChallenge })` resolves `void` whether it issues a link or silently skips an unknown or ineligible address. Issuance requires an existing active account allowed by sign-in policy. The challenge is a 43-character base64url SHA-256 digest of a verifier kept by the initiating client. Optional `inspect({ token })` checks matching current email and active status without consuming the link. `complete({ token, verifier }, guard)` returns account and credential. A well-shaped completion with the wrong verifier consumes the link. An inactive account or denied `canAccess` check also consumes it. The owner must request a fresh link. A mismatched guard name or strategy is a configuration error. A missing managed verifier, malformed proof or address mismatch is refused without consuming the link.
 - Issuing a fresh magic link invalidates the older link for that account.
 - Managed session routes require persistent AdonisJS session middleware. The browser keeps its session and the server derives the challenge and holds the verifier. Managed access-token clients send their own `clientChallenge` and `verifier`. Managed request returns the generic 202 and reports committed follow-up errors separately. Managed completion returns 200 with the represented account and a bearer token only in the access-token strategy.
 - Completion joins the [shared credential issuance path](US-ACCOUNT-03-sign-in.md#code-flow) after consuming the link. The [configured token defaults](../docs/guide/authentication.md#token-guard-requirements) apply to the bearer token issued at that point.
@@ -31,7 +31,7 @@ flowchart TD
  C -->|Optional preview| D{"Does inspection find a live link?"}
  C -->|Submit without preview| F
  D -->|No| E["Request another link"]
- D -->|Yes| F{"Are proof shape and account address valid?"}
+ D -->|Yes| F{"Is a valid verifier supplied and does the proof match the account address?"}
  F -->|No| G["Refuse malformed proof or stale address without consuming the link"]
  F -->|Yes| H{"Does verifier match, and is the account active and allowed?"}
  H -->|No| I["Consume link and refuse; owner requests a fresh link"]
@@ -58,8 +58,10 @@ flowchart TD
   Q0 -->|Session| N["Acknowledge verifier binding even if issuance was skipped. Return generic 202."]
   Q0 -->|Access token| N2["Return generic 202"]
   I["Managed POST inspect or direct magicLink.inspect"] --> J["Check live token, email and active state without consuming; return boolean or managed proof response"]
-  W["Managed POST validates payload and gets verifier from session or access-token client; host may call directly"] --> R["magicLink.complete checks capability, guard and proof shape"]
-  R -->|Malformed proof| X["Refuse before consumption"]
+  H1["Host supplies token, verifier and configured guard"] --> R
+  W["Managed POST validates body and reads verifier from session or bearer client"] -->|Verifier available| R["magicLink.complete calls requireConfiguredGuard, then checks proof shape"]
+  W -->|Invalid payload or missing verifier| X["Refuse before consumption"]
+  R -->|Guard mismatch or malformed proof| X
   R -->|Well-formed proof| S["Transaction attempts consumption and checks matching account email"]
   S -->|Invalid token or changed email| Y["Throw and roll back"]
   S -->|Matching account| V["Check verifier, active state and canAccess"]
@@ -70,4 +72,4 @@ flowchart TD
   C2 -->|Success| CF2["Return account and credential; managed handler returns strategy-specific 200; the shared browser binding remains available"]
 ```
 
-**Code references:** [implementation](../src/magic_link.ts), [`tests/magic_link.spec.ts`](../tests/magic_link.spec.ts), [`tests/magic_link_completion.spec.ts`](../tests/magic_link_completion.spec.ts), [managed magic link](../src/http/handlers_magic_link.ts), [session binding](../src/http/magic_link_session.ts), [credential issuance](../src/credential_issuance.ts)
+**Code references:** [implementation](../src/magic_link.ts), [`tests/magic_link.spec.ts`](../tests/magic_link.spec.ts), [`tests/magic_link_completion.spec.ts`](../tests/magic_link_completion.spec.ts), [managed magic link](../src/http/handlers_magic_link.ts), [session binding](../src/http/magic_link_session.ts), [credential issuance](../src/credential_issuance.ts), [guard validation](../src/authentication_config.ts)
