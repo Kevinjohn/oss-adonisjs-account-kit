@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { test } from '@japa/runner'
 import { migrationContent, requireMigrationTemplatePath } from '../src/setup/migration_source.ts'
 import { buildMigrationTemplateData } from '../src/setup/migration_definitions.ts'
@@ -13,17 +16,12 @@ test.group('setup migration templates', () => {
     assert.include(content, 'members')
   })
 
-  test('leaves the running application service in place', async ({ assert }) => {
-    const appService = await import('@adonisjs/core/services/app')
-    const running = appService.default
-
-    await migrationContent(
-      await requireMigrationTemplatePath('create_password_reset_tokens'),
-      buildMigrationTemplateData('users')
+  test('initializes stubs lazily per plan, retries failed initialization and preserves the running app', async () => {
+    const child = fileURLToPath(
+      new URL('./helpers/setup_migration_source_child.ts', import.meta.url)
     )
-
-    assert.strictEqual(appService.default, running)
-  })
+    await promisify(execFile)(process.execPath, ['--import=@poppinss/ts-exec', child])
+  }).timeout(10_000)
 
   test('names the missing template instead of leaking a file system error', async ({ assert }) => {
     await assert.rejects(

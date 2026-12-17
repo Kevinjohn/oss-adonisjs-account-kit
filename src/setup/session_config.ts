@@ -13,8 +13,6 @@ import {
   walk,
 } from './ts_source.ts'
 
-export { inspectSelectedSessionStore } from './session_diagnostics.ts'
-
 const sessionConfigPath = 'config/session.ts'
 
 const sessionImportBody =

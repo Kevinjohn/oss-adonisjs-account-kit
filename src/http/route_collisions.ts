@@ -1,7 +1,7 @@
 import type { ExistingRoute, ManagedRoute, RoutePatternToken } from './route_types.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 
-export type { ExistingRoute, RoutePatternToken } from './route_types.ts'
+export type { ExistingRoute } from './route_types.ts'
 
 type RouteParameter = { value: string; suffix: string; matcher?: RegExp }
 type RouteSegment =

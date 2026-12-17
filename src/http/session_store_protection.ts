@@ -8,11 +8,6 @@ import type {
   ManagedSessionStoreFactory,
 } from './session_store_types.ts'
 
-export type {
-  ManagedSessionConfiguration,
-  ManagedSessionStoreFactory,
-} from './session_store_types.ts'
-
 const setupError =
   'Managed session authentication requires protectManagedSessionConfig with a revocable server-side store'
 

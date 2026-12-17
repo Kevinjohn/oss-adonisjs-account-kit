@@ -7,7 +7,7 @@ import {
 } from '../src/errors.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
 import type { ManagedQuery, ManagedRequestBody } from '../src/http/main.ts'
-import type { ManagedSuccessBody } from '../src/http/contracts.ts'
+import type { ManagedSuccessBody } from '../src/http/contract_types.ts'
 import { generateToken } from '../src/tokens.ts'
 import { useTestApp } from './helpers/app.ts'
 import { insertUser, makeService } from './helpers/fakes.ts'

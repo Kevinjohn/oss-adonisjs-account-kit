@@ -104,5 +104,10 @@ test.group('prepare', () => {
     const recovered = runPrepare()
     assert.equal(recovered.status, 0, recovered.stderr)
     assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 6)
+
+    writeFileSync(join(root, 'tsconfig.build.json'), '{"extends":"./tsconfig.json"}')
+    const changedBuildConfig = runPrepare()
+    assert.equal(changedBuildConfig.status, 0, changedBuildConfig.stderr)
+    assert.equal(readFileSync(calls, 'utf8').trim().split('\n').length, 7)
   })
 })

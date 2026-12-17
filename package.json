@@ -68,7 +68,7 @@
     "check:changed": "node --import=@poppinss/ts-exec --enable-source-maps bin/check_changed.ts",
     "check": "node --import=@poppinss/ts-exec --enable-source-maps bin/check.ts",
     "precompile": "pnpm lint",
-    "compile": "tsdown && tsc --emitDeclarationOnly --declaration && adonis-kit index build/commands",
+    "compile": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly --declaration && adonis-kit index build/commands",
     "build": "pnpm compile",
     "release": "bash bin/release_check.sh",
     "prepare": "node --import=@poppinss/ts-exec bin/prepare.ts",
@@ -214,7 +214,6 @@
     "fixedExtension": false,
     "dts": false,
     "treeshake": false,
-    "sourcemaps": false,
     "target": "esnext",
     "copy": [
       {

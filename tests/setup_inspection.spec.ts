@@ -455,6 +455,24 @@ test.group('setup database selection', (group) => {
     assert.equal(state.database, 'sqlite')
   })
 
+  test('database inspection requires a selected connection and a direct connections map', async ({
+    assert,
+  }) => {
+    const { root } = await fixture()
+    for (const config of [
+      "connections: { main: { client: 'pg' } }",
+      "connection: 'main', main: { client: 'pg' }",
+      "connection: 'main', connections: { main: { client: 'pg' }, ...overrides }",
+    ]) {
+      await writeFile(
+        join(root, 'config/database.ts'),
+        `import { defineConfig } from '@adonisjs/lucid'\nexport default defineConfig({ ${config} })\n`
+      )
+      const state = await inspectSetup(root)
+      assert.equal(state.database, 'unknown', config)
+    }
+  })
+
   test('selected database client wins over unused connections', async ({ assert }) => {
     const { root, choices } = await fixture()
     await writeFile(

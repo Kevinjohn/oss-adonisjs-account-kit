@@ -7,7 +7,6 @@ import {
 import type * as TypeScript from 'typescript'
 
 export { inspectClassColumns } from './model_column_inspection.ts'
-export type { InspectedColumn } from './model_column_inspection.ts'
 
 /** Keep automatic model inspection within declarations whose class evaluation is understood. */
 export function hasUnsupportedClassRuntime(

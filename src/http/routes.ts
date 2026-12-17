@@ -1,11 +1,7 @@
 import { formatCollisionMessage, doPathsOverlap, type ExistingRoute } from './route_collisions.ts'
 import type { ManagedRoute, ManagedRouteSelection } from './route_types.ts'
 
-export {
-  assertManagedRouteCollisions,
-  type ExistingRoute,
-  type RoutePatternToken,
-} from './route_collisions.ts'
+export { assertManagedRouteCollisions, type ExistingRoute } from './route_collisions.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 export type {
   ManagedCapability,
