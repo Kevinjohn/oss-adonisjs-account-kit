@@ -22,6 +22,7 @@ As an application integrator, I want to configure screening for new passwords so
 - JSON setup input accepts either screening flag independently. Existing choices that omit a flag retain the raw configuration default for that flag.
 - New-password lengths count Unicode code points. The built-in bounds are 8 to 256, with configured rules able to narrow them. The default managed validators and OpenAPI schemas use the same built-in bounds.
 - Invalid screening configuration throws `E_ACCOUNT_KIT_INVALID_CONFIGURATION`. Offline comparisons use Unicode NFKC normalisation and lowercase for comparison. Context terms are trimmed, must have at least four Unicode code points and match anywhere in the password. Credential storage uses the original password.
+- The first enabled common-password check loads the bundled digest tables. The local check compares the normalised password against both tables.
 - The breach check sends the first five characters of the password's hexadecimal SHA-1 hash over HTTPS and checks the returned suffixes locally. The lookup completes before the operation opens its write transaction.
 - Common, context and breached password errors map to distinct 422 field errors on `password` or `newPassword`. A required lookup outage maps to 503 with `E_ACCOUNT_KIT_PASSWORD_SCREENING_UNAVAILABLE`. Choose another password after a match, or retry after a required lookup outage. See [public error mapping](US-ACCOUNT-67-map-account-errors.md).
 - Screening applies when [registering](US-ACCOUNT-02-create-and-verify-account.md), [accepting an invitation](US-ACCOUNT-09-accept-invitation.md), [changing a password](US-ACCOUNT-05-change-password.md), [completing a reset](US-ACCOUNT-01-recover-password.md) or [activating an account](US-ACCOUNT-38-complete-email-verification.md). Existing-password [sign-in](US-ACCOUNT-03-sign-in.md) continues to verify the stored credential. Operator [invitation](US-ACCOUNT-36-use-operator-account-commands.md) and [reset-link](US-ACCOUNT-52-issue-reset-link-as-operator.md) commands issue proofs whose recipients choose a screened password at redemption.
@@ -50,7 +51,7 @@ flowchart TD
   B -->|Yes| D["Default omitted screening flags to false and freeze resolved passwordPolicy"]
   D --> P{"Does the operation set a password?"}
   P -->|Email-first registration or confirm-only verification| SK["Continue the owning operation without password screening"]
-  P -->|Yes| E["Password operation calls isPasswordAllowed with code-point bounds, then invokes screenPasswordLocally"]
+  P -->|Yes| E["Password operation calls isPasswordAllowed with code-point bounds, then invokes screenPasswordLocally, which uses CommonPasswordLookup when rejectCommon is enabled"]
   E -->|Basic password policy refuses| X["Return the operation’s password policy error"]
   E -->|Common or context match| F["Throw the field-specific screening error"]
   E -->|Pass| I{"Registration?"}

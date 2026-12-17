@@ -32,11 +32,14 @@ flowchart TD
 flowchart TD
   A["configure or guided setup resolves the destination with inspectMigrationDirectory"] --> B["orderMigrations places package migrations after existing files and checks dependencies"]
   B -->|Conflict| X["Report destination or ordering conflict"]
-  B -->|Ready| C["Configure renders stubs or applySetup publishes planned migration files"]
+  B -->|Configure hook| C["configure skips named existing migrations and writes missing files with makeUsingStub"]
+  B -->|Guided setup| C2["planParsedSetup renders with createMigrationRenderer and checks existing paths; applySetup publishes compatible files"]
+  C2 -->|Conflict or publication failure| X2["Inspect setup diagnostics and any reported writes"]
   C --> D["Operator invokes the host's Lucid migration:run"]
+  C2 -->|Ready| D
   D --> E["Lucid runs host users migration before the generated users and package table schemas"]
   E -->|Failure| F["Lucid reports failure; operator reconciles database state"]
   E -->|Success| G["Hand off to account-kit:doctor and host workflow verification"]
 ```
 
-**Code references:** [configure hook](../configure.ts), [migration planning](../src/setup/migration_paths.ts), [order](../src/setup/migration_order.ts), [guided migration source](../src/setup/migration_source.ts), [package stubs](../stubs/make/migration/), [Lucid handoff](../docs/guide/getting-started.md#2-run-the-migrations), [doctor](US-ACCOUNT-32-diagnose-account-kit.md#code-flow)
+**Code references:** [configure hook](../configure.ts), [migration planning](../src/setup/migration_paths.ts), [order](../src/setup/migration_order.ts), [guided migration plan](../src/setup/plan.ts), [guided migration source](../src/setup/migration_source.ts), [guided apply](../src/setup/apply.ts), [package stubs](../stubs/make/migration/), [Lucid handoff](../docs/guide/getting-started.md#2-run-the-migrations), [doctor](US-ACCOUNT-32-diagnose-account-kit.md#code-flow)

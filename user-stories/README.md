@@ -1,8 +1,8 @@
 # User story catalogue
 
-This catalogue covers 62 Account Kit stories at reviewed main revision [`95edcb456ee3b58830dcca16a4839dca5a697fc9`](https://github.com/Kevinjohn/oss-adonisjs-account-kit/tree/95edcb456ee3b58830dcca16a4839dca5a697fc9). The latest pre-release at this baseline is [v0.17.4](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.17.4). `Current` describes availability in the reviewed source under the stated conditions. Application-owned screens, routes and policies depend on the host integration.
+This catalogue covers 62 Account Kit stories at reviewed main revision [`7aa26ec3556591e549cdaf00156efff9a85ee319`](https://github.com/Kevinjohn/oss-adonisjs-account-kit/tree/7aa26ec3556591e549cdaf00156efff9a85ee319). The latest pre-release at this baseline is [v0.17.4](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.17.4). `Current` describes availability in the reviewed source under the stated conditions. Application-owned screens, routes and policies depend on the host integration.
 
-All 62 stories carry forward from the preceding source review at `2a579e29e79651cccca3473a15bc959a1db8af1a`. The earlier full source review covered `8b0bf00329e165ff314e06b092f69e26c007fca8` in [PR #1278](https://github.com/Kevinjohn/oss-adonisjs-account-kit/pull/1278). Later targeted reviews covered affected contracts at `263f92f5b2661e34aade0c0e6dc8c176e21d22d9`, managed proofs at `a9405ec295f9375bdd28c70644a2abfab6c0794f`, and setup guard detection and middleware registration in [PR #1294](https://github.com/Kevinjohn/oss-adonisjs-account-kit/pull/1294).
+All 62 stories carry forward from the preceding source review at `95edcb456ee3b58830dcca16a4839dca5a697fc9` in [PR #1306](https://github.com/Kevinjohn/oss-adonisjs-account-kit/pull/1306). The previous full catalogue reconciliation covered `2a579e29e79651cccca3473a15bc959a1db8af1a` in [PR #1299](https://github.com/Kevinjohn/oss-adonisjs-account-kit/pull/1299).
 
 [Find a story by managed HTTP path, public import or Ace command](PATHS.md).
 
