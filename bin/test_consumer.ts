@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import {
@@ -10,6 +10,13 @@ import {
   interruptionPoint,
 } from './helpers/consumer/lifecycle.ts'
 import type { ConsumerCell } from './helpers/consumer/settings.ts'
+import {
+  readSuiteArchives,
+  requireSuiteInputs,
+  assertCandidatePath,
+  verifyCandidate,
+  writeSuiteEvidence,
+} from './helpers/consumer/suite_artifacts.ts'
 
 interface CommandRecord {
   command: string
@@ -131,6 +138,9 @@ const evidence: ConsumerEvidence = {
 try {
   const settings = await import('./helpers/consumer/settings.js')
   settings.validateArguments(process.argv.slice(2))
+  const suiteMode = requireSuiteInputs()
+  if (suiteMode) assertCandidatePath(settings.candidateInput)
+  if (suiteMode) await readSuiteArchives()
   tempRoot = await settings.runRoot()
   evidencePath ??= join(tempRoot, 'evidence.json')
   evidence.profile = settings.profile
@@ -177,6 +187,7 @@ try {
   }
 
   const candidate = await createCandidate()
+  const suiteCandidateSha256 = suiteMode ? await verifyCandidate(candidate) : undefined
   evidence.candidateTarball = candidate
   evidence.candidateRevision =
     settings.candidateRevision ??
@@ -223,6 +234,7 @@ try {
     }
     started = !pnpmRun('pg:start').includes('already running')
   }
+  let exercisedVersion: string | undefined
   for (const profile of settings.profiles) {
     for (const database of settings.databases) {
       await interruptionPoint()
@@ -233,6 +245,15 @@ try {
             )
           : await runCell({ profile, database })
       evidence.runs.push({ profile, database, ...run })
+      const installed = JSON.parse(
+        await readFile(
+          join(run.appRoot, 'node_modules/@kevinjohn/adonisjs-account-kit/package.json'),
+          'utf8'
+        )
+      ) as { name: string; version: string }
+      if (installed.name !== '@kevinjohn/adonisjs-account-kit')
+        throw new Error(`Unexpected installed candidate: ${installed.name}`)
+      exercisedVersion = installed.version
       // A passing app is removed; a failing or prepared one stays for inspection.
       if (!settings.prepareOnly) await rm(run.appRoot, { recursive: true, force: true })
     }
@@ -240,6 +261,18 @@ try {
 
   await interruptionPoint()
   evidence.status = 'passed'
+  if (suiteMode && suiteCandidateSha256) {
+    if (settings.profiles.length !== 1 || settings.databases.length !== 1)
+      throw new Error('Suite evidence requires exactly one profile and database per invocation')
+    if (!exercisedVersion) throw new Error('Consumer exercise did not report an installed version')
+    await writeSuiteEvidence(
+      '@kevinjohn/adonisjs-account-kit',
+      exercisedVersion,
+      suiteCandidateSha256,
+      settings.profiles[0],
+      settings.databases[0]
+    )
+  }
 } catch (error) {
   failure = error
   evidence.status = 'failed'
