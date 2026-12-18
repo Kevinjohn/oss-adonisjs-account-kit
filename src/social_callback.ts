@@ -50,7 +50,6 @@ import {
   createAssociation,
   type ProviderProfile,
 } from './social_account_creation.ts'
-export { requireProviderProfile, createAccount } from './social_account_creation.ts'
 
 const FRESH_CLOCK_TOLERANCE_MS = 30_000
 

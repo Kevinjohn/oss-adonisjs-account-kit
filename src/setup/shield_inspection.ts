@@ -7,7 +7,7 @@ import {
   type SetupSource,
 } from './ts_source.ts'
 
-export const requiredShieldCsrfMethods = ['POST', 'PUT', 'PATCH', 'DELETE'] as const
+const requiredShieldCsrfMethods = ['POST', 'PUT', 'PATCH', 'DELETE'] as const
 
 export type ShieldCsrfInspection = {
   enabled: 'true' | 'false' | 'dynamic' | 'missing'
@@ -104,11 +104,4 @@ export async function inspectShieldCsrfSetting(text: string): Promise<ShieldCsrf
   }
 
   return { enabled, exceptRoutes, methods }
-}
-
-export async function classifyShieldCsrfSetting(
-  text: string
-): Promise<'true' | 'false' | 'dynamic' | 'missing'> {
-  const inspection = await inspectShieldCsrfSetting(text)
-  return inspection.enabled
 }

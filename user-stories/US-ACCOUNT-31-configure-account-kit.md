@@ -51,12 +51,12 @@ Scope: this is the Account Kit service/command path. Host UI, route policy and e
 
 ```mermaid
 flowchart TD
- A["SetupAccountKit.run calls inspectSetup and reads config/auth.ts via inspectGuards"] --> A1{"Was --check supplied?"}
+ A["SetupAccountKit.run chooses a mode, parses explicit env overrides and calls inspectSetup"] --> A1{"Was --check supplied?"}
  A1 -->|Yes| A2{"Valid saved choices present?"}
- A2 -->|No| A3["Refuse with run-setup-first diagnostic"]
+ A2 -->|No| A3["Report invalid saved choices or tell the operator to run setup first"]
  A2 -->|Yes| C
  A1 -->|No| B["Load --input JSON or run prompts. Fresh defaults enable offline screening; legacy unverifiedActions input remains accepted without a prompt."]
- B --> C["When an existing installation is detected, run readRetirementInventory for the proposed retirement"]
+ B --> C["When an existing installation is detected, run account-kit:retirement-impact for the proposed choices"]
  C --> R["planParsedSetup validates the inspected guard and provider and other choices, reconciles marked generated files and known legacy output, and preserves customised config, environment examples and migrations when choices are unchanged"]
  R --> OWN{"New output, valid ownership marker, or known legacy generated output?"}
  OWN -->|Yes| T["Plan safe update and config from policy.password and emailVerificationCompletionMode; application mode omits auth.signup."]
@@ -65,7 +65,7 @@ flowchart TD
  T -->|Access-token choices| U["Generated config uses the selected lifetime and ability list"]
  T -->|Other choices| O
  U --> O["Generated route plan uses an active mount only when applicationRouteRevocation is confirmed"]
- O --> P0["Log the JSON plan report"]
+ O --> P0["Plan migration files with createMigrationRenderer for this plan, then log the JSON report"]
  P0 --> D{"Check, preview or apply?"}
  D -->|--check| E["Exit with configuration-validity result; no writes"]
  D -->|Preview| P["Exit nonzero on error diagnostics; no writes"]
@@ -75,6 +75,7 @@ flowchart TD
  L -->|Completes| F["Report written count"]
  L -->|Failure before writing| H
  L -->|Interrupted after a write| I["Report files already written; follow US-ACCOUNT-77"]
+ L -->|Published but cleanup fails| IC["Report cleanup failure; inspect saved and pending choices before retrying"]
 ```
 
-**Code references:** [setup defaults](../src/setup/defaults.ts), [token prompts](../src/setup/prompts.ts), [choice parsing and retired-field validation](../src/setup/parse.ts), [compatibility normalisation and owned changes](../src/setup/changes.ts), [managed file plan](../src/setup/plan_managed_files.ts), [session integration plan](../src/setup/plan_session_config.ts), [marker format](../src/setup/owned_file_marker.ts), [managed-session parsing and production guard](../src/setup/session_config.ts), [generated configuration](../src/setup/generated_account_config.ts), [generated route exclusions](../src/setup/managed_routes.ts), [implementation](../commands/setup.ts), [planParsedSetup](../src/setup/plan.ts), [guard inspection](../src/setup/guard_inspection.ts), [authentication diagnostics](../src/setup/validate_authentication.ts), [validate and retirementDiagnostics](../src/setup/validate.ts), [applySetup](../src/setup/apply.ts), [`tests/setup_command.spec.ts`](../tests/setup_command.spec.ts), [ownership and legacy-wrapper tests](../tests/setup_session_prerequisites.spec.ts)
+**Code references:** [setup defaults](../src/setup/defaults.ts), [token prompts](../src/setup/prompts.ts), [choice parsing and retired-field validation](../src/setup/parse.ts), [compatibility normalisation and owned changes](../src/setup/changes.ts), [managed file plan](../src/setup/plan_managed_files.ts), [session integration plan](../src/setup/plan_session_config.ts), [marker format](../src/setup/owned_file_marker.ts), [managed-session parsing and production guard](../src/setup/session_config.ts), [generated configuration](../src/setup/generated_account_config.ts), [generated route exclusions](../src/setup/managed_routes.ts), [implementation](../commands/setup.ts), [planParsedSetup](../src/setup/plan.ts), [inspection](../src/setup/inspect.ts), [migration renderer](../src/setup/migration_source.ts), [retirement command](../commands/retirement_impact.ts), [guard inspection](../src/setup/guard_inspection.ts), [authentication diagnostics](../src/setup/validate_authentication.ts), [validate and retirementDiagnostics](../src/setup/validate.ts), [applySetup](../src/setup/apply.ts), [`tests/setup_command.spec.ts`](../tests/setup_command.spec.ts), [ownership and legacy-wrapper tests](../tests/setup_session_prerequisites.spec.ts)

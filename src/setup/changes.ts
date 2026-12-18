@@ -12,7 +12,7 @@ import {
 } from './owned_file_marker.ts'
 
 export { generateEnvironmentTemplate } from './generated_sources.ts'
-export { migrationContent, requireMigrationTemplatePath } from './migration_source.ts'
+export { requireMigrationTemplatePath } from './migration_source.ts'
 
 export const savedSetupChoicesPath = 'config/account_kit_setup.json'
 

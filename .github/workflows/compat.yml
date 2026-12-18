@@ -57,6 +57,7 @@ jobs:
             }')
           pnpm add -D $PEERS
           pnpm list --depth 0 $(echo $PEERS | sed 's/@[^ @]*\( \|$\)/ /g')
+      - run: pnpm typecheck
       - run: pnpm test
       - name: Verify SQLite transaction contract at minimum peers
         env:
@@ -107,6 +108,7 @@ jobs:
               process.stdout.write(n+" ");
             }')
           pnpm update $PEERS
+      - run: pnpm typecheck
       - run: pnpm test
       - name: Verify SQLite transaction contract at latest peers
         env:

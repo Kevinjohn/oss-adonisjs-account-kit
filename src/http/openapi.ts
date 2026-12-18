@@ -20,7 +20,7 @@ import { answersCommittedFailure } from './routes.ts'
 import type { EmailVerificationCompletionMode } from '../types_configuration.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 
-export type { ManagedOpenApiInput, OpenApiDocument } from './openapi_types.ts'
+export type { OpenApiDocument } from './openapi_types.ts'
 
 const tagDescriptions: Record<ManagedCapability, string> = {
   authentication: 'Sign-in, sign-out and the current account.',

@@ -22,7 +22,7 @@ export type ManagedErrorResponse = AccountErrorResponse
  * missing, wildcard or unrecognised `Accept` gets JSON. JSON:API wins on higher quality, or on
  * equal quality when it is listed before JSON.
  */
-export function negotiate(accept?: string): typeof JSON_API | 'application/json' {
+function negotiate(accept?: string): typeof JSON_API | 'application/json' {
   // The header-only public mapper has no live request. Keep this framework parser shim
   // isolated here; actual HTTP responses use their context's request instead.
   const request = new HttpRequest(

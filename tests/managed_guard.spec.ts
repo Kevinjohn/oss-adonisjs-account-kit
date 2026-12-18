@@ -23,11 +23,13 @@ test.group('managed existing-guard adapters', () => {
       loadUser: async () => User,
     })
     const { context, config } = await protectedContext()
-    const ctx = Object.assign(context, {
-      auth: { use: () => ({ authenticate: async () => ({}) }) },
-      session: { config, get: () => undefined },
-    }) as never
-    await assert.rejects(() => adapter.current(ctx), E_ACCOUNT_KIT_INVALID_SESSION)
+    for (const authenticated of [{}, null, 42]) {
+      const ctx = Object.assign(context, {
+        auth: { use: () => ({ authenticate: async () => authenticated }) },
+        session: { config, get: () => undefined },
+      }) as never
+      await assert.rejects(() => adapter.current(ctx), E_ACCOUNT_KIT_INVALID_SESSION)
+    }
   })
   test('reads Lucid proxy user and token IDs even when property membership is hidden', async ({
     assert,

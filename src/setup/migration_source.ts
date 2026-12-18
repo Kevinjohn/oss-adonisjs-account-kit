@@ -6,18 +6,27 @@ import { Application } from '@adonisjs/core/app'
 import type { buildMigrationTemplateData } from './migration_definitions.ts'
 import { stubsRoot } from '../../stubs/main.ts'
 
-type StubsManager = Awaited<ReturnType<Application<any>['stubs']['create']>>
+type StubsManager = Awaited<ReturnType<typeof loadPackageStubs>>
 
 /**
  * Setup does not boot the application, so it renders through the stubs manager of a bare
  * application rooted at the package's stubs: the template engine and state that configure's
  * `codemods.makeUsingStub` uses, without writing a file or reading application stubs.
  */
-async function loadPackageStubs(): Promise<StubsManager> {
+async function loadPackageStubs() {
   const app = new Application(pathToFileURL(`${stubsRoot}/`), { environment: 'console' })
   app.rcContents({})
   await app.init()
   return app.stubs.create()
+}
+
+/** A renderer scoped to one setup plan; failed initialization can be retried on the next call. */
+export function createMigrationRenderer(): typeof migrationContent {
+  let stubs: StubsManager | undefined
+  return async (stubPath, schema) => {
+    stubs ??= await loadPackageStubs()
+    return renderMigration(stubs, stubPath, schema)
+  }
 }
 
 /** Locates one template and returns its stub path. It reads no setup choice. */
@@ -38,6 +47,14 @@ export async function migrationContent(
   schema: ReturnType<typeof buildMigrationTemplateData>
 ): Promise<string> {
   const stubs = await loadPackageStubs()
+  return renderMigration(stubs, stubPath, schema)
+}
+
+async function renderMigration(
+  stubs: StubsManager,
+  stubPath: string,
+  schema: ReturnType<typeof buildMigrationTemplateData>
+): Promise<string> {
   const stub = await stubs.build(stubPath, { source: stubsRoot })
   const { contents } = await stub.prepare({
     migration: {

@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { HttpContext } from '@adonisjs/core/http'
 import { DateTime } from 'luxon'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { Kernel } from '@adonisjs/core/ace'
@@ -21,6 +21,12 @@ import { bootTestApp } from './helpers/app.ts'
 import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
 import { stubGuard } from './helpers/managed_http_fakes.ts'
 import { resetSchema } from './helpers/schema.ts'
+
+if (process.env.TEST_BUILT_EXPORTS === '1')
+  test('build excludes tests and tooling directories', async ({ assert }) => {
+    const entries = await readdir(new URL('../build/', import.meta.url))
+    for (const directory of ['tests', 'bin']) assert.notInclude(entries, directory)
+  })
 
 if (process.env.TEST_BUILT_EXPORTS === '1')
   test('loads every built public export and resolves the built class through the built provider', async ({

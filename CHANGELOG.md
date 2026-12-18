@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.17.5 - 2026-12-17
+
+- Load common-password tables on first use and reuse the migration renderer within each setup plan.
+- Limit declaration builds to package sources and refresh development tooling.
+- Test account deletion with Lucid Soft Delete 0.9.5 and mail integration with AdonisJS Mail 10.4.1.
+
 ## 0.17.4 - 2026-12-11
 
 ### Changed

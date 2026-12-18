@@ -12,13 +12,7 @@ import type { ManagedExtensions, ManagedRoutesOptions } from './managed_types.ts
 import type { ManagedRouteRegistration as ManagedRouteRecord } from './openapi_types.ts'
 import { executeManagedRequest } from './managed_execution.ts'
 
-export type {
-  ManagedExtensions,
-  ManagedGuard,
-  ManagedHandler,
-  ManagedRequest,
-  ManagedRoutesOptions,
-} from './managed_types.ts'
+export type { ManagedGuard, ManagedHandler, ManagedRoutesOptions } from './managed_types.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 
 type NativeRoute = ReturnType<Router['toJSON']>[string][number]

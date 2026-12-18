@@ -8,7 +8,6 @@ import { hasEmailFlow, planSelectedManagedRoutes, addSetupDiagnostic, envName } 
 import { collectSetupDiagnostics, type RetirementInventory } from './validate.ts'
 import {
   generateEnvironmentTemplate,
-  migrationContent,
   requireMigrationTemplatePath,
   addChange,
   recordOwnedChange,
@@ -41,6 +40,7 @@ import { E_ACCOUNT_KIT_INDIRECT_ENVIRONMENT_VALUE } from '../errors.ts'
 import type { SelectedSetupOrigins } from './diagnostics.ts'
 
 import { retiredAllyConfigSource } from './generated_ally_config.ts'
+import { createMigrationRenderer } from './migration_source.ts'
 import {
   hasValidOwnedFileMarker,
   parseOwnedFileMarker,
@@ -342,6 +342,7 @@ export async function planParsedSetup(
       addSetupDiagnostic(diagnostics, migrationDirectory, (error as Error).message)
     }
   const migrationPaths = new Set<string>()
+  const renderMigration = createMigrationRenderer()
   for (const { name, filename } of migrations) {
     const template = templates.get(name)!
     if (schema === null) continue
@@ -351,7 +352,7 @@ export async function planParsedSetup(
       changes,
       state,
       path,
-      await migrationContent(template, schema),
+      await renderMigration(template, schema),
       `Review schema change ${name}; run migrations separately`
     )
     changes.at(-1)!.migration = { directory: migrationDirectory, name }

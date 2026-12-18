@@ -1,7 +1,7 @@
 {
   "name": "@kevinjohn/adonisjs-account-kit",
   "description": "Password reset, email verification, invitations and email/password management for AdonisJS",
-  "version": "0.17.4",
+  "version": "0.17.5",
   "engines": {
     "node": ">=24.0.0"
   },
@@ -68,7 +68,7 @@
     "check:changed": "node --import=@poppinss/ts-exec --enable-source-maps bin/check_changed.ts",
     "check": "node --import=@poppinss/ts-exec --enable-source-maps bin/check.ts",
     "precompile": "pnpm lint",
-    "compile": "tsdown && tsc --emitDeclarationOnly --declaration && adonis-kit index build/commands",
+    "compile": "tsdown && tsc -p tsconfig.build.json --emitDeclarationOnly --declaration && adonis-kit index build/commands",
     "build": "pnpm compile",
     "release": "bash bin/release_check.sh",
     "prepare": "node --import=@poppinss/ts-exec bin/prepare.ts",
@@ -102,12 +102,12 @@
     "@adonisjs/assembler": "^8.6.0",
     "@adonisjs/auth": "^10.0.0",
     "@adonisjs/core": "^7.0.1",
-    "@adonisjs/eslint-config": "^3.0.0",
+    "@adonisjs/eslint-config": "^3.1.0",
     "@adonisjs/i18n": "^3.0.1",
     "@adonisjs/limiter": "^3.0.0",
     "@adonisjs/lucid": "^22.4.2",
-    "@adonisjs/mail": "^10.4.0",
-    "@adonisjs/prettier-config": "^1.4.5",
+    "@adonisjs/mail": "^10.4.1",
+    "@adonisjs/prettier-config": "^1.5.0",
     "@adonisjs/session": "^8.3.0",
     "@adonisjs/tsconfig": "^2.0.0",
     "@formatjs/icu-messageformat-parser": "^3.5.22",
@@ -115,8 +115,8 @@
     "@japa/assert": "^4.2.0",
     "@japa/expect-type": "^2.0.4",
     "@japa/file-system": "^3.0.0",
-    "@japa/runner": "^5.3.0",
-    "@kevinjohn/adonisjs-lucid-soft-delete": "https://github.com/Kevinjohn/oss-adonisjs-lucid-soft-delete/releases/download/v0.9.3/kevinjohn-adonisjs-lucid-soft-delete-0.9.3.tgz",
+    "@japa/runner": "^5.4.0",
+    "@kevinjohn/adonisjs-lucid-soft-delete": "https://github.com/Kevinjohn/oss-adonisjs-lucid-soft-delete/releases/download/v0.9.5/kevinjohn-adonisjs-lucid-soft-delete-0.9.5.tgz",
     "@poppinss/ts-exec": "^1.5.2",
     "@types/luxon": "^3.0.0",
     "@types/node": "^24.0.0",
@@ -126,12 +126,12 @@
     "better-sqlite3": "^13.0.0",
     "c8": "^12.0.0",
     "drizzle-orm": "0.45.4",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "luxon": "^3.0.0",
     "mysql2": "^3.24.6",
     "pg": "^8.0.0",
-    "prettier": "^3.8.1",
-    "tsdown": "^0.23.7",
+    "prettier": "^3.10.3",
+    "tsdown": "^0.23.10",
     "typedoc": "^0.28.20",
     "typedoc-plugin-markdown": "^4.14.1",
     "typescript": "^5.9.3",
@@ -214,7 +214,6 @@
     "fixedExtension": false,
     "dts": false,
     "treeshake": false,
-    "sourcemaps": false,
     "target": "esnext",
     "copy": [
       {
@@ -241,5 +240,5 @@
     "functions": 94
   },
   "prettier": "@adonisjs/prettier-config",
-  "packageManager": "pnpm@11.23.0"
+  "packageManager": "pnpm@11.29.1"
 }

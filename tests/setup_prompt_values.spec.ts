@@ -350,6 +350,18 @@ test.group('setup prompt values', () => {
     assert.deepEqual(requireSetupChoices(choices), choices)
   })
 
+  test('removes a saved password maximum length when answered none', async ({ assert }) => {
+    const saved = savedNonDefaultChoices()
+    const choices = await collectFromSavedChoices(
+      async (question) => (question.startsWith('New-password maximum length') ? ' NoNe ' : ''),
+      () => {},
+      saved
+    )
+
+    assert.equal(choices.policy.password.maxLength, null)
+    assert.deepEqual(requireSetupChoices(choices), choices)
+  })
+
   test('disabling capabilities clears their stale choices', async ({ assert }) => {
     const saved = savedNonDefaultChoices()
     saved.policy.registrationFields = [{ name: 'legacyProfile', type: 'string', required: false }]
