@@ -205,8 +205,8 @@ needs:
   edge cases and Mermaid sequence diagrams.
 - **Coding agents**: [README-AGENTS.md](README-AGENTS.md) — package invariants, contracts and source
   map.
-- **Project files**: [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md),
-  [SECURITY.md](SECURITY.md).
+- **Project files**: [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](.github/CONTRIBUTING.md),
+  [SECURITY.md](.github/SECURITY.md).
 
 ## Tested against
 

@@ -19,7 +19,6 @@
     "!build/tests",
     "!build/.prepare-complete",
     "README-AGENTS.md",
-    "SECURITY.md",
     "CHANGELOG.md"
   ],
   "main": "build/index.js",

@@ -73,7 +73,7 @@ The `compat` workflow checks minimum and latest peer versions, the packed consum
 and experimental MySQL 8.4 compatibility. The `examples` workflow checks recipes and example
 applications. Both run weekly, on relevant pull requests and on manual dispatch. Releases require
 successful `checks` on the release commit on `main` and a successful Code Conventions release
-readiness run. See [the release procedure](docs/maintainers/releasing.md) for its inputs and
+readiness run. See [the release procedure](../docs/maintainers/releasing.md) for its inputs and
 evidence requirements.
 
 The _Tested against_ table in `README.md` mirrors `.github/workflows/checks.yml` and
@@ -89,8 +89,6 @@ The _Tested against_ table in `README.md` mirrors `.github/workflows/checks.yml`
 - `tests/` mirrors the source: one spec per module. Shared fixtures live in `tests/helpers/`.
 - `bin/` holds package scripts and `bin/helpers/` modules used only by those scripts.
 
-[AGENTS.md](AGENTS.md) describes the file-size and file-splitting rules the codebase follows.
-
 ## Planning files
 
 Private plans, PRDs and review notes live in a gitignored `plans/` directory, or as `PLAN*.md` and
@@ -102,11 +100,11 @@ has landed. Reference material for contributors goes in `docs/maintainers/` inst
 - Keep each pull request to one change.
 - Add or update tests. A bug fix should include a test that fails without the fix.
 - Update the relevant page in `docs/` and add a line under `## Unreleased` in
-  [CHANGELOG.md](CHANGELOG.md) when behaviour visible to users changes.
+  [CHANGELOG.md](../CHANGELOG.md) when behaviour visible to users changes.
 - A changelog entry for documentation or audit work says what was done and how it was checked,
   for example "Document the user stories; 45 focused tests", not "verify".
 - Error `code` values are public API. Changing or removing one needs a breaking entry in
-  [CHANGELOG.md](CHANGELOG.md); see [error code stability](docs/reference/errors.md#stability).
+  [CHANGELOG.md](../CHANGELOG.md); see [error code stability](../docs/reference/errors.md#stability).
 - Write commit messages in the imperative mood, describing the change ("Reject expired invitation
   tokens on resend").
 
@@ -114,7 +112,7 @@ has landed. Reference material for contributors goes in `docs/maintainers/` inst
 
 Prose is British English ("behaviour", "authorisation", "normalise", "catalogue"), and the
 framework is "AdonisJS", never "Adonis". This covers `docs/` (except the generated
-`docs/reference/api`), the READMEs, `AGENTS.md`, this file and `user-stories/`; new comments and changelog
+`docs/reference/api`), the READMEs, this file and `user-stories/`; new comments and changelog
 entries follow it too. These keep their existing spelling:
 
 - identifiers, configuration keys, file names and error codes, such as `authorize`,
@@ -134,9 +132,9 @@ entries follow it too. These keep their existing spelling:
 Translations are copy-paste pages in the docs, not files in the package.
 
 1. Copy the `errors.json` and `validator.json` blocks from
-   [docs/guide/managed-http.md](docs/guide/managed-http.md) into
+   [docs/guide/managed-http.md](../docs/guide/managed-http.md) into
    `docs/guide/translations/<locale>.md`, following
-   [docs/guide/translations/index.md](docs/guide/translations/index.md).
+   [docs/guide/translations/index.md](../docs/guide/translations/index.md).
 2. Translate the values. Keep every key and every `{placeholder}`.
 3. Add the locale to the list in `docs/guide/translations/index.md`.
 4. Run `pnpm quick:test --files=docs_translations.spec.ts`. It checks keys, ICU syntax and
@@ -155,7 +153,3 @@ both together.
 A users adapter for another ORM is a good first contribution. The adapter contract suite in
 `@kevinjohn/adonisjs-account-kit/testing/adapter_contract` checks an adapter against the same behaviour the
 Lucid adapter passes.
-
-## Code of conduct
-
-Everyone taking part in this project follows the [code of conduct](CODE_OF_CONDUCT.md).

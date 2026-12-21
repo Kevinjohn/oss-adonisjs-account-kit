@@ -242,7 +242,7 @@ See [authentication](authentication.md), [registration](registration.md#choosing
 
 ## Reporting a vulnerability
 
-Follow the private process in [SECURITY.md](../../SECURITY.md).
+Follow the private process in [SECURITY.md](../../.github/SECURITY.md).
 
 Further detail: [operations](operations.md) covers secrets, pruning and redaction,
 [production requirements](../reference/production-requirements.md) cover budgets, and
