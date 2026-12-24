@@ -6,7 +6,7 @@ does not verify every version in a range.
 
 | Component             | Tested point | Declared support                             |
 | --------------------- | ------------ | -------------------------------------------- |
-| Node.js               | 24.21.0      | `>=24.0.0`                                   |
+| Node.js               | 24.21.0      | `>=24.11.1`                                  |
 | pnpm                  | 11.29.1      | Repository package manager                   |
 | `@adonisjs/core`      | 7.6.0        | peer `^7.0.0`                                |
 | `@adonisjs/lucid`     | 22.4.2       | peer `^22.4.2`                               |

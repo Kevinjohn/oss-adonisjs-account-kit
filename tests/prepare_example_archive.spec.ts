@@ -9,14 +9,14 @@ const helper = resolve('bin/prepare_example_archive.ts')
 const baseManifest = {
   name: '@kevinjohn/adonisjs-account-kit',
   version: '0.2.0',
-  engines: { node: '>=24.0.0' },
+  engines: { node: '>=24.11.1' },
   peerDependencies: { '@adonisjs/core': '^7.0.0' },
   peerDependenciesMeta: { '@adonisjs/core': { optional: true } },
 }
 const entry = `  '@kevinjohn/adonisjs-account-kit@file:vendor/kevinjohn-adonisjs-account-kit.tgz':
     resolution: {integrity: sha512-old, tarball: file:vendor/kevinjohn-adonisjs-account-kit.tgz}
     version: 0.0.0
-    engines: {node: '>=24.0.0'}
+    engines: {node: '>=24.11.1'}
     peerDependencies:
       '@adonisjs/core': ^7.0.0
     peerDependenciesMeta:

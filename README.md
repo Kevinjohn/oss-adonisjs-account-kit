@@ -2,7 +2,7 @@
 
 [![checks](https://github.com/Kevinjohn/oss-adonisjs-account-kit/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Kevinjohn/oss-adonisjs-account-kit/actions/workflows/checks.yml)
 [![coverage](https://codecov.io/gh/Kevinjohn/oss-adonisjs-account-kit/branch/main/graph/badge.svg)](https://app.codecov.io/gh/Kevinjohn/oss-adonisjs-account-kit)
-[![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933)](package.json)
+[![Node.js 24.11.1+](https://img.shields.io/badge/node-%3E%3D24.11.1-339933)](package.json)
 [![AdonisJS 7](https://img.shields.io/badge/AdonisJS-7-5a45ff)](https://adonisjs.com)
 
 > Pre-release (`0.17.5`). Installed from GitHub releases; not published to npm.
@@ -43,7 +43,7 @@ leaving your `User` model, routes, policies and frontend in your application.
 
 ## Install
 
-Requires Node.js 24+, AdonisJS 7, Lucid 22 and `@adonisjs/limiter`. Install the GitHub release
+Requires Node.js 24.11.1+, AdonisJS 7, Lucid 22 and `@adonisjs/limiter`. Install the GitHub release
 archive. [0.17.5 release notes](https://github.com/Kevinjohn/oss-adonisjs-account-kit/releases/tag/v0.17.5)
 
 ```sh

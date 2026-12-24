@@ -11,7 +11,7 @@ As an application operator, I want to run the package's configure step so that a
 
 ## Acceptance criteria
 
-- Use Node.js 24+ and an AdonisJS 7 application with Lucid. Follow the root install instructions for the GitHub archive, then choose guided setup or application-owned integration.
+- Use Node.js 24.11.1+ and an AdonisJS 7 application with Lucid. Follow the root install instructions for the GitHub archive, then choose guided setup or application-owned integration.
 
 | Field                   | Control      | Required/default/conditions                                                                                                                                                                        |
 | ----------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
