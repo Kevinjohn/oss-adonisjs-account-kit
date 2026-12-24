@@ -38,7 +38,7 @@ live credentials; keep development logs private.
 
 ## Starting point and files
 
-Use an AdonisJS 7 app on Node 24 with Account Kit configured and a local password-reset flow.
+Use an AdonisJS 7 app on Node.js 24.11.1 or later with Account Kit configured and a local password-reset flow.
 Keep its existing Auth guard, route middleware and, for browser stacks, CSRF middleware unchanged.
 Add `@adonisjs/mail` 10 with the SMTP transport if the app does not already have it:
 

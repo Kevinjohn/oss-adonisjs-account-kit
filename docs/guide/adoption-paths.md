@@ -7,7 +7,7 @@ that stores the credential revision, revision-check middleware, and a server-sid
 as database or Redis. The API recipe uses bearer-token revocation without a session adapter. The
 [annotated API starter diff](password-reset-starter-diff.md) shows the changes in context. Account
 Kit supplies account operations; the application supplies request validation,
-authorisation, notification delivery and browser/proof pages. All executable paths require Node 24
+authorisation, notification delivery and browser/proof pages. All executable paths require Node.js 24.11.1 or later
 and pnpm; the [compatibility page](../reference/compatibility.md) describes supported databases.
 
 | Your stack      | Add password reset to an existing application                           | Start a new application (secondary path)                                                                                         |

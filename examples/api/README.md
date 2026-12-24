@@ -38,7 +38,7 @@ For the available GitHub release archive, follow the [root install instructions]
 npm publication is still pending. The contributor path below builds the current checkout and
 does not establish a released-package install.
 
-Use Node.js 24 and pnpm 11.23.0. From the repository root:
+Use Node.js 24 (24.11.1 or later) and the pnpm version pinned in the root `package.json`. From the repository root:
 
 ```sh
 pnpm install --frozen-lockfile

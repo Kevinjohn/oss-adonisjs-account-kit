@@ -11,7 +11,7 @@ This reference app keeps its Inertia Vue conventions and requires a server-side 
 
 ## Requirements and run
 
-Use Node.js 24 and pnpm 11.23.0 from the repository root. The contributor workflow below packs the
+Use Node.js 24 (24.11.1 or later) and the pnpm version pinned in the root `package.json` from the repository root. The contributor workflow below packs the
 local checkout. For the available GitHub release archive, follow the
 [root install instructions](../../README.md#install); npm publication is still pending:
 

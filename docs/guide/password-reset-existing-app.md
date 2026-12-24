@@ -18,7 +18,7 @@ the only enabled capability; **Optional** steps depend on the application's choi
 
 ## 1. Confirm the starting application — Required
 
-Use Node 24 and pnpm with AdonisJS 7, Lucid, a working Auth guard, and the application's existing
+Use Node.js 24.11.1 or later and pnpm with AdonisJS 7, Lucid, a working Auth guard, and the application's existing
 user model. Keep its unique, normalised email address and hashed password configuration. Resolve
 pre-existing duplicate/unnormalised addresses before enabling recovery. Match the user ID type
 and users table when configuring the package.
