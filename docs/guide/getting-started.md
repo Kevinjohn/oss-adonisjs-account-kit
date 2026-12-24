@@ -8,7 +8,7 @@ reset in one namespace, start with the [complete core API walkthrough](core-api.
 
 You need:
 
-- Node.js 24 or newer.
+- Node.js 24.11.1 or newer.
 - An AdonisJS 7 application with Lucid and a `users` table. The API starter kit has both:
 
   ```sh

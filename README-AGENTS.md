@@ -9,7 +9,7 @@ repository so they work from `node_modules` too.
 
 Use it when all of these hold:
 
-- AdonisJS 7 on Node.js 24 or later.
+- AdonisJS 7 on Node.js 24.11.1 or later.
 - Users sign in with an email address (password, magic link or Google/GitHub through Ally).
 - The application already has, or will have, its own users table and model.
 - The database is SQLite or PostgreSQL. MySQL support is experimental.

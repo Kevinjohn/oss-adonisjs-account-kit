@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require Node.js 24.11.1 or later.
+
 ## 0.17.5 - 2026-12-17
 
 - Load common-password tables on first use and reuse the migration renderer within each setup plan.
