@@ -12,7 +12,7 @@ Use fictional accounts and a disposable local database while following it. The s
 
 ## 1. Create the app and install Account Kit
 
-Use Node 24 and pnpm. Create the disposable API application in a separate directory:
+Use Node.js 24.11.1 or later and pnpm. Create the disposable API application in a separate directory:
 
 ```sh
 pnpm create adonisjs@latest my-app --kit=api --pkg=pnpm

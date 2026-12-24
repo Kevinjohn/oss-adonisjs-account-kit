@@ -12,7 +12,7 @@ This recipe supplies the opaque-token configuration and routes.
 
 ## Starting point
 
-Start with the AdonisJS 7 API starter, Node 24, pnpm, its existing `User.accessTokens` provider,
+Start with the AdonisJS 7 API starter, Node.js 24.11.1 or later, pnpm, its existing `User.accessTokens` provider,
 and login route. Follow the [root install instructions](../../README.md#install) for the available
 GitHub release archive, configuration and migrations. npm publication is still pending.
 

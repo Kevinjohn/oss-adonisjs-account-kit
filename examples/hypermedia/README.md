@@ -12,7 +12,7 @@ flows and application policy to that starter.
 
 ## Install and run
 
-Use Node 24 and pnpm 11.23.0, as pinned in the repository. For the available GitHub release archive,
+Use Node.js 24 (24.11.1 or later) and the pnpm version pinned in the root `package.json`. For the available GitHub release archive,
 follow the [root install instructions](../../README.md#install); npm publication is still pending.
 The contributor pack below is for local development and verification.
 
@@ -167,7 +167,7 @@ not recipient inbox delivery or PostgreSQL verification. The dated records below
 Validation and CSRF redirects retain only string full-name and email values up to 320 characters; credential fields,
 CSRF tokens, unknown keys, and longer values are not flashed as old input.
 
-Run the example scripts with Node 24:
+Run the example scripts with Node.js 24 (24.11.1 or later):
 
 ```sh
 pnpm lint

@@ -254,7 +254,7 @@ code are fixtures or unrelated features; copy them only if your application need
 
 For the available GitHub release archive, follow the [root install instructions](../../README.md#install).
 npm publication is still pending. This contributor path builds the current checkout and does not
-establish a released-package install. Use Node.js 24 and pnpm 11.23.0 from the repository root:
+establish a released-package install. Use Node.js 24 (24.11.1 or later) and the pnpm version pinned in the root `package.json` from the repository root:
 
 ```sh
 pnpm install --frozen-lockfile

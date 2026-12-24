@@ -1,6 +1,6 @@
 # Candidate verification
 
-Validation uses Node 24 and pnpm. Dated candidate records below identify the revisions and
+Validation uses Node.js 24 (24.11.1 or later) and pnpm. Dated candidate records below identify the revisions and
 configurations tested; historical totals do not describe the latest candidate. Check each pull
 request for its current automated workflow results.
 
