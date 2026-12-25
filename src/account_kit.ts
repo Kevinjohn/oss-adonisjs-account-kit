@@ -432,14 +432,16 @@ export class AccountKit {
     list: (input: InvitationsListInput): Promise<InvitationPage> =>
       this.#runEnabledCapability('invitations', () => paginateInvitations(this.#deps, input)),
     /**
-     * The email and role from a valid invitation token, or null, without using the link.
+     * The email, role and scope from a valid invitation token, or null, without using the link.
      *
      * @example
      * ```ts
      * await kit.invitations.inspect({ token })
      * ```
      */
-    inspect: (input: InvitationsInspectInput): Promise<Pick<Invitation, 'email' | 'role'> | null> =>
+    inspect: (
+      input: InvitationsInspectInput
+    ): Promise<Pick<Invitation, 'email' | 'role' | 'scope'> | null> =>
       this.#runEnabledCapability('invitations', () => inspectInvitation(this.#deps.db, input)),
     /**
      * Uses the invitation token once, creates the account and runs `onInvitationAccepted` in the

@@ -2052,11 +2052,18 @@
                     },
                     "role": {
                       "type": "string"
+                    },
+                    "scope": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
                     "email",
-                    "role"
+                    "role",
+                    "scope"
                   ],
                   "additionalProperties": false
                 }

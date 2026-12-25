@@ -75,6 +75,7 @@ test.group('invitations.resend', (group) => {
     assert.deepEqual(await account.invitations.inspect({ token: newToken }), {
       email: original.email,
       role: original.role,
+      scope: null,
     })
     await assert.rejects(
       () => account.invitations.accept({ token: oldToken, password: 'password123' }),
@@ -235,6 +236,7 @@ test.group('invitations.resend', (group) => {
     assert.deepEqual(await sender.invitations.inspect({ token }), {
       email: invitation.email,
       role: invitation.role,
+      scope: null,
     })
   })
 
@@ -352,6 +354,7 @@ test.group('invitations.resend', (group) => {
     assert.deepEqual(await account.invitations.inspect({ token: newToken }), {
       email: invitation.email,
       role: invitation.role,
+      scope: null,
     })
     const urlFailure = new Error('invitation URL failed')
     const defaults = makeConfig({ users: makeUsersAdapter(kit.db, kit.hash) })
@@ -418,6 +421,7 @@ test.group('invitations.resend', (group) => {
     assert.deepEqual(await account.invitations.inspect({ token: newToken }), {
       email: invitation.email,
       role: invitation.role,
+      scope: null,
     })
   })
 

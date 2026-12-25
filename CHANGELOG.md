@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Return `scope` from `invitations.inspect` (and the managed `auth.invitation.inspect` endpoint
+  and OpenAPI schema) alongside `email` and `role`.
+- Accept optional `scope?: string | null` on `invitations.resend` and `invitations.revoke` to
+  require the invitation to belong to that scope (`E_ACCOUNT_KIT_INVITATION_NOT_FOUND` on mismatch,
+  before running `authorize.manageInvitation`).
+
 ## 0.17.6 - 2026-12-24
 
 - Require Node.js 24.11.1 or later.

@@ -179,7 +179,10 @@ export const managedEndpointSchemas: Record<ManagedEndpointName, EndpointSchemas
   'auth.invitation.inspect': {
     summary: 'Check an invitation link',
     requestBody: () => buildRequestBodySchema({ token: proofToken() }, ['token']),
-    success: ok('The invitation is valid.', closed({ email: string(), role: string() })),
+    success: ok(
+      'The invitation is valid.',
+      closed({ email: string(), role: string(), scope: { type: ['string', 'null'] } })
+    ),
   },
   'auth.invitation.accept': {
     setsPassword: true,

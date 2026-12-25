@@ -172,7 +172,7 @@ export interface ManagedSuccessBodies {
   'auth.magicLink.complete': { account: CurrentAccount; token?: string } | ManagedCommittedSuccess
   'auth.emailVerification.inspect': { valid: true }
   'auth.emailVerification.complete': { verified: true } | ManagedCommittedSuccess
-  'auth.invitation.inspect': { email: string; role: string }
+  'auth.invitation.inspect': { email: string; role: string; scope: string | null }
   'auth.invitation.accept': { account: CurrentAccount } | ManagedCommittedSuccess
   'auth.emailChange.inspect': { valid: true }
   'auth.emailChange.complete': { account: CurrentAccount } | ManagedCommittedSuccess

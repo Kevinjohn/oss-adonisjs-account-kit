@@ -26,7 +26,7 @@ import { screenBreachedPassword } from './breached_password.ts'
 import { buildPasswordAttributes, preparePassword } from './password_hashing.ts'
 import { mapRegistrationFields } from './registration_fields.ts'
 import { toInvitation, type InvitationDatabaseRow } from './invitation_rows.ts'
-import { normalizeScope, encodeScopeColumn } from './invitation_scope.ts'
+import { normalizeScope, encodeScopeColumn, decodeScopeColumn } from './invitation_scope.ts'
 import { applyInvitations, emitInvitationAccepted } from './invitation_match.ts'
 import { consumeRows } from './consume_rows.ts'
 import { requireUser } from './actor_confirmation.ts'
@@ -137,15 +137,15 @@ export async function acceptInvitation(
 export async function inspectInvitation(
   db: Database,
   input: InvitationsInspectInput
-): Promise<Pick<Invitation, 'email' | 'role'> | null> {
+): Promise<Pick<Invitation, 'email' | 'role' | 'scope'> | null> {
   if (!isTokenShaped(input.token)) return null
   const row = await db
     .from('account_invitations')
-    .select('email', 'role')
+    .select('email', 'role', 'scope')
     .where('token_hash', hashToken(input.token))
     .where('expires_at', '>', sqlTimestamp(db, DateTime.utc()))
     .first()
-  return row ? { email: row.email, role: row.role } : null
+  return row ? { email: row.email, role: row.role, scope: decodeScopeColumn(row.scope) } : null
 }
 
 /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */

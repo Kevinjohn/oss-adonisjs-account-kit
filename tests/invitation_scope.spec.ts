@@ -2,7 +2,11 @@ import { RequestValidator } from '@adonisjs/core/http'
 import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import { transaction } from '../src/db.ts'
-import { E_ACCOUNT_KIT_INVALID_INPUT, E_ACCOUNT_KIT_INVITATION_PENDING } from '../src/errors.ts'
+import {
+  E_ACCOUNT_KIT_INVALID_INPUT,
+  E_ACCOUNT_KIT_INVITATION_NOT_FOUND,
+  E_ACCOUNT_KIT_INVITATION_PENDING,
+} from '../src/errors.ts'
 import { matchInvitation } from '../src/invitation_match.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
 import type { AccountKitConfig, AuthorizationContext, LifecycleNotification } from '../src/types.ts'
@@ -92,9 +96,9 @@ test.group('invitation scope', (group) => {
     assert.lengthOf(await kit.db.from('account_invitations').where('email', email), 3)
   })
 
-  test('rejects a malformed scope on send and list', async ({ assert }) => {
+  test('rejects a malformed scope on send, list, resend and revoke', async ({ assert }) => {
     const actor = await insertUser(kit, { email: 'actor@example.test' })
-    const { account } = setup()
+    const { account, managed } = setup()
     for (const scope of ['', 'x'.repeat(256), 7 as unknown as string]) {
       await assert.rejects(
         () => account.invitations.send({ actorId: actor.id, email, role: 'member', scope }),
@@ -104,7 +108,16 @@ test.group('invitation scope', (group) => {
         () => account.invitations.list({ actorId: actor.id, scope }),
         E_ACCOUNT_KIT_INVALID_INPUT
       )
+      await assert.rejects(
+        () => account.invitations.resend({ actorId: actor.id, invitationId: 1, scope }),
+        E_ACCOUNT_KIT_INVALID_INPUT
+      )
+      await assert.rejects(
+        () => account.invitations.revoke({ actorId: actor.id, invitationId: 1, scope }),
+        E_ACCOUNT_KIT_INVALID_INPUT
+      )
     }
+    assert.isEmpty(managed)
     assert.lengthOf(await kit.db.from('account_invitations'), 0)
   })
 
@@ -405,6 +418,82 @@ test.group('invitation scope', (group) => {
     assert.deepEqual(lists, [{}, { scope: maxScope }, {}])
     assert.lengthOf(invites, 8)
     assert.lengthOf(await kit.db.from('account_invitations'), 4)
+  })
+
+  test('resend and revoke enforce an explicit scope before management authorization', async ({
+    assert,
+  }) => {
+    const actor = await insertUser(kit, { email: 'actor@example.test' })
+    const { account, recorder, managed } = setup()
+    const scoped = await account.invitations.send({
+      actorId: actor.id,
+      email,
+      role: 'member',
+      scope: 'team-a',
+    })
+    const scopedToken = tokenFrom(recorder.calls.at(-1)!.args[1])
+    const unscoped = await account.invitations.send({
+      actorId: actor.id,
+      email,
+      role: 'guest',
+    })
+    const unscopedToken = tokenFrom(recorder.calls.at(-1)!.args[1])
+
+    assert.deepEqual(await account.invitations.inspect({ token: scopedToken }), {
+      email,
+      role: 'member',
+      scope: 'team-a',
+    })
+    assert.deepEqual(await account.invitations.inspect({ token: unscopedToken }), {
+      email,
+      role: 'guest',
+      scope: null,
+    })
+
+    // Cross-scope and null/non-null mismatches fail as not found before running manageInvitation.
+    for (const [invitationId, wrongScope] of [
+      [scoped.id, 'team-b'],
+      [scoped.id, null],
+      [unscoped.id, 'team-a'],
+    ] as const) {
+      await assert.rejects(
+        () => account.invitations.resend({ actorId: actor.id, invitationId, scope: wrongScope }),
+        E_ACCOUNT_KIT_INVITATION_NOT_FOUND
+      )
+      await assert.rejects(
+        () => account.invitations.revoke({ actorId: actor.id, invitationId, scope: wrongScope }),
+        E_ACCOUNT_KIT_INVITATION_NOT_FOUND
+      )
+    }
+    assert.isEmpty(managed)
+    assert.lengthOf(recorder.calls, 2)
+
+    // Matching scopes succeed for both scoped and explicitly unscoped (`null`) invitations.
+    const resentScoped = await account.invitations.resend({
+      actorId: actor.id,
+      invitationId: scoped.id,
+      scope: 'team-a',
+    })
+    assert.equal(resentScoped.scope, 'team-a')
+    const resentUnscoped = await account.invitations.resend({
+      actorId: actor.id,
+      invitationId: unscoped.id,
+      scope: null,
+    })
+    assert.isNull(resentUnscoped.scope)
+    assert.deepEqual(managed, ['team-a', 'team-a', null, null])
+
+    await account.invitations.revoke({
+      actorId: actor.id,
+      invitationId: scoped.id,
+      scope: 'team-a',
+    })
+    await account.invitations.revoke({
+      actorId: actor.id,
+      invitationId: unscoped.id,
+      scope: null,
+    })
+    assert.lengthOf(await kit.db.from('account_invitations'), 0)
   })
 
   test('default policy helpers still allow unscoped use', async ({ assert }) => {
