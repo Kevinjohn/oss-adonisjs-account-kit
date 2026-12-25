@@ -13,6 +13,8 @@ import type { AccountUser, UserId } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { insertUser, makeConfig, makeService, makeUsersAdapter } from './helpers/fakes.ts'
 import { protectedContext } from './helpers/protected_context.ts'
+import { startWithBackendId, waitForDatabaseLockWait } from './helpers/lock_coordination.ts'
+import { locksRows } from './helpers/dialect.ts'
 
 test.group('accountKitSessionGuard', (group) => {
   const kit = useTestApp(group, { accountKitProvider: 'source' })
@@ -31,7 +33,7 @@ test.group('accountKitSessionGuard', (group) => {
       defineConfig(
         makeConfig({
           users: makeUsersAdapter(kit.db, kit.hash),
-          enabled: ['sessionManagement'],
+          enabled: ['sessionManagement', 'emailVerification', 'emailPasswordManagement'],
           authentication: {
             strategy: 'session',
             guard: 'web',
@@ -211,6 +213,95 @@ test.group('accountKitSessionGuard', (group) => {
     await newRequest.auth.authenticateUsing(['web'])
     assert.equal(newRequest.auth.user?.id, user.id)
   })
+
+  test('a fixed-seed credential lifecycle invalidates its old session after each operation', async ({
+    assert,
+  }) => {
+    const seed = 0x5eed_2026
+    let state = seed
+    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0
+    const operations =
+      state % 2 === 0 ? ['password-change', 'revoke-all'] : ['revoke-all', 'password-change']
+    const { user, session } = await signedIn()
+    const account = await kit.app.container.make('account_kit.manager')
+    const original = await kit.db.from('users').where('id', user.id).first()
+
+    for (const operation of operations) {
+      if (operation === 'password-change') {
+        await account.emailPasswordManagement.changePassword({
+          actorId: user.id,
+          currentPassword: 'password123',
+          newPassword: 'changedPassword123',
+        })
+      } else {
+        await account.authentication.sessions.revokeAllForUser({ userId: user.id })
+      }
+
+      const stale = await request(session)
+      await assert.rejects(
+        () => stale.auth.authenticateUsing(['web']),
+        errors.E_UNAUTHORIZED_ACCESS
+      )
+      assert.lengthOf(await kit.db.from('account_sessions').where('user_id', user.id), 0)
+    }
+
+    const stored = await kit.db.from('users').where('id', user.id).first()
+    assert.notEqual(stored.password, original.password, `seed ${seed}: password changed`)
+    assert.isTrue(await kit.hash.verify(stored.password, 'changedPassword123'))
+  })
+
+  test('credential changes and sign-out wait for an in-flight authenticated read')
+    .with(['password-change', 'revoke-all'] as const)
+    .run(async ({ assert }, operation) => {
+      const { user, session } = await signedIn()
+      const account = await kit.app.container.make('account_kit.manager')
+      const entered = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      checkAccess = async () => {
+        entered.resolve()
+        await release.promise
+        return true
+      }
+
+      const auth = startWithBackendId(kit, async () => {
+        const pending = await request(session)
+        await pending.auth.authenticateUsing(['web'])
+        return pending
+      })
+      const authenticated = auth.operation
+      try {
+        await entered.promise
+        const mutation = startWithBackendId<unknown>(kit, () =>
+          operation === 'password-change'
+            ? account.emailPasswordManagement.changePassword({
+                actorId: user.id,
+                currentPassword: 'password123',
+                newPassword: 'changedPassword123',
+              })
+            : account.authentication.sessions.revokeAllForUser({ userId: user.id })
+        )
+        const [authBackendId, mutationBackendId] = await Promise.all([
+          auth.backendId,
+          mutation.backendId,
+        ])
+        await waitForDatabaseLockWait(kit, assert, mutationBackendId, authBackendId, 'users')
+        release.resolve()
+        await Promise.all([authenticated, mutation.operation])
+      } finally {
+        release.resolve()
+        checkAccess = undefined
+        await authenticated.catch(() => {})
+      }
+
+      const stale = await request(session)
+      await assert.rejects(
+        () => stale.auth.authenticateUsing(['web']),
+        errors.E_UNAUTHORIZED_ACCESS
+      )
+      assert.lengthOf(await kit.db.from('account_sessions').where('user_id', user.id), 0)
+    })
+    .skip(!locksRows)
+    .timeout(20_000)
 
   test('managed logout clears a stale native session while anonymous requests stay unauthenticated', async ({
     assert,
