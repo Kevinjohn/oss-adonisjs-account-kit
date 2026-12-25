@@ -244,7 +244,10 @@ export function createBarrier(label: string) {
   }
 }
 
-/** Queue both attempts behind a held token on PostgreSQL, or release them together on SQLite. */
+/**
+ * Verify both attempts are waiting on a token lock on PostgreSQL.
+ * On SQLite and MySQL, coordinate the start without asserting database lock waits.
+ */
 export async function raceTokenUses<T>(
   kit: TestApp,
   assert: { isAtLeast(actual: number, expected: number): void },
