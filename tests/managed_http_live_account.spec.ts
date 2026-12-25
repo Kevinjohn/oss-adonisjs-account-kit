@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { E_ACCOUNT_KIT_INVALID_SESSION } from '../src/errors.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
 import { E_ACCOUNT_KIT_INVALID_ACCESS_DECISION } from '../src/errors.ts'
 import { useTestApp } from './helpers/app.ts'
@@ -261,9 +262,13 @@ test.group('managed HTTP verification policy with live account state', (group) =
           email: 'fixed@example.test',
         }),
       })
-      await routes.get('PATCH /api/v1/account/profile')!(ctx).catch(() => {})
-      await assert.rejects(() =>
-        account.authentication.current({ userId: user.id, revision: stored })
+      const routeResult = (await routes.get('PATCH /api/v1/account/profile')!(ctx)) as {
+        status: number
+      }
+      assert.equal(routeResult.status, messageFails ? 202 : 200)
+      await assert.rejects(
+        () => account.authentication.current({ userId: user.id, revision: stored }),
+        E_ACCOUNT_KIT_INVALID_SESSION
       )
     })
   }

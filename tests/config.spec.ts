@@ -68,15 +68,35 @@ test.group('account kit configuration and service surface', (group) => {
       users: makeUsersAdapter(kit.db, kit.hash),
       enabled: ['passwordReset', 'emailVerification', 'invitations', 'emailPasswordManagement'],
     })
-    assert.throws(() =>
-      defineConfig({ ...base, notify: { ...base.notify, passwordResetProvision: null } } as never)
+    assert.throws(
+      () =>
+        defineConfig({
+          ...base,
+          notify: { ...base.notify, passwordResetProvision: null },
+        } as never),
+      E_ACCOUNT_KIT_INVALID_CONFIGURATION
     )
-    assert.throws(() => defineConfig({ ...base, users: { ...base.users, create: null } } as never))
-    assert.throws(() => defineConfig({ ...base, expiresIn: { emailVerification: 'soon' } }))
-    assert.throws(() => defineConfig({ ...base, expiresIn: { invitation: '0s' } }))
-    assert.throws(() => defineConfig({ ...base, expiresIn: { passwordReset: '1000000000d' } }))
+    assert.throws(
+      () => defineConfig({ ...base, users: { ...base.users, create: null } } as never),
+      E_ACCOUNT_KIT_INVALID_CONFIGURATION
+    )
+    assert.throws(
+      () => defineConfig({ ...base, expiresIn: { emailVerification: 'soon' } }),
+      E_ACCOUNT_KIT_INVALID_CONFIGURATION
+    )
+    assert.throws(
+      () => defineConfig({ ...base, expiresIn: { invitation: '0s' } }),
+      E_ACCOUNT_KIT_INVALID_CONFIGURATION
+    )
+    assert.throws(
+      () => defineConfig({ ...base, expiresIn: { passwordReset: '1000000000d' } }),
+      E_ACCOUNT_KIT_INVALID_CONFIGURATION
+    )
     for (const seconds of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
-      assert.throws(() => defineConfig({ ...base, expiresIn: { passwordReset: seconds } }))
+      assert.throws(
+        () => defineConfig({ ...base, expiresIn: { passwordReset: seconds } }),
+        E_ACCOUNT_KIT_INVALID_CONFIGURATION
+      )
     }
   })
 
@@ -99,10 +119,16 @@ test.group('account kit configuration and service surface', (group) => {
     assert.equal(defineConfig({ ...base, minRequestMs: 0 }).minRequestMs, 0)
 
     for (const requests of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5]) {
-      assert.throws(() => defineConfig({ ...base, throttle: { requests } }))
+      assert.throws(
+        () => defineConfig({ ...base, throttle: { requests } }),
+        E_ACCOUNT_KIT_INVALID_CONFIGURATION
+      )
     }
     for (const duration of ['soon', '0s', '1ms', '100000000d']) {
-      assert.throws(() => defineConfig({ ...base, throttle: { duration } }))
+      assert.throws(
+        () => defineConfig({ ...base, throttle: { duration } }),
+        E_ACCOUNT_KIT_INVALID_CONFIGURATION
+      )
     }
   })
 
@@ -111,7 +137,10 @@ test.group('account kit configuration and service surface', (group) => {
     assert.equal(defineConfig(base).usersTable, 'users')
     assert.equal(defineConfig({ ...base, usersTable: 'accounts' }).usersTable, 'accounts')
     for (const usersTable of ['', 'users; drop table users', '1users', 'app.users']) {
-      assert.throws(() => defineConfig({ ...base, usersTable }))
+      assert.throws(
+        () => defineConfig({ ...base, usersTable }),
+        E_ACCOUNT_KIT_INVALID_CONFIGURATION
+      )
     }
   })
 
@@ -254,7 +283,10 @@ test.group('account kit configuration and service surface', (group) => {
 
   test('rejects a supplied non-function credential callback', ({ assert }) => {
     const base = makeConfig({ users: makeUsersAdapter(kit.db, kit.hash) })
-    assert.throws(() => defineConfig({ ...base, onCredentialsChanged: 'not a callback' } as never))
+    assert.throws(
+      () => defineConfig({ ...base, onCredentialsChanged: 'not a callback' } as never),
+      E_ACCOUNT_KIT_INVALID_CONFIGURATION
+    )
   })
 
   test('uses defaults when nested optional values are explicitly undefined', ({ assert }) => {

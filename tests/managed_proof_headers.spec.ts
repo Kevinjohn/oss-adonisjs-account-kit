@@ -144,11 +144,16 @@ test.group('early managed proof headers', () => {
         request: { method: () => 'POST', url: () => path },
         response: { header: (name: string, value: string) => (headers[name] = value) },
       } as never
-      await assert.rejects(() =>
-        early.handle(context, async () => {
-          throw new Error('parser or Shield rejected request')
+      const rejection = new Error('parser or Shield rejected request')
+      const caught = await early
+        .handle(context, async () => {
+          throw rejection
         })
-      )
+        .then(
+          () => undefined,
+          (error: unknown) => error
+        )
+      assert.strictEqual(caught, rejection)
       assert.deepEqual(headers, {
         'Cache-Control': 'no-store',
         'Referrer-Policy': 'no-referrer',
@@ -198,17 +203,22 @@ test.group('early managed proof headers', () => {
       ['HEAD', '/api/v1/auth/oauth/token', false],
     ] as const) {
       const headers: Record<string, string> = {}
-      await assert.rejects(() =>
-        early.handle(
+      const rejection = new Error('parser or CSRF rejected request')
+      const caught = await early
+        .handle(
           {
             request: { method: () => method, url: () => path },
             response: { header: (name: string, value: string) => (headers[name] = value) },
           } as never,
           async () => {
-            throw new Error('parser or CSRF rejected request')
+            throw rejection
           }
         )
-      )
+        .then(
+          () => undefined,
+          (error: unknown) => error
+        )
+      assert.strictEqual(caught, rejection)
       assert.deepEqual(
         headers,
         protectedRoute

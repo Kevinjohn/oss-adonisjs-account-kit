@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
 import { E_ACCOUNT_KIT_INVALID_INPUT } from '../src/errors.ts'
 import { type ManagedHandler } from '../src/http/managed.ts'
 import { managedHandlers } from '../src/http/managed_handlers.ts'
@@ -175,23 +176,29 @@ test.group('managed route plan', () => {
   test('rejects duplicate managed groups, unknown endpoints, and malformed prefixes', ({
     assert,
   }) => {
-    assert.throws(() =>
-      planManagedRoutes(
-        { prefix: '/api/v1', strategy: 'session', enabled: ['authentication'] },
-        [],
-        true
-      )
+    assert.throws(
+      () =>
+        planManagedRoutes(
+          { prefix: '/api/v1', strategy: 'session', enabled: ['authentication'] },
+          [],
+          true
+        ),
+      InvalidArgumentsException
     )
-    assert.throws(() =>
-      planManagedRoutes({
-        prefix: '/api/v1',
-        strategy: 'session',
-        enabled: ['authentication'],
-        except: ['missing' as never],
-      })
+    assert.throws(
+      () =>
+        planManagedRoutes({
+          prefix: '/api/v1',
+          strategy: 'session',
+          enabled: ['authentication'],
+          except: ['missing' as never],
+        }),
+      InvalidArgumentsException
     )
-    assert.throws(() =>
-      planManagedRoutes({ prefix: '/api/:id', strategy: 'session', enabled: ['authentication'] })
+    assert.throws(
+      () =>
+        planManagedRoutes({ prefix: '/api/:id', strategy: 'session', enabled: ['authentication'] }),
+      InvalidArgumentsException
     )
   })
 

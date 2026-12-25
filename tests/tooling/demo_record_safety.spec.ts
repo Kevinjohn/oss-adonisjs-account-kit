@@ -1,7 +1,7 @@
 import { writeDemoIdentity } from '../../bin/demos/demo_identity.ts'
 import { starterAce, starterConsole } from '../../bin/demos/starter_contract.ts'
 import { test } from '@japa/runner'
-import assert from 'node:assert/strict'
+import assert, { rejects } from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import {
   chmod,
@@ -565,7 +565,7 @@ test.group('demo recording safety', (group) => {
         `import { defineConfig } from '@adonisjs/core/app'\n${source}`
       )
       assert.throws(() => writeDemoIdentity(app, 'feature-recording'), /generated rc/)
-      await assert.rejects(readFile(join(app, '.account-kit-demo.json')))
+      await rejects(readFile(join(app, '.account-kit-demo.json')), { code: 'ENOENT' })
     }
     const app = join(f.root, 'initial-empty-import')
     const prepared = await f.run(createFeature, [app])
@@ -602,7 +602,7 @@ test.group('demo recording safety', (group) => {
       const appDir = join(f.root, name)
       const result = await f.run(script, [appDir], { FAIL_PREPARATION: '1' })
       assert.equal(result.code, 1, result.output)
-      await assert.rejects(readFile(join(appDir, '.account-kit-demo.json')))
+      await rejects(readFile(join(appDir, '.account-kit-demo.json')), { code: 'ENOENT' })
     }
   })
 })
