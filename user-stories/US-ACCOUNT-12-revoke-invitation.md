@@ -11,7 +11,7 @@ As an authorised inviter, I want to cancel an outstanding invitation so that I c
 
 ## Acceptance criteria
 
-- **Inputs and result:** `invitations.revoke({ actorId, invitationId })` returns `void`. `authorize.manageInvitation` must allow the actor; the invitation row with that id is locked and deleted, only while it is unexpired, and its token can no longer be accepted. An expired row is treated as not found. A missing row throws `E_ACCOUNT_KIT_INVITATION_NOT_FOUND`; a refusal from `manageInvitation` throws `E_ACCOUNT_KIT_INVITATION_MANAGEMENT_DENIED`.
+- **Inputs and result:** `invitations.revoke({ actorId, invitationId, scope? })` returns `void`. When `scope` is supplied (`null` for unscoped), the invitation must match that exact scope or the call fails with `E_ACCOUNT_KIT_INVITATION_NOT_FOUND` before running `authorize.manageInvitation`. `authorize.manageInvitation` must allow the actor; the invitation row with that id is locked and deleted, only while it is unexpired, and its token can no longer be accepted. An expired row is treated as not found. A missing row throws `E_ACCOUNT_KIT_INVITATION_NOT_FOUND`; a refusal from `manageInvitation` throws `E_ACCOUNT_KIT_INVITATION_MANAGEMENT_DENIED`.
 
 - The transaction calls `manageInvitation(actor, invitation, { trx })`. The managed error mapper presents both a denied action and a missing invitation as `E_ACCOUNT_KIT_INVITATION_NOT_FOUND` with status 404. Managed success returns 204. A lifecycle failure can surface after deletion commits.
 - If the managed write recognises a committed follow-up failure, it returns 202 with `{ committed: true }`.

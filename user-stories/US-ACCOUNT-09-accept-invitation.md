@@ -11,9 +11,9 @@ As an invited person, I want to redeem the invitation sent to my address so that
 
 ## Acceptance criteria
 
-- **Inputs and result:** `invitations.inspect({ token })` returns `{ email, role }` for a valid invitation or `null`, without consuming it. `invitations.accept({ token, password, contextWords?, registrationData? })` returns the created account, checks password and mapped registration fields, and consumes the selected invitation plus all other live invitations for that email across scopes in one transaction. It runs each `onInvitationAccepted` callback in ascending scope order and does not invoke an inviter authorisation callback.
+- **Inputs and result:** `invitations.inspect({ token })` returns `{ email, role, scope }` for the presented live invitation or `null`, without consuming it (do not store secrets in `scope`, and note that acceptance may consume other live invitations for the same email across scopes). `invitations.accept({ token, password, contextWords?, registrationData? })` returns the created account, checks password and mapped registration fields, and consumes the selected invitation plus all other live invitations for that email across scopes in one transaction. It runs each `onInvitationAccepted` callback in ascending scope order and does not invoke an inviter authorisation callback.
 - Direct acceptance accepts optional trusted `contextWords`. [New-password screening](US-ACCOUNT-70-configure-password-screening.md) uses the live invitation's email before account creation or token consumption. A refused password or required breach lookup outage leaves an otherwise live invitation available for another attempt.
-- The managed preview returns the email and role or an invalid-proof response. Managed acceptance returns 201 with the represented account. A failed transaction rolls back the account and invitation consumption together. A post-commit follow-up failure leaves acceptance complete.
+- The managed preview returns the email, role and nullable scope or an invalid-proof response. Managed acceptance returns 201 with the represented account. A failed transaction rolls back the account and invitation consumption together. A post-commit follow-up failure leaves acceptance complete.
 - After a duplicate-address failure, the service rechecks the invitation after rollback. If another acceptance has consumed it, the result is invalid token; if it remains live, the registered-address refusal remains.
 - If the managed write recognises a committed follow-up failure, it returns 202 with `{ committed: true }`.
 
@@ -37,7 +37,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  P0["Managed invitation POST inspect or direct invitations.inspect"] --> P1["Return email and role from live token without consuming; invalid proof returns null or managed refusal"]
+  P0["Managed invitation POST inspect or direct invitations.inspect"] --> P1["Return email, role and scope from live token without consuming; invalid proof returns null or managed refusal"]
   M["Managed acceptance validates password and configurable fields"] --> A["invitations.accept"]
   H0["Host submits token, password and optional registration data"] --> A
   A --> B["Check capability, password rules and token shape; run local and optional breach screening"]

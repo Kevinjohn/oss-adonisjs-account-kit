@@ -458,11 +458,12 @@ export class AccountKit {
       this.#runEnabledCapability('invitations', () => acceptInvitation(this.#deps, input)),
     /**
      * Replaces the invitation's link and emails it again; checks `authorize.manageInvitation` and
-     * `authorize.invite` for the invitation's role.
+     * `authorize.invite` for the invitation's role. Pass `scope` to require the invitation to
+     * belong to that scope (`null` for unscoped) before checking `manageInvitation`.
      *
      * @example
      * ```ts
-     * await kit.invitations.resend({ actorId, invitationId })
+     * await kit.invitations.resend({ actorId, invitationId, scope })
      * ```
      *
      * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
@@ -470,11 +471,13 @@ export class AccountKit {
     resend: (input: InvitationsResendInput): Promise<Invitation> =>
       this.#runEnabledCapability('invitations', () => resendInvitation(this.#deps, input)),
     /**
-     * Deletes a pending invitation; checks `authorize.manageInvitation`.
+     * Deletes a pending invitation; checks `authorize.manageInvitation`. Pass `scope` to require
+     * the invitation to belong to that scope (`null` for unscoped) before checking
+     * `manageInvitation`.
      *
      * @example
      * ```ts
-     * await kit.invitations.revoke({ actorId, invitationId })
+     * await kit.invitations.revoke({ actorId, invitationId, scope })
      * ```
      *
      * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
