@@ -153,10 +153,13 @@ test.group('passwordReset.reset', (group) => {
   })
 
   test('two independent reset transactions allow only one use', async ({ assert }) => {
-    const { account, token } = await issue()
+    const { account, token, user } = await issue()
+    const originalPassword = user.password
+    const firstPassword = 'first-password'
+    const secondPassword = 'second-password'
     const results = await Promise.allSettled([
-      account.passwordReset.reset({ token, password: 'first-password' }),
-      account.passwordReset.reset({ token, password: 'second-password' }),
+      account.passwordReset.reset({ token, password: firstPassword }),
+      account.passwordReset.reset({ token, password: secondPassword }),
     ])
     assert.lengthOf(
       results.filter((result) => result.status === 'fulfilled'),
@@ -164,6 +167,15 @@ test.group('passwordReset.reset', (group) => {
     )
     const rejected = results.find((result) => result.status === 'rejected') as PromiseRejectedResult
     assert.instanceOf(rejected.reason, E_ACCOUNT_KIT_INVALID_TOKEN)
+    assert.equal(rejected.reason.code, 'E_ACCOUNT_KIT_INVALID_TOKEN')
+    assert.equal(rejected.reason.status, 400)
+    assert.lengthOf(await kit.db.from('password_reset_tokens'), 0)
+    const stored = await kit.db.from('users').where('id', user.id).first()
+    assert.notEqual(stored.password, originalPassword)
+    assert.isTrue(
+      (await kit.hash.verify(stored.password, firstPassword)) ||
+        (await kit.hash.verify(stored.password, secondPassword))
+    )
   })
 
   test('adapter failure rolls back token consumption and password change', async ({ assert }) => {
