@@ -219,38 +219,53 @@ test.group('accountKitSessionGuard', (group) => {
   }) => {
     const seed = 0x5eed_2026
     let state = seed
-    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0
-    const operations =
-      state % 2 === 0 ? ['password-change', 'revoke-all'] : ['revoke-all', 'password-change']
-    const { user, session } = await signedIn()
+    const user = await insertUser(kit)
     const account = await kit.app.container.make('account_kit.manager')
-    const original = await kit.db.from('users').where('id', user.id).first()
+    let password = 'password123'
+    const sessions: Record<string, unknown>[] = []
+    const transitions = new Set<string>()
+    for (let step = 0; step < 6; step++) {
+      const current = await provider.findById(user.id)
+      if (!current) throw new Error('Missing test account')
+      const { guard } = await request({})
+      const { session } = await guard.authenticateAsClient(current.getOriginal())
+      const live = await request(session!)
+      await live.auth.authenticateUsing(['web'])
+      assert.equal(live.auth.user?.id, user.id)
+      sessions.push(session!)
+      const rows = () => kit.db.from('account_sessions').where('user_id', user.id)
+      assert.lengthOf(await rows(), 1)
 
-    for (const operation of operations) {
-      if (operation === 'password-change') {
+      state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0
+      if (state >>> 31) {
+        const newPassword = `changedPassword123-${step}`
         await account.emailPasswordManagement.changePassword({
           actorId: user.id,
-          currentPassword: 'password123',
-          newPassword: 'changedPassword123',
+          currentPassword: password,
+          newPassword,
         })
+        password = newPassword
+        transitions.add('password-change')
       } else {
         await account.authentication.sessions.revokeAllForUser({ userId: user.id })
+        transitions.add('revoke-all')
       }
-
-      const stale = await request(session)
-      await assert.rejects(
-        () => stale.auth.authenticateUsing(['web']),
-        errors.E_UNAUTHORIZED_ACCESS
-      )
-      assert.lengthOf(await kit.db.from('account_sessions').where('user_id', user.id), 0)
+      const message = `seed ${seed}, step ${step}`
+      for (const previous of sessions) {
+        const stale = await request(previous)
+        const error = await stale.auth.authenticateUsing(['web']).catch((caught) => caught)
+        assert.instanceOf(error, errors.E_UNAUTHORIZED_ACCESS, message)
+        assert.equal(error.status, 401, message)
+        assert.equal(error.code, 'E_UNAUTHORIZED_ACCESS', message)
+      }
+      assert.lengthOf(await rows(), 0, message)
+      const stored = await kit.db.from('users').where('id', user.id).first()
+      assert.isTrue(await kit.hash.verify(stored.password, password), message)
     }
-
-    const stored = await kit.db.from('users').where('id', user.id).first()
-    assert.notEqual(stored.password, original.password, `seed ${seed}: password changed`)
-    assert.isTrue(await kit.hash.verify(stored.password, 'changedPassword123'))
+    assert.sameMembers([...transitions], ['password-change', 'revoke-all'])
   })
 
-  test('credential changes and sign-out wait for an in-flight authenticated read')
+  test('{$self} waits for an in-flight authenticated read')
     .with(['password-change', 'revoke-all'] as const)
     .run(async ({ assert }, operation) => {
       const { user, session } = await signedIn()
@@ -269,8 +284,12 @@ test.group('accountKitSessionGuard', (group) => {
         return pending
       })
       const authenticated = auth.operation
+      let writing: Promise<unknown> | undefined
       try {
-        await entered.promise
+        await Promise.race([
+          entered.promise,
+          authenticated.then(() => assert.fail('Authentication bypassed the access check')),
+        ])
         const mutation = startWithBackendId<unknown>(kit, () =>
           operation === 'password-change'
             ? account.emailPasswordManagement.changePassword({
@@ -280,17 +299,19 @@ test.group('accountKitSessionGuard', (group) => {
               })
             : account.authentication.sessions.revokeAllForUser({ userId: user.id })
         )
+        writing = mutation.operation
         const [authBackendId, mutationBackendId] = await Promise.all([
           auth.backendId,
           mutation.backendId,
         ])
         await waitForDatabaseLockWait(kit, assert, mutationBackendId, authBackendId, 'users')
         release.resolve()
-        await Promise.all([authenticated, mutation.operation])
+        const [pending] = await Promise.all([authenticated, writing])
+        assert.equal(pending.auth.user?.id, user.id)
       } finally {
         release.resolve()
         checkAccess = undefined
-        await authenticated.catch(() => {})
+        await Promise.allSettled([authenticated, writing])
       }
 
       const stale = await request(session)

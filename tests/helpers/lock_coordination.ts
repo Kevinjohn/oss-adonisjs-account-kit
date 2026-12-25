@@ -243,3 +243,42 @@ export function createBarrier(label: string) {
     },
   }
 }
+
+/** Queue both attempts behind a held token on PostgreSQL, or release them together on SQLite. */
+export async function raceTokenUses<T>(
+  kit: TestApp,
+  assert: { isAtLeast(actual: number, expected: number): void },
+  table: 'account_invitations' | 'login_link_tokens' | 'password_reset_tokens',
+  attempts: [() => Promise<T>, () => Promise<T>]
+) {
+  if (testEngine !== 'pg') {
+    const start = createBarrier('token consumption')
+    const operations = attempts.map(async (attempt) => {
+      await start.promise
+      return attempt()
+    })
+    start.signal()
+    return Promise.allSettled(operations)
+  }
+
+  const holder = await kit.db.transaction()
+  const operations: Promise<T>[] = []
+  let outcomes: Promise<PromiseSettledResult<T>[]> | undefined
+  try {
+    const backend = await holder.rawQuery('select pg_backend_pid() as id')
+    let blocker = String(backend.rows[0].id)
+    await holder.from(table).forUpdate()
+    for (const attempt of attempts) {
+      const tracked = startWithBackendId(kit, attempt)
+      operations.push(tracked.operation)
+      const id = await tracked.backendId
+      await waitForDatabaseLockWait(kit, assert, id, blocker, table)
+      blocker = id
+    }
+    outcomes = Promise.allSettled(operations)
+  } finally {
+    await holder.rollback()
+    if (!outcomes) await Promise.allSettled(operations)
+  }
+  return outcomes
+}
