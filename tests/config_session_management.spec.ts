@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from '../src/errors.ts'
 import { resolveConfig as defineConfig } from '../src/config.ts'
 import type { AccountKitConfig } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
@@ -46,7 +47,10 @@ test.group('session management config', (group) => {
         () => defineConfig(base({ sessionManagement: { idleExpiry } })),
         /idleExpiry must be longer than 5 minutes/
       )
-    assert.throws(() => defineConfig(base({ sessionManagement: { idleExpiry: 'soon' } })))
+    assert.throws(
+      () => defineConfig(base({ sessionManagement: { idleExpiry: 'soon' } })),
+      E_ACCOUNT_KIT_INVALID_CONFIGURATION
+    )
     assert.throws(
       () => defineConfig(base({ sessionManagement: [] as never })),
       /sessionManagement must be an object/

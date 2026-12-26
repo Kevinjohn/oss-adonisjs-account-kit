@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from '@japa/runner'
+import { RuntimeException } from '@adonisjs/core/exceptions'
 import { MigrationRunner } from '@adonisjs/lucid/migration'
 import { BaseModel, beforeCreate, column } from '@adonisjs/lucid/orm'
 import type { DateTime } from 'luxon'
@@ -209,7 +210,11 @@ test('migration schema rejects invalid table identifiers and unsupported ID type
   assert,
 }) => {
   for (const invalidTable of ['', '1users', 'app.users', 'users;drop table users']) {
-    assert.throws(() => migrationTemplateData(invalidTable))
+    assert.throws(() => migrationTemplateData(invalidTable), RuntimeException, /users-table/)
   }
-  assert.throws(() => migrationTemplateData('users', 'bigint' as UserIdType))
+  assert.throws(
+    () => migrationTemplateData('users', 'bigint' as UserIdType),
+    RuntimeException,
+    /user-id-type/
+  )
 })

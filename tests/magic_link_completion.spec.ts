@@ -9,6 +9,7 @@ import { deriveClientChallenge } from '../src/magic_link.ts'
 import type { AccountKitConfig, UserId } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { insertUser, makeService, makeUsersAdapter, tokenFrom } from './helpers/fakes.ts'
+import { raceTokenUses } from './helpers/lock_coordination.ts'
 import { dbTime } from './helpers/db_time.ts'
 
 const verifier = 'v'.repeat(43)
@@ -270,17 +271,20 @@ test.group('magicLink.complete', (group) => {
   })
 
   test('two concurrent completions sign in once', async ({ assert }) => {
-    const { account, token } = await issue()
-    const results = await Promise.allSettled([
-      account.magicLink.complete({ token, verifier }, sessionGuard()),
-      account.magicLink.complete({ token, verifier }, sessionGuard()),
-    ])
+    const { account, token, user } = await issue()
+    const events: unknown[] = []
+    const complete = () => account.magicLink.complete({ token, verifier }, sessionGuard(events))
+    const results = await raceTokenUses(kit, assert, 'login_link_tokens', [complete, complete])
     assert.lengthOf(
       results.filter((result) => result.status === 'fulfilled'),
       1
     )
-    const rejected = results.find((result) => result.status === 'rejected') as PromiseRejectedResult
+    const rejected = results.find((result) => result.status === 'rejected')!
     assert.instanceOf(rejected.reason, E_ACCOUNT_KIT_INVALID_TOKEN)
+    assert.equal(rejected.reason.code, 'E_ACCOUNT_KIT_INVALID_TOKEN')
+    assert.equal(rejected.reason.status, 400)
+    assert.deepEqual(events, [['establish', user.id, null]])
+    assert.lengthOf(await kit.db.from('login_link_tokens'), 0)
   })
 
   test('access-token guards receive the configured abilities and lifetime', async ({ assert }) => {

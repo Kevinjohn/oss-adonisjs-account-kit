@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from '../src/errors.ts'
 import { resolveConfig as defineConfig } from '../src/config.ts'
 import { useTestApp } from './helpers/app.ts'
 import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
@@ -22,7 +23,10 @@ test.group('password policy configuration', (group) => {
       { minScore: 5 as never },
       { symbols: 'yes' as never },
     ]) {
-      assert.throws(() => defineConfig(makeConfig({ users, passwordPolicy })))
+      assert.throws(
+        () => defineConfig(makeConfig({ users, passwordPolicy })),
+        E_ACCOUNT_KIT_INVALID_CONFIGURATION
+      )
     }
   })
   test('validates screening options and freezes independent configuration copies', ({ assert }) => {

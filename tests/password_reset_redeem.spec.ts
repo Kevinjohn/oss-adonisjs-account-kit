@@ -22,6 +22,7 @@ import {
 } from './helpers/fakes.ts'
 import { resetSchema } from './helpers/schema.ts'
 import { locksRows } from './helpers/dialect.ts'
+import { raceTokenUses } from './helpers/lock_coordination.ts'
 import { dbTime } from './helpers/db_time.ts'
 test.group('passwordReset.reset', (group) => {
   const kit = useTestApp(group)
@@ -153,17 +154,24 @@ test.group('passwordReset.reset', (group) => {
   })
 
   test('two independent reset transactions allow only one use', async ({ assert }) => {
-    const { account, token } = await issue()
-    const results = await Promise.allSettled([
-      account.passwordReset.reset({ token, password: 'first-password' }),
-      account.passwordReset.reset({ token, password: 'second-password' }),
+    const { account, token, user } = await issue()
+    const originalPassword = user.password
+    const passwords = ['first-password', 'second-password']
+    const results = await raceTokenUses(kit, assert, 'password_reset_tokens', [
+      () => account.passwordReset.reset({ token, password: passwords[0] }),
+      () => account.passwordReset.reset({ token, password: passwords[1] }),
     ])
-    assert.lengthOf(
-      results.filter((result) => result.status === 'fulfilled'),
-      1
-    )
-    const rejected = results.find((result) => result.status === 'rejected') as PromiseRejectedResult
+    const winner = results.findIndex((result) => result.status === 'fulfilled')
+    assert.isAtLeast(winner, 0)
+    const rejected = results[1 - winner]
+    if (rejected.status !== 'rejected') throw new Error('Both password reset attempts succeeded')
     assert.instanceOf(rejected.reason, E_ACCOUNT_KIT_INVALID_TOKEN)
+    assert.equal(rejected.reason.code, 'E_ACCOUNT_KIT_INVALID_TOKEN')
+    assert.equal(rejected.reason.status, 400)
+    assert.lengthOf(await kit.db.from('password_reset_tokens'), 0)
+    const stored = await kit.db.from('users').where('id', user.id).first()
+    assert.notEqual(stored.password, originalPassword)
+    assert.isTrue(await kit.hash.verify(stored.password, passwords[winner]))
   })
 
   test('adapter failure rolls back token consumption and password change', async ({ assert }) => {

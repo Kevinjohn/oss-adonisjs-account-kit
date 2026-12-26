@@ -42,8 +42,11 @@ test.group('managed OpenAPI document', () => {
     const broken = structuredClone(document) as any
     delete broken.paths['/api/v1/auth/login'].post.responses[200].description
     assert.isNotEmpty(documentErrors(broken))
-    assert.throws(() => compileEmbedded(document, { type: 'not-a-type' }))
-    assert.throws(() => compileEmbedded(document, { $ref: '#/components/schemas/Missing' }))
+    assert.throws(() => compileEmbedded(document, { type: 'not-a-type' }), /schema is invalid/)
+    assert.throws(
+      () => compileEmbedded(document, { $ref: '#/components/schemas/Missing' }),
+      /can't resolve reference oas#\/components\/schemas\/Missing/
+    )
   })
 
   test('every managed endpoint has schemas and a unique operation', ({ assert }) => {

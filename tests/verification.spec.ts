@@ -4,6 +4,7 @@ import { resolveConfig as defineConfig } from '../src/config.ts'
 import {
   E_ACCOUNT_KIT_DELIVERY,
   E_ACCOUNT_KIT_INVALID_INPUT,
+  E_ACCOUNT_KIT_UNVERIFIED_EMAIL,
   E_ACCOUNT_KIT_INVALID_TOKEN,
   E_ACCOUNT_KIT_POST_COMMIT,
   E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED,
@@ -794,8 +795,9 @@ test.group('emailVerification.complete (confirm-only mode)', (group) => {
       .where('hash', tokenHash)
       .firstOrFail()
 
-    await assert.rejects(() =>
-      account.authentication.requireActive({ userId: registered.id, tokenId })
+    await assert.rejects(
+      () => account.authentication.requireActive({ userId: registered.id, tokenId }),
+      E_ACCOUNT_KIT_UNVERIFIED_EMAIL
     )
 
     assert.equal(await account.emailVerification.complete({ token: verificationToken }), 'verified')

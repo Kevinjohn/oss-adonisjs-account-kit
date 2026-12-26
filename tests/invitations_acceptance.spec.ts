@@ -13,6 +13,7 @@ import { invitationHelpers } from './helpers/invitations.ts'
 import { allowAll, makeUsersAdapter } from './helpers/fakes.ts'
 import {
   createBarrier,
+  raceTokenUses,
   startWithBackendId,
   waitForDatabaseLockWait,
 } from './helpers/lock_coordination.ts'
@@ -383,18 +384,21 @@ test.group('invitations.accept', (group) => {
     const actor = await createActor()
     const { account, recorder } = service()
     const { invitation, token } = await issue(account, recorder, actor.id)
-    const results = await Promise.allSettled([
-      account.invitations.accept({ token, password: 'newPassword123' }),
-      account.invitations.accept({ token, password: 'anotherPassword123' }),
+    const passwords = ['newPassword123', 'anotherPassword123']
+    const results = await raceTokenUses(kit, assert, 'account_invitations', [
+      () => account.invitations.accept({ token, password: passwords[0] }),
+      () => account.invitations.accept({ token, password: passwords[1] }),
     ])
-    assert.lengthOf(
-      results.filter((item) => item.status === 'fulfilled'),
-      1
-    )
-    const rejected = results.filter((item) => item.status === 'rejected') as PromiseRejectedResult[]
-    assert.lengthOf(rejected, 1)
-    assert.instanceOf(rejected[0].reason, E_ACCOUNT_KIT_INVALID_TOKEN)
-    assert.lengthOf(await kit.db.from('users').where('email', invitation.email), 1)
+    const winner = results.findIndex((result) => result.status === 'fulfilled')
+    assert.isAtLeast(winner, 0)
+    const rejected = results[1 - winner]
+    if (rejected.status !== 'rejected') throw new Error('Both invitation attempts succeeded')
+    assert.instanceOf(rejected.reason, E_ACCOUNT_KIT_INVALID_TOKEN)
+    assert.equal(rejected.reason.code, 'E_ACCOUNT_KIT_INVALID_TOKEN')
+    assert.equal(rejected.reason.status, 400)
+    const users = await kit.db.from('users').where('email', invitation.email)
+    assert.lengthOf(users, 1)
+    assert.isTrue(await kit.hash.verify(users[0].password, passwords[winner]))
     assert.lengthOf(await kit.db.from('account_invitations').where('id', invitation.id), 0)
   })
 
