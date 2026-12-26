@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.18.0 - 2026-12-26
+
+### Added
+
 - Return `scope` from `invitations.inspect` (and the managed `auth.invitation.inspect` endpoint
   and OpenAPI schema) alongside `email` and `role`.
 - Accept optional `scope?: string | null` on `invitations.resend` and `invitations.revoke` to
