@@ -70,7 +70,7 @@ test.group('invitations.list and inspect', (group) => {
     )
   })
 
-  test('inspect reveals only the live email and role without consuming the token', async ({
+  test('inspect reveals only the live email, role and scope without consuming the token', async ({
     assert,
   }) => {
     const actor = await createActor()

@@ -21,7 +21,7 @@ As an invited person, I want to redeem the invitation sent to my address so that
 
 ```mermaid
 flowchart TD
- A["Open invitation and optionally preview email and role"] --> B{"Does the link pass the preview?"}
+ A["Open invitation and optionally preview email, role and scope"] --> B{"Does the link pass the preview?"}
  B -->|No| C["Show unavailable invitation; ask for a fresh link"]
  B -->|Yes or preview skipped| D["Submit token, password and allowed fields"]
  D --> E{"Is invitation live and password/fields valid?"}
