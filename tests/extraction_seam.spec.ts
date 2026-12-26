@@ -123,10 +123,11 @@ test.group('Account Kit extension seam', (group) => {
     )
     assert.equal(hookCalls, 0)
     assert.lengthOf(recorder.calls, 0)
-    for (const { url } of [unscoped, scoped])
+    for (const { url, invitation } of [unscoped, scoped])
       assert.deepEqual(await account.invitations.inspect({ token: tokenFrom(url) }), {
         email: input.email,
         role: input.role,
+        scope: invitation.scope,
       })
   })
 
@@ -171,6 +172,7 @@ test.group('Account Kit extension seam', (group) => {
     assert.deepEqual(await account.invitations.inspect({ token: tokenFrom(previous.url) }), {
       email: input.email,
       role: input.role,
+      scope: null,
     })
     const unchanged = await account.users.findById(user.id)
     assert.isNull(unchanged?.unverifiedEmail)

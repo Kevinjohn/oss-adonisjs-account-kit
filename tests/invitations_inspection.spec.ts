@@ -70,7 +70,7 @@ test.group('invitations.list and inspect', (group) => {
     )
   })
 
-  test('inspect reveals only the live email and role without consuming the token', async ({
+  test('inspect reveals only the live email, role and scope without consuming the token', async ({
     assert,
   }) => {
     const actor = await createActor()
@@ -81,7 +81,7 @@ test.group('invitations.list and inspect', (group) => {
       role: 'admin',
     })
     const raw = tokenFrom(recorder.calls[0].args[1])
-    const expected = { email: 'person@example.test', role: 'admin' }
+    const expected = { email: 'person@example.test', role: 'admin', scope: null }
     assert.deepEqual(await account.invitations.inspect({ token: raw }), expected)
     assert.deepEqual(await account.invitations.inspect({ token: raw }), expected)
     const row = await kit.db.from('account_invitations').where('token_hash', hashToken(raw)).first()

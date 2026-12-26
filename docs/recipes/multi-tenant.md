@@ -71,11 +71,18 @@ onInvitationAccepted: async (user, invitation, trx) => {
 ```
 
 The managed `POST /api/v1/account/invitations` takes `{ email, role, scope }`; `invite` checks the
-target workspace before creation and again inside the transaction. Managed resend and revoke
-check `manageInvitation` against the stored scope. `listInvitations` denies a request without a
-scope, so `GET /api/v1/account/invitations?scope=1` returns one workspace's pending invitations
-and an unscoped list is refused. Acceptance applies the stored scope and role without rechecking
-the inviter's current authority; if that authority changes, revoke the outstanding invitation.
+target workspace before creation and again inside the transaction. `invitations.inspect` returns
+`{ email, role, scope }` for the presented invitation token so an acceptance page can show the
+target workspace before the person sets a password (do not put secrets in `scope`, since an
+unauthenticated token holder can inspect it, and note that acceptance still consumes every other
+live invitation for the same address across scopes). Managed resend and revoke check
+`manageInvitation` against the stored scope; direct callers can also pass `scope` to
+`invitations.resend` and `invitations.revoke` to refuse a cross-scope ID as
+`E_ACCOUNT_KIT_INVITATION_NOT_FOUND` before running `manageInvitation`. `listInvitations` denies a
+request without a scope, so `GET /api/v1/account/invitations?scope=1` returns one workspace's
+pending invitations and an unscoped list is refused. Acceptance applies the stored scope and role
+without rechecking the inviter's current authority; if that authority changes, revoke the
+outstanding invitation.
 
 One address can hold one pending invitation per workspace. When the person accepts any of them,
 every pending invitation for the address is applied in the same transaction, in ascending `scope`

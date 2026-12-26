@@ -11,7 +11,7 @@ As an authorised inviter, I want to issue a fresh invitation delivery for an eli
 
 ## Acceptance criteria
 
-- **Inputs and result:** `invitations.resend({ actorId, invitationId })` returns the refreshed invitation. `authorize.manageInvitation` and `authorize.invite` for its role must allow the action; the service rotates the link and follows configured limits.
+- **Inputs and result:** `invitations.resend({ actorId, invitationId, scope? })` returns the refreshed invitation. When `scope` is supplied (`null` for unscoped), the invitation must match that exact scope or the call fails with `E_ACCOUNT_KIT_INVITATION_NOT_FOUND` before running `authorize.manageInvitation` or spending resend budgets. `authorize.manageInvitation` and `authorize.invite` for its role must allow the action; the service rotates the link and follows configured limits.
 
 - The positive invitation ID must identify an unexpired row; an expired or missing row is refused as not found. The service checks `manageInvitation(actor, invitation, { trx })` and `invite(actor, role, { scope, trx })` and confirms that the recipient remains unregistered before spending resend budgets, then rechecks these conditions before rotating the link. Once rotated, the old link is invalid even if delivery fails. Managed success returns 200 with `{ id }`.
 - If the managed write recognises a committed follow-up failure, it returns 202 with `{ committed: true }`.

@@ -2,7 +2,7 @@ import { DateTime } from 'luxon'
 import { readIsoTimestamp, sqlTimestamp } from './timestamps.ts'
 import { randomUUID } from 'node:crypto'
 import { countDeletedRowsFromResult } from './consume_rows.ts'
-import { lockRow, lockUser, transaction } from './db.ts'
+import { lockUser, transaction } from './db.ts'
 import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } from './effects.ts'
 import {
   E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED,
@@ -40,21 +40,27 @@ async function lockManagedInvitation(
   config: ResolvedConfig,
   trx: Trx,
   actorId: AccountUser['id'],
-  invitationId: number
+  invitationId: number,
+  scope?: string | null
 ): Promise<{ actor: AccountUser; invitation: Invitation }> {
   await lockUser(trx, config, actorId)
   const actor = await requireUser(config, actorId, trx)
-  // Sample the clock after acquiring the row lock.
-  await lockRow(trx, 'account_invitations', invitationId)
-  const row = await trx
+  // Lock only a row matching the expected scope (when given) before sampling the clock.
+  const lockQuery = trx.from('account_invitations').select('id').where('id', invitationId)
+  if (scope !== undefined) lockQuery.where('scope', encodeScopeColumn(scope))
+  await lockQuery.forUpdate().first()
+  const query = trx
     .from('account_invitations')
     .where('id', invitationId)
     .where('expires_at', '>', sqlTimestamp(trx, DateTime.utc()))
-    .forUpdate()
-    .first()
+  if (scope !== undefined) query.where('scope', encodeScopeColumn(scope))
+  const row = await query.forUpdate().first()
   if (!row) throw new E_ACCOUNT_KIT_INVITATION_NOT_FOUND()
   const invitation = toInvitation(row)
-  if ((await config.authorize.manageInvitation(actor, invitation, { trx })) !== true)
+  // Exact code-unit check protects against case-insensitive or space-padding DB collations.
+  if (scope !== undefined && invitation.scope !== scope)
+    throw new E_ACCOUNT_KIT_INVITATION_NOT_FOUND()
+  if ((await config.authorize.manageInvitation(actor, { ...invitation }, { trx })) !== true)
     throw new E_ACCOUNT_KIT_INVITATION_MANAGEMENT_DENIED()
   return { actor, invitation }
 }
@@ -64,13 +70,15 @@ async function lockResendable(
   config: ResolvedConfig,
   trx: Trx,
   actorId: AccountUser['id'],
-  invitationId: number
+  invitationId: number,
+  scope?: string | null
 ): Promise<Invitation> {
   const { actor, invitation: current } = await lockManagedInvitation(
     config,
     trx,
     actorId,
-    invitationId
+    invitationId,
+    scope
   )
   if ((await config.authorize.invite(actor, current.role, { trx, scope: current.scope })) !== true)
     throw new E_ACCOUNT_KIT_INVITATION_MANAGEMENT_DENIED()
@@ -85,18 +93,20 @@ export async function resendInvitation(
   deps: ServiceDependencies,
   input: InvitationsResendInput
 ): Promise<Invitation> {
-  requireInvitationId(input.invitationId)
-  await requireUser(deps.config, input.actorId)
+  const { actorId, invitationId } = input
+  requireInvitationId(invitationId)
+  const scope = input.scope === undefined ? undefined : normalizeScope(input.scope)
+  await requireUser(deps.config, actorId)
   const token = generateToken(deps.config.tokenSecretLength)
   const operationId = randomUUID()
   // Both permission reads receive a transaction. The first commits before the limiter touches its
   // store; the second protects the row through rotation and catches intervening permission changes.
   const preflight = await transaction(deps.db, (trx) =>
-    lockResendable(deps.config, trx, input.actorId, input.invitationId)
+    lockResendable(deps.config, trx, actorId, invitationId, scope)
   )
   await deps.throttler.consume(
     'invitation:resend:actor',
-    String(input.actorId),
+    String(actorId),
     deps.config.invitationThrottle.resendActor
   )
   await deps.throttler.consume(
@@ -106,22 +116,27 @@ export async function resendInvitation(
   )
   const { value: invitation, fault } = await settleCommitted(
     transaction(deps.db, async (trx) => {
-      const current = await lockResendable(deps.config, trx, input.actorId, input.invitationId)
+      const current = await lockResendable(deps.config, trx, actorId, invitationId, scope)
       const now = DateTime.utc()
-      const changed = await trx
+      const update = trx
         .from('account_invitations')
         .where('id', current.id)
         .where('expires_at', '>', sqlTimestamp(trx, now))
-        .update({
-          token_hash: hashToken(token),
-          expires_at: sqlTimestamp(trx, expiresAt(now, deps.config.expiresIn.invitation)),
-          updated_at: sqlTimestamp(trx, now),
-        })
+      if (scope !== undefined) update.where('scope', encodeScopeColumn(scope))
+      const changed = await update.update({
+        token_hash: hashToken(token),
+        expires_at: sqlTimestamp(trx, expiresAt(now, deps.config.expiresIn.invitation)),
+        updated_at: sqlTimestamp(trx, now),
+      })
       if (countDeletedRowsFromResult(changed) !== 1) throw new E_ACCOUNT_KIT_INVITATION_NOT_FOUND()
-      // Re-read rather than use RETURNING, which MySQL lacks.
-      const updated = await trx.from('account_invitations').where('id', input.invitationId).first()
+      // Re-read the locked row rather than use RETURNING, which MySQL lacks.
+      const reload = trx.from('account_invitations').where('id', current.id)
+      if (scope !== undefined) reload.where('scope', encodeScopeColumn(scope))
+      const updated = await reload.first()
       if (!updated) throw new E_ACCOUNT_KIT_INVITATION_NOT_FOUND()
-      return toInvitation(updated)
+      const reloaded = toInvitation(updated)
+      if (reloaded.scope !== current.scope) throw new E_ACCOUNT_KIT_INVITATION_NOT_FOUND()
+      return reloaded
     })
   )
 
@@ -147,25 +162,35 @@ export async function revokeInvitation(
   deps: Pick<ServiceDependencies, 'config' | 'db'>,
   input: InvitationsRevokeInput
 ): Promise<void> {
-  requireInvitationId(input.invitationId)
-  await requireUser(deps.config, input.actorId)
+  const { actorId, invitationId } = input
+  requireInvitationId(invitationId)
+  const scope = input.scope === undefined ? undefined : normalizeScope(input.scope)
+  await requireUser(deps.config, actorId)
   const operationId = randomUUID()
-  const { fault } = await settleCommitted(
+  const { value: revokedId, fault } = await settleCommitted(
     transaction(deps.db, async (trx) => {
-      await lockManagedInvitation(deps.config, trx, input.actorId, input.invitationId)
-      const deleted = await trx
+      const { invitation } = await lockManagedInvitation(
+        deps.config,
+        trx,
+        actorId,
+        invitationId,
+        scope
+      )
+      const remove = trx
         .from('account_invitations')
-        .where('id', input.invitationId)
+        .where('id', invitation.id)
         .where('expires_at', '>', sqlTimestamp(trx, DateTime.utc()))
-        .delete()
+      if (scope !== undefined) remove.where('scope', encodeScopeColumn(scope))
+      const deleted = await remove.delete()
       if (countDeletedRowsFromResult(deleted) !== 1) throw new E_ACCOUNT_KIT_INVITATION_NOT_FOUND()
+      return invitation.id
     })
   )
   await finishCommitted(fault, 'Invitation revoked but follow-ups failed', () =>
     postCommit('Invitation follow-up failed', [
       createLifecycleEffect(deps.config, {
         type: 'invitation.revoked',
-        invitationId: input.invitationId,
+        invitationId: revokedId,
         operationId,
       }),
     ])

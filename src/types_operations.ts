@@ -211,6 +211,8 @@ export interface InvitationsResendInput {
   actorId: UserId
   /** The invitation to resend. */
   invitationId: number
+  /** Require the invitation to belong to this scope (`null` for unscoped); omit to match any scope. */
+  scope?: string | null
 }
 
 /** Input for `invitations.revoke`. */
@@ -219,6 +221,8 @@ export interface InvitationsRevokeInput {
   actorId: UserId
   /** The invitation to revoke. */
   invitationId: number
+  /** Require the invitation to belong to this scope (`null` for unscoped); omit to match any scope. */
+  scope?: string | null
 }
 
 /**

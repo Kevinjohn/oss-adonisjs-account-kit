@@ -2,7 +2,11 @@ import { RequestValidator } from '@adonisjs/core/http'
 import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import { transaction } from '../src/db.ts'
-import { E_ACCOUNT_KIT_INVALID_INPUT, E_ACCOUNT_KIT_INVITATION_PENDING } from '../src/errors.ts'
+import {
+  E_ACCOUNT_KIT_INVALID_INPUT,
+  E_ACCOUNT_KIT_INVITATION_NOT_FOUND,
+  E_ACCOUNT_KIT_INVITATION_PENDING,
+} from '../src/errors.ts'
 import { matchInvitation } from '../src/invitation_match.ts'
 import { ManagedRoutes } from '../src/http/route_registration.ts'
 import type { AccountKitConfig, AuthorizationContext, LifecycleNotification } from '../src/types.ts'
@@ -92,9 +96,9 @@ test.group('invitation scope', (group) => {
     assert.lengthOf(await kit.db.from('account_invitations').where('email', email), 3)
   })
 
-  test('rejects a malformed scope on send and list', async ({ assert }) => {
+  test('rejects a malformed scope on send, list, resend and revoke', async ({ assert }) => {
     const actor = await insertUser(kit, { email: 'actor@example.test' })
-    const { account } = setup()
+    const { account, managed } = setup()
     for (const scope of ['', 'x'.repeat(256), 7 as unknown as string]) {
       await assert.rejects(
         () => account.invitations.send({ actorId: actor.id, email, role: 'member', scope }),
@@ -104,7 +108,16 @@ test.group('invitation scope', (group) => {
         () => account.invitations.list({ actorId: actor.id, scope }),
         E_ACCOUNT_KIT_INVALID_INPUT
       )
+      await assert.rejects(
+        () => account.invitations.resend({ actorId: actor.id, invitationId: 1, scope }),
+        E_ACCOUNT_KIT_INVALID_INPUT
+      )
+      await assert.rejects(
+        () => account.invitations.revoke({ actorId: actor.id, invitationId: 1, scope }),
+        E_ACCOUNT_KIT_INVALID_INPUT
+      )
     }
+    assert.isEmpty(managed)
     assert.lengthOf(await kit.db.from('account_invitations'), 0)
   })
 
@@ -333,6 +346,7 @@ test.group('invitation scope', (group) => {
       const validator = new RequestValidator(ctx)
       Object.assign(request, {
         csrfToken: 'proof',
+        ip: () => '127.0.0.1',
         validateUsing: validator.validateUsing.bind(validator),
       })
       return routes.get(`${method} /api/v1/account/invitations`)!(ctx) as Promise<{
@@ -405,6 +419,233 @@ test.group('invitation scope', (group) => {
     assert.deepEqual(lists, [{}, { scope: maxScope }, {}])
     assert.lengthOf(invites, 8)
     assert.lengthOf(await kit.db.from('account_invitations'), 4)
+  })
+
+  test('resend and revoke enforce an explicit scope before management authorization', async ({
+    assert,
+  }) => {
+    const actor = await insertUser(kit, { email: 'actor@example.test' })
+    const { account, recorder, managed } = setup()
+    const scoped = await account.invitations.send({
+      actorId: actor.id,
+      email,
+      role: 'member',
+      scope: 'team-a',
+    })
+    const scopedToken = tokenFrom(recorder.calls.at(-1)!.args[1])
+    const unscoped = await account.invitations.send({
+      actorId: actor.id,
+      email,
+      role: 'guest',
+    })
+    const unscopedToken = tokenFrom(recorder.calls.at(-1)!.args[1])
+
+    assert.deepEqual(await account.invitations.inspect({ token: scopedToken }), {
+      email,
+      role: 'member',
+      scope: 'team-a',
+    })
+    assert.deepEqual(await account.invitations.inspect({ token: unscopedToken }), {
+      email,
+      role: 'guest',
+      scope: null,
+    })
+
+    // Cross-scope and null/non-null mismatches fail as not found before running manageInvitation.
+    for (const [invitationId, wrongScope] of [
+      [scoped.id, 'team-b'],
+      [scoped.id, null],
+      [unscoped.id, 'team-a'],
+    ] as const) {
+      await assert.rejects(
+        () => account.invitations.resend({ actorId: actor.id, invitationId, scope: wrongScope }),
+        E_ACCOUNT_KIT_INVITATION_NOT_FOUND
+      )
+      await assert.rejects(
+        () => account.invitations.revoke({ actorId: actor.id, invitationId, scope: wrongScope }),
+        E_ACCOUNT_KIT_INVITATION_NOT_FOUND
+      )
+    }
+    assert.isEmpty(managed)
+    assert.lengthOf(recorder.calls, 2)
+
+    // Matching scopes succeed for both scoped and explicitly unscoped (`null`) invitations.
+    const resentScoped = await account.invitations.resend({
+      actorId: actor.id,
+      invitationId: scoped.id,
+      scope: 'team-a',
+    })
+    assert.equal(resentScoped.scope, 'team-a')
+    const resentUnscoped = await account.invitations.resend({
+      actorId: actor.id,
+      invitationId: unscoped.id,
+      scope: null,
+    })
+    assert.isNull(resentUnscoped.scope)
+    assert.deepEqual(managed, ['team-a', 'team-a', null, null])
+
+    await account.invitations.revoke({
+      actorId: actor.id,
+      invitationId: scoped.id,
+      scope: 'team-a',
+    })
+    await account.invitations.revoke({
+      actorId: actor.id,
+      invitationId: unscoped.id,
+      scope: null,
+    })
+    assert.lengthOf(await kit.db.from('account_invitations'), 0)
+  })
+
+  test('resend and revoke capture immutable identity, resist callback mutation and enforce exact scope equality', async ({
+    assert,
+  }) => {
+    const actor = await insertUser(kit, { email: 'actor@example.test' })
+    let mutateDuringManage: ((invitation: { id: number; scope: string | null }) => void) | null =
+      null
+    const { account, recorder } = setup({
+      invitationThrottle: {
+        resendActor: { requests: 10, duration: '1h' },
+        resendInvitation: { requests: 10, duration: '1h' },
+      },
+      authorize: {
+        invite: async () => true,
+        listInvitations: async () => true,
+        manageInvitation: async (_actor, invitation) => {
+          mutateDuringManage?.(invitation)
+          return true
+        },
+      },
+    })
+
+    const teamA = await account.invitations.send({
+      actorId: actor.id,
+      email: 'alpha@example.test',
+      role: 'member',
+      scope: 'Team-A',
+    })
+    const teamB = await account.invitations.send({
+      actorId: actor.id,
+      email: 'beta@example.test',
+      role: 'member',
+      scope: 'Team-B',
+    })
+    recorder.calls.length = 0
+
+    // Exact code-unit scope match rejects different case even if a DB collation were case-insensitive.
+    await assert.rejects(
+      () =>
+        account.invitations.resend({
+          actorId: actor.id,
+          invitationId: teamA.id,
+          scope: 'team-a',
+        }),
+      E_ACCOUNT_KIT_INVITATION_NOT_FOUND
+    )
+    await assert.rejects(
+      () =>
+        account.invitations.revoke({
+          actorId: actor.id,
+          invitationId: teamA.id,
+          scope: 'team-a',
+        }),
+      E_ACCOUNT_KIT_INVITATION_NOT_FOUND
+    )
+    assert.isEmpty(recorder.calls)
+
+    // Mutating the caller input object and the callback's invitation argument cannot redirect resend.
+    const resendInput = { actorId: actor.id, invitationId: teamA.id, scope: 'Team-A' as string }
+    mutateDuringManage = (view) => {
+      resendInput.invitationId = teamB.id
+      resendInput.scope = 'Team-B'
+      view.id = teamB.id
+      view.scope = 'Team-B'
+    }
+    const resent = await account.invitations.resend(resendInput)
+    assert.equal(resent.id, teamA.id)
+    assert.equal(resent.email, 'alpha@example.test')
+    assert.equal(resent.scope, 'Team-A')
+    assert.lengthOf(recorder.calls, 1)
+    assert.deepInclude(recorder.calls[0].args[0] as object, {
+      id: teamA.id,
+      email: 'alpha@example.test',
+      scope: 'Team-A',
+    })
+
+    // Mutating the caller input object and callback argument cannot redirect revoke either.
+    const revokeInput = { actorId: actor.id, invitationId: teamA.id, scope: 'Team-A' as string }
+    mutateDuringManage = (view) => {
+      revokeInput.invitationId = teamB.id
+      revokeInput.scope = 'Team-B'
+      view.id = teamB.id
+      view.scope = 'Team-B'
+    }
+    await account.invitations.revoke(revokeInput)
+    assert.isNull(await kit.db.from('account_invitations').where('id', teamA.id).first())
+    assert.isNotNull(await kit.db.from('account_invitations').where('id', teamB.id).first())
+  })
+
+  test('managed auth.invitation.inspect returns scope for both scoped and unscoped links', async ({
+    assert,
+  }) => {
+    const actor = await insertUser(kit, { email: 'actor@example.test' })
+    const { account, recorder } = setup({
+      authentication: { strategy: 'session', guard: 'web' },
+    })
+    const { router, routes, context } = fakeManagedHttp()
+    new ManagedRoutes().register(router, {
+      prefix: '/api/v1',
+      kit: async () => account,
+      guard: stubGuard({ current: async () => ({ userId: actor.id, revision: null }) }),
+      enabled: ['invitations'],
+      verificationRequired: false,
+    })
+
+    await account.invitations.send({
+      actorId: actor.id,
+      email: 'scoped-http@example.test',
+      role: 'member',
+      scope: 'workspace-9',
+    })
+    const scopedToken = tokenFrom(recorder.calls.at(-1)!.args[1])
+    await account.invitations.send({
+      actorId: actor.id,
+      email: 'unscoped-http@example.test',
+      role: 'guest',
+    })
+    const unscopedToken = tokenFrom(recorder.calls.at(-1)!.args[1])
+
+    async function inspect(token: string) {
+      const ctx = context()
+      const request = requestWithHeaders()
+      request.updateBody({ token })
+      ctx.request = request
+      const validator = new RequestValidator(ctx)
+      Object.assign(request, {
+        csrfToken: 'proof',
+        ip: () => '127.0.0.1',
+        validateUsing: validator.validateUsing.bind(validator),
+      })
+      return routes.get('POST /api/v1/auth/invitations/inspect')!(ctx) as Promise<{
+        status: number
+        body: { email: string; role: string; scope: string | null }
+      }>
+    }
+
+    const scopedRes = await inspect(scopedToken)
+    assert.equal(scopedRes.status, 200)
+    assert.deepEqual(scopedRes.body, {
+      email: 'scoped-http@example.test',
+      role: 'member',
+      scope: 'workspace-9',
+    })
+    const unscopedRes = await inspect(unscopedToken)
+    assert.equal(unscopedRes.status, 200)
+    assert.deepEqual(unscopedRes.body, {
+      email: 'unscoped-http@example.test',
+      role: 'guest',
+      scope: null,
+    })
   })
 
   test('default policy helpers still allow unscoped use', async ({ assert }) => {

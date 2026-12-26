@@ -44,6 +44,7 @@ test.group('invitation budgets', (group) => {
     assert.deepEqual(await account.invitations.inspect({ token: currentToken }), {
       email: invitation.email,
       role: invitation.role,
+      scope: null,
     })
   })
 

@@ -93,10 +93,12 @@ test.group('operator services', (group) => {
     assert.deepEqual(await account.invitations.inspect({ token: tokenFrom(second.url) }), {
       email: 'boss@example.test',
       role: 'owner',
+      scope: 'team-a',
     })
     assert.deepEqual(await account.invitations.inspect({ token: tokenFrom(otherScope.url) }), {
       email: 'boss@example.test',
       role: 'member',
+      scope: 'team-b',
     })
   })
 
