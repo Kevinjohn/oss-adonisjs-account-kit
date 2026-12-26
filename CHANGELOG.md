@@ -2,11 +2,21 @@
 
 ## Unreleased
 
+## 0.18.0 - 2026-12-26
+
+### Added
+
 - Return `scope` from `invitations.inspect` (and the managed `auth.invitation.inspect` endpoint
   and OpenAPI schema) alongside `email` and `role`.
 - Accept optional `scope?: string | null` on `invitations.resend` and `invitations.revoke` to
   require the invitation to belong to that scope (`E_ACCOUNT_KIT_INVITATION_NOT_FOUND` on mismatch,
   before running `authorize.manageInvitation`).
+
+### Changed
+
+- The `invitations.inspect` result type and the managed `auth.invitation.inspect` response schema now
+  require `scope`. Update test doubles and strict generated clients that expect only `email` and
+  `role`.
 
 ## 0.17.6 - 2026-12-24
 

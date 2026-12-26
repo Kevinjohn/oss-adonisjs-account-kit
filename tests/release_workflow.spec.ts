@@ -40,7 +40,7 @@ test('packaging waits for successful CI and publication waits for packaging', as
     /^ {4}permissions:\n {6}actions: read\n {6}contents: read$/m
   )
   const readiness = all.get('readiness')?.block ?? ''
-  assert.include(readiness, 'release-gate.yml@2df53803378ec415d22928db5cf360eab00bbc29')
+  assert.include(readiness, 'release-gate.yml@41ff40f4479ce7e3ac7b5ace9819a61d3977f08d')
   assert.include(readiness, 'readiness_run: ${{ inputs.readiness_run }}')
   assert.include(readiness, 'readiness_token: ${{ secrets.RELEASE_EVIDENCE_READ }}')
   assert.match(workflow, /^ {6}readiness_run:\n[\s\S]*?^ {8}required: true$/m)

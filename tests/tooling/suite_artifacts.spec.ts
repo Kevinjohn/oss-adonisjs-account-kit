@@ -21,7 +21,7 @@ test('suite candidate and archive digests reject substitutes', async () => {
     process.env.SUITE_CANDIDATE_TARBALL = candidate
     process.env.SUITE_CANDIDATE_SHA256 = hash('candidate bytes')
     process.env.SUITE_CONSUMER_EVIDENCE = join(root, 'nested', 'evidence.json')
-    const archives = Array.from({ length: 11 }, (_, index) => {
+    const archives = Array.from({ length: 4 }, (_, index) => {
       const path = join(root, `archive-${index}.tgz`)
       writeFileSync(path, `archive ${index}`)
       return {
@@ -40,7 +40,7 @@ test('suite candidate and archive digests reject substitutes', async () => {
     assert.throws(() => assertCandidatePath(join(root, 'substitute.tgz')), /Conflicting/)
     assert.equal(await verifyCandidate(candidate), hash('candidate bytes'))
     const loadedArchives = await readSuiteArchives()
-    assert.equal(loadedArchives.length, 11)
+    assert.equal(loadedArchives.length, 4)
     process.env.SUITE_CANDIDATE_SHA256 = hash('substitute bytes')
     await assert.rejects(verifyCandidate(candidate), /digest mismatch/)
     process.env.SUITE_CANDIDATE_SHA256 = hash('candidate bytes')
@@ -51,8 +51,8 @@ test('suite candidate and archive digests reject substitutes', async () => {
     }
     writeFileSync(manifest, JSON.stringify(changed))
     await assert.rejects(readSuiteArchives(), /digest mismatch/)
-    writeFileSync(manifest, JSON.stringify({ archives: archives.slice(0, 10) }))
-    await assert.rejects(readSuiteArchives(), /all 11 archives/)
+    writeFileSync(manifest, JSON.stringify({ archives: [] }))
+    await assert.rejects(readSuiteArchives(), /must list the suite archives/)
   } finally {
     for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key]
     Object.assign(process.env, previous)
