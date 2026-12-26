@@ -67,6 +67,48 @@ test('siteHref maps Markdown links to Astro routes before the static build moves
   )
 })
 
+test('siteHref distinguishes Pages links, repository files and external destinations', async ({
+  assert,
+}) => {
+  const { siteHref } = await import(pathToFileURL(join(repoRoot, 'docs/src/site.mjs')).href)
+  const base = '/oss-adonisjs-account-kit/'
+  const repository = 'https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/main/'
+  const fromGuide = (href: string) => siteHref('guide/setup.md', href)
+  assert.equal(fromGuide('../'), base)
+  assert.equal(fromGuide('../README.md'), base)
+  assert.equal(fromGuide('#before-you-start'), '#before-you-start')
+  assert.equal(fromGuide('https://adonisjs.com/'), 'https://adonisjs.com/')
+  assert.equal(fromGuide('../../README.md'), repository + 'README.md')
+  assert.equal(
+    fromGuide('../maintainers/verification.md#changelog-link-policy'),
+    repository + 'docs/maintainers/verification.md#changelog-link-policy'
+  )
+  assert.equal(fromGuide(base + 'favicon.svg'), base + 'favicon.svg')
+  assert.equal(
+    fromGuide('https://kevinjohn.github.io' + base + 'reference/api/'),
+    base + 'reference/api.html'
+  )
+})
+
+test('canonical URLs distinguish the API index, its index module and ordinary guide pages', async ({
+  assert,
+}) => {
+  const { pageId, publicUrl } = await import(
+    pathToFileURL(join(repoRoot, 'docs/src/site.mjs')).href
+  )
+  const home = 'https://kevinjohn.github.io/oss-adonisjs-account-kit/'
+  assert.equal(publicUrl({ id: '', filePath: 'README.md' }), home)
+  for (const [filePath, expected] of [
+    ['reference/README.md', 'reference/'],
+    ['reference/api/index.md', 'reference/api/'],
+    ['reference/api/index/index.md', 'reference/api/index/'],
+    ['guide/getting-started.md', 'guide/getting-started.html'],
+  ] as const) {
+    assert.equal(publicUrl({ id: pageId(filePath), filePath }), home + expected)
+  }
+  assert.notEqual(pageId('reference/api/index.md'), pageId('reference/api/index/index.md'))
+})
+
 // Packed Markdown and GitHub readers follow absolute links to this repository's main branch.
 test('absolute links to the main branch point at tracked paths', async ({ assert }) => {
   const tracked = trackedPaths()
