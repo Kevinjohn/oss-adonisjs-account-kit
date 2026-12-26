@@ -12,6 +12,12 @@
   require the invitation to belong to that scope (`E_ACCOUNT_KIT_INVITATION_NOT_FOUND` on mismatch,
   before running `authorize.manageInvitation`).
 
+### Changed
+
+- The `invitations.inspect` result type and the managed `auth.invitation.inspect` response schema now
+  require `scope`. Update test doubles and strict generated clients that expect only `email` and
+  `role`.
+
 ## 0.17.6 - 2026-12-24
 
 - Require Node.js 24.11.1 or later.
