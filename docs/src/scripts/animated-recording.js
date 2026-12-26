@@ -11,13 +11,12 @@ class AnimatedRecording extends HTMLElement {
     const button = document.createElement('button')
     button.type = 'button'
     button.textContent = 'Show animation'
-    button.setAttribute('aria-pressed', 'false')
+    let playing = false
 
     button.addEventListener('click', () => {
-      const showingAnimation = button.getAttribute('aria-pressed') !== 'true'
-      image.src = showingAnimation ? animation : still
-      button.textContent = showingAnimation ? 'Hide animation' : 'Show animation'
-      button.setAttribute('aria-pressed', String(showingAnimation))
+      playing = !playing
+      image.src = playing ? animation : still
+      button.textContent = playing ? 'Hide animation' : 'Show animation'
     })
 
     this.querySelector('.recording')?.append(button)
