@@ -148,10 +148,14 @@ With `managedRoutes.register`, add `sessionManagement` to `enabled`:
 
 ## How it works
 
-<AnimatedRecording
-  recording="devices"
-  description="Listing signed-in devices, then signing out every other device"
-/>
+<animated-recording data-animation="../assets/demos/devices.svg">
+  <figure class="recording">
+    <img src="../assets/demos/devices_still.svg" alt="" />
+    <figcaption>
+      <p>Listing signed-in devices, then signing out every other device</p>
+    </figcaption>
+  </figure>
+</animated-recording>
 
 ### Sessions
 

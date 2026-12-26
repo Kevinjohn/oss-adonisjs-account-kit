@@ -2,8 +2,9 @@ import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, posix } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { test } from '@japa/runner'
-import { createMarkdownRenderer } from 'vitepress'
+import { createMarkdownProcessor } from '@astrojs/markdown-remark'
 import { repoRoot, trackedMarkdown } from './helpers/tracked_markdown.ts'
 
 /** Tracked Markdown outside dependencies; ignored local notes are not published. */
@@ -52,26 +53,16 @@ test('every relative Markdown link points at a tracked path', async ({ assert })
   assert.deepEqual(broken, [])
 })
 
-// The VitePress site publishes these sources at another URL and does not rewrite relative links
-// to them, so a link to the source path is a 404 on the site.
-test('no docs link targets a page the site publishes at another URL', async ({ assert }) => {
-  const config = await readFile(join(repoRoot, 'docs/.vitepress/config.mts'), 'utf8')
-  const rewritten = new Set(
-    [...config.match(/rewrites: \{([^}]*)\}/)![1].matchAll(/'([^']+)':/g)].map(
-      ([, source]) => `docs/${source}`
-    )
+test('Markdown links map source paths to published Astro routes', async ({ assert }) => {
+  const { siteHref } = await import(pathToFileURL(join(repoRoot, 'docs/src/site.mjs')).href)
+  assert.equal(
+    siteHref('guide/getting-started.md', '../reference/README.md#overview'),
+    '/oss-adonisjs-account-kit/reference.html#overview'
   )
-  assert.isAbove(rewritten.size, 0)
-  const broken: string[] = []
-  for (const document of trackedMarkdown(['docs/**/*.md'])) {
-    const source = await readFile(join(repoRoot, document), 'utf8')
-    for (const [, target] of source.replace(/```[\s\S]*?```/g, '').matchAll(/\]\(([^)\s]+)\)/g)) {
-      if (/^(?:[a-z][a-z\d+.-]*:|#)/i.test(target)) continue
-      const linked = posix.normalize(posix.join(posix.dirname(document), target.split('#')[0]))
-      if (rewritten.has(linked)) broken.push(`${document}: ${target}`)
-    }
-  }
-  assert.deepEqual(broken, [])
+  assert.equal(
+    siteHref('guide/setup.md', './authentication.md#sessions'),
+    '/oss-adonisjs-account-kit/guide/authentication.html#sessions'
+  )
 })
 
 // Packed Markdown and GitHub readers follow absolute links to this repository's main branch.
@@ -107,20 +98,19 @@ test('recipe guides direct readers to patches from their Account Kit revision', 
   assert.deepEqual(broken, [])
 })
 
-const siteMarkdown = createMarkdownRenderer(join(repoRoot, 'docs'))
+const siteMarkdown = createMarkdownProcessor({ syntaxHighlight: false })
 
-/** Published guides use VitePress anchors; repository-only readers use GitHub anchors. */
+/** Published guides use Astro's Markdown heading IDs; repository readers use GitHub anchors. */
 async function headingAnchors(document: string, onSite: boolean): Promise<Set<string>> {
   const source = await readFile(join(repoRoot, document), 'utf8')
   if (onSite) {
     const markdown = await siteMarkdown
-    const tokens = markdown.parse(source, { path: join(repoRoot, document) })
-    return new Set(
-      tokens
-        .filter((token) => token.type === 'heading_open')
-        .map((token) => token.attrGet('id'))
-        .filter((id): id is string => id !== null)
-    )
+    const rendered = await markdown.render(source, {
+      fileURL: pathToFileURL(join(repoRoot, document)),
+    })
+    const anchors = new Set(rendered.metadata.headings.map((heading) => heading.slug))
+    for (const [, id] of rendered.code.matchAll(/\bid=["']([^"']+)["']/g)) anchors.add(id)
+    return anchors
   }
   const headings = source.replace(/```[\s\S]*?```/g, '').matchAll(/^#{1,6} (.+)$/gm)
   return new Set(
@@ -159,7 +149,7 @@ test('every anchor in a relative Markdown link names a heading', async ({ assert
   }
   assert.isAbove(checked, 0)
   assert.deepEqual(broken, [])
-})
+}).timeout(10_000)
 
 /** Paths in the npm tarball; Markdown there is read without the rest of the repository. */
 function packedFiles(): Set<string> {

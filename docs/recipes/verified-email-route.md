@@ -1,4 +1,6 @@
-# Require an active account on an application route {#require-verified-email-on-an-application-route}
+<a id="require-verified-email-on-an-application-route"></a>
+
+# Require an active account on an application route
 
 Add the Account Kit active-account gate to an existing protected API route while keeping AdonisJS
 Auth responsible for establishing the caller's identity. This recipe uses the API starter's opaque
@@ -93,7 +95,9 @@ Use `auth()` and `accountKit.authentication.current(...)` on a limited dashboard
 account can access. If the route requires a confirmed address, check the application's stored
 verification state as part of its policy.
 
-## Verify the route’s account states {#verify-all-three-states}
+<a id="verify-all-three-states"></a>
+
+## Verify the route’s account states
 
 Exercise the same route as a guest and with a native guard credential for each account state.
 

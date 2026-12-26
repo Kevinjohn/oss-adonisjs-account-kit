@@ -166,7 +166,8 @@ Retained paths are not classified as unreachable merely because the audit labels
 - **Mail/Nodemailer:** Resolved upstream in `@adonisjs/mail@10.4.1` (2026-11-18), which adopts `nodemailer: ^10.2.1`. Account Kit's root `devDependencies` now require `@adonisjs/mail@^10.4.1` (the 2026-11-05 table above remains an unmodified historical snapshot of `10.4.0` / `nodemailer@9.1.1`). Consumer applications should install `@adonisjs/mail@^10.4.1` rather than overriding Nodemailer under `10.4.0`.
 - **Lucid/deepmerge:** Track a compatible Lucid parent release that removes or patches the `deepmerge@4.3.1` path. No patched deepmerge version was available in the recorded triage. Do not infer safety from the audit count or assume all consumer inputs are trusted.
 - **ESLint, TypeDoc, ts-morph and coverage parents:** Track supported adoption of patched minimatch/glob versions. Any parent update needs its own version diff and compatibility checks; do not use forced major overrides.
-- **VitePress:** Reconsider a security update only when a supported compatible path is available or as part of a separately chosen migration. Keep stable VitePress and the current root documentation install.
+- Astro Starlight has replaced the VitePress dependency recorded in this snapshot.
+  Review the current lockfile before applying these findings to a new release.
 
 Revalidate upstream, registry and advisory facts when this register is next acted on. This register does not send upstream issues or comments, enable subscriptions, or schedule monitoring.
 

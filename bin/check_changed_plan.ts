@@ -7,7 +7,7 @@ const dependencies = /^(?:package\.json|pnpm-lock\.yaml)$/
 const formatConfig = /^(?:\.prettierignore|\.prettierrc[^/]*|prettier\.config\.[^/]+)$/
 const lintConfig = /^eslint\.config\.[^/]+$/
 const spec = /^tests\/.+\.spec\.ts$/
-const docsSource = /^(?:docs\/(?!reference\/api\/|\.vitepress\/(?:cache|dist)\/).+|typedoc\.json)$/
+const docsSource = /^(?:docs\/(?!reference\/api\/|dist\/).+|typedoc\.json)$/
 // TypeDoc reads the exported sources and fails on warnings, so source changes build the docs too.
 // `stubs/main.ts` is re-exported from `index.ts`; the other stubs are templates.
 const docsInput = /^(?!tests\/|examples\/|bin\/)(?!stubs\/(?!main\.ts$)).+\.(?:ts|mts|cts)$/

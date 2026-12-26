@@ -17,20 +17,32 @@ both creation and updates.
 
 ## How it works
 
-<AnimatedRecording
-  recording="invitations"
-  description="An invitation with a role is sent, the invitee checks the link and sets a password, and a second use of the link fails"
-/>
+<animated-recording data-animation="../assets/demos/invitations.svg">
+  <figure class="recording">
+    <img src="../assets/demos/invitations_still.svg" alt="" />
+    <figcaption>
+      <p>An invitation with a role is sent, the invitee checks the link and sets a password, and a second use of the link fails</p>
+    </figcaption>
+  </figure>
+</animated-recording>
 
-<AnimatedRecording
-  recording="email-change"
-  description="An email change sends a confirmation link to the new address; once it is used the address changes and the old address is told"
-/>
+<animated-recording data-animation="../assets/demos/email-change.svg">
+  <figure class="recording">
+    <img src="../assets/demos/email-change_still.svg" alt="" />
+    <figcaption>
+      <p>An email change sends a confirmation link to the new address; once it is used the address changes and the old address is told</p>
+    </figcaption>
+  </figure>
+</animated-recording>
 
-<AnimatedRecording
-  recording="password-change"
-  description="A password change on one device signs out the other: its token is rejected with 401"
-/>
+<animated-recording data-animation="../assets/demos/password-change.svg">
+  <figure class="recording">
+    <img src="../assets/demos/password-change_still.svg" alt="" />
+    <figcaption>
+      <p>A password change on one device signs out the other: its token is rejected with 401</p>
+    </figcaption>
+  </figure>
+</animated-recording>
 
 ### A link inspection does not consume proof
 

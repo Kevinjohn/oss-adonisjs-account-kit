@@ -200,7 +200,7 @@ needs:
 
 ## Where to go next
 
-- **Docs site**: [kevinjohn.github.io/oss-adonisjs-account-kit](https://kevinjohn.github.io/oss-adonisjs-account-kit/) ([getting started](docs/guide/getting-started.md), [setup](docs/guide/setup.md), [security model](docs/guide/security.md), [recipes](docs/recipes/index.md), [API reference](https://kevinjohn.github.io/oss-adonisjs-account-kit/reference/api/)).
+- **Searchable docs**: [kevinjohn.github.io/oss-adonisjs-account-kit](https://kevinjohn.github.io/oss-adonisjs-account-kit/) ([getting started](docs/guide/getting-started.md), [setup](docs/guide/setup.md), [security model](docs/guide/security.md), [recipes](docs/recipes/index.md), [API reference](https://kevinjohn.github.io/oss-adonisjs-account-kit/reference/api/)).
 - **User stories**: [user-stories/README.md](user-stories/README.md) — source-reviewed journeys,
   edge cases and Mermaid sequence diagrams.
 - **Coding agents**: [README-AGENTS.md](README-AGENTS.md) — package invariants, contracts and source

@@ -72,8 +72,9 @@
     "release": "bash bin/release_check.sh",
     "prepare": "node --import=@poppinss/ts-exec bin/prepare.ts",
     "docs:api": "typedoc",
-    "docs:dev": "pnpm docs:api && vitepress dev docs",
-    "docs:build": "pnpm docs:api && vitepress build docs",
+    "docs:dev": "pnpm docs:api && ASTRO_TELEMETRY_DISABLED=1 ASTRO_DEV_BACKGROUND=0 astro dev --root docs",
+    "docs:build": "pnpm docs:api && ASTRO_TELEMETRY_DISABLED=1 astro build --root docs && node docs/src/standalone.mjs",
+    "docs:preview": "ASTRO_TELEMETRY_DISABLED=1 ASTRO_PREVIEW_BACKGROUND=0 astro preview --root docs",
     "demos": "node --import=@poppinss/ts-exec bin/demos/create_app.ts tmp/demo-app && node --import=@poppinss/ts-exec bin/demos/record.ts tmp/demo-app tmp/demo-casts && node --import=@poppinss/ts-exec bin/demos/render.ts tmp/demo-casts docs/assets/demos",
     "demos:setup": "node --import=@poppinss/ts-exec bin/demos/create_setup_app.ts tmp/setup-demo-app && node --import=@poppinss/ts-exec bin/demos/record_setup.ts tmp/setup-demo-app tmp/setup-demo-casts && node --import=@poppinss/ts-exec bin/demos/render.ts tmp/setup-demo-casts docs/assets/demos",
     "test:built-setup": "TEST_BUILT_SETUP=1 pnpm quick:test --files=setup_command.spec.ts",
@@ -109,6 +110,8 @@
     "@adonisjs/prettier-config": "^1.5.0",
     "@adonisjs/session": "^8.3.0",
     "@adonisjs/tsconfig": "^2.0.0",
+    "@astrojs/markdown-remark": "^7.4.0",
+    "@astrojs/starlight": "^0.43.4",
     "@formatjs/icu-messageformat-parser": "^3.5.22",
     "@japa/api-client": "^3.2.1",
     "@japa/assert": "^4.2.0",
@@ -122,6 +125,7 @@
     "@vinejs/vine": "^4.4.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
+    "astro": "^7.5.3",
     "better-sqlite3": "^13.0.0",
     "c8": "^12.0.0",
     "drizzle-orm": "0.45.4",
@@ -133,8 +137,7 @@
     "tsdown": "^0.23.10",
     "typedoc": "^0.28.20",
     "typedoc-plugin-markdown": "^4.14.1",
-    "typescript": "^5.9.3",
-    "vitepress": "^1.6.4"
+    "typescript": "^5.9.3"
   },
   "peerDependencies": {
     "@adonisjs/assembler": "^8.0.0",

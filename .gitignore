@@ -26,8 +26,7 @@ __*.md
 docs/maintainers/design/prd*.md
 docs/maintainers/reviews/
 docs/reference/api
-docs/.vitepress/cache
-docs/.vitepress/dist
+docs/.astro
 
 # Repository-specific
 # example env fixture

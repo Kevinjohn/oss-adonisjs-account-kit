@@ -21,7 +21,7 @@ None yet. The English source is the `errors.json` and `validator.json` blocks in
 Create `docs/guide/translations/<locale>.md` with one titled block per file, then follow
 [Adding a translation](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/main/.github/CONTRIBUTING.md#adding-a-translation):
 
-````md
+````text
 # French (fr)
 
 ```json [errors.json]

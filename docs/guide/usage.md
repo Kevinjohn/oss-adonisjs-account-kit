@@ -225,7 +225,9 @@ transaction lock. See the [`UsersAdapter` type](https://github.com/Kevinjohn/oss
 [adapter contract suite](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/main/src/testing/adapter_contract.ts). Review the
 [identity creation contract](identity-creation.md) before enabling creation flows.
 
-## Authorisation and callbacks {#authorization-and-callbacks}
+<a id="authorization-and-callbacks"></a>
+
+## Authorisation and callbacks
 
 Authorisation callbacks must return exactly `true` to allow. Use `actorId` inputs so the package
 loads the actor via the adapter. Invitation resend performs a preflight authorisation transaction,

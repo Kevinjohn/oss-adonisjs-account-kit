@@ -148,10 +148,14 @@ Choosing `confirm-only` records the field, which 0.16.0 rejects. A reader that f
 unsupported field or version reports that the file may come from a newer Account Kit; rerun setup
 to rewrite it.
 
-<AnimatedRecording
-  recording="setup"
-  description="Historical account-kit:setup recording showing the earlier 11-migration API inventory"
-/>
+<animated-recording data-animation="../assets/demos/setup.svg">
+  <figure class="recording">
+    <img src="../assets/demos/setup_still.svg" alt="" />
+    <figcaption>
+      <p>Historical account-kit:setup recording showing the earlier 11-migration API inventory</p>
+    </figcaption>
+  </figure>
+</animated-recording>
 
 The current API choices generate 12 migrations, including `add_scope_to_account_invitations`.
 The recording shows the earlier 11-migration inventory.

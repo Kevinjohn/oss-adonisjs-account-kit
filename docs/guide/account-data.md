@@ -1,12 +1,18 @@
+<a id="account-export-and-deletion"></a>
+
 # Account export and deletion
 
 A signed-in user can download the personal data Account Kit holds, merged with your application's
 data, and can permanently delete their account. Both need fresh re-authentication.
 
-<AnimatedRecording
-  recording="export-deletion"
-  description="Exporting account data after re-entering the password, then deleting the account; login fails afterwards"
-/>
+<animated-recording data-animation="../assets/demos/export-deletion.svg">
+  <figure class="recording">
+    <img src="../assets/demos/export-deletion_still.svg" alt="" />
+    <figcaption>
+      <p>Exporting account data after re-entering the password, then deleting the account; login fails afterwards</p>
+    </figcaption>
+  </figure>
+</animated-recording>
 
 The version-1 document keeps its `adonisjs-account-kit/export` format identifier across package
 renames. The identifier describes the document format, independently of the installed package name.

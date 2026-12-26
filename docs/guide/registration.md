@@ -201,10 +201,14 @@ password leaves an invitation, activation or reset proof available for another a
 
 ## How it works
 
-<AnimatedRecording
-  recording="signup-verification"
-  description="Signup creates an unverified account and emails a verification link; after the link is used, login returns an active account"
-/>
+<animated-recording data-animation="../assets/demos/signup-verification.svg">
+  <figure class="recording">
+    <img src="../assets/demos/signup-verification_still.svg" alt="" />
+    <figcaption>
+      <p>Signup creates an unverified account and emails a verification link; after the link is used, login returns an active account</p>
+    </figcaption>
+  </figure>
+</animated-recording>
 
 `registration.register({ email, password?, registrationData? })` normalises the address and creates
 an inactive account with `email` and `unverifiedEmail` equal. `password` may be omitted only when
