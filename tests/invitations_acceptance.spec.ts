@@ -315,6 +315,8 @@ test.group('invitations.accept', (group) => {
     const actor = await createActor()
     const issuer = service()
     const { token } = await issue(issuer.account, issuer.recorder, actor.id)
+    // An operator invitation: without an inviter to lock first, both reach the user email.
+    await kit.db.from('account_invitations').update({ inviter_id: null })
     const users = makeUsersAdapter(kit.db, kit.hash)
     const acceptanceReady = createBarrier('acceptance before user creation')
     const socialReady = createBarrier('social user created')

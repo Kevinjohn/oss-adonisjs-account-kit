@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { sqlTimestamp } from './timestamps.ts'
 import { invalidateChangedCredentials } from './credential_revision.ts'
 import { hasConfirmedAddress } from './account_projection.ts'
-import { expectedActivationProof, type EmailVerificationRow } from './email_verification_proof.ts'
+import { expectedActivationProof } from './email_verification_proof.ts'
 import { DateTime } from 'luxon'
-import { consumeUserToken, lockUser, transaction } from './db.ts'
+import { lockUser, transaction } from './db.ts'
 import {
   deliver,
   finishCommitted,
@@ -33,7 +33,7 @@ import type {
   VerificationSendInput,
 } from './types.ts'
 import type { ServiceDependencies } from './service_dependencies.ts'
-import { activateClaim, activationMatches } from './activation_claim.ts'
+import { activateClaim, activationMatches, consumeActivation } from './activation_claim.ts'
 
 export { completeActivationByHash } from './activation_claim.ts'
 
@@ -139,13 +139,7 @@ export async function completeVerification(
     const operationId = randomUUID()
     const { value: claimed, fault } = await settleCommitted(
       transaction(deps.db, async (trx) => {
-        const { user } = await consumeUserToken<EmailVerificationRow>(
-          trx,
-          deps.config,
-          'email_verification_tokens',
-          input.token,
-          activationMatches
-        )
+        const user = await consumeActivation(trx, deps.config, hashToken(input.token))
         if (!user.hasPassword) throw new E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED()
         const invitationIds = await activateClaim(trx, deps.config, user)
         return { userId: user.id, invitationIds }
@@ -174,13 +168,7 @@ export async function completeVerification(
   const password = await preparePassword(deps.config.users, newPassword)
   const { value: claimed, fault } = await settleCommitted(
     transaction(deps.db, async (trx) => {
-      const { user } = await consumeUserToken<EmailVerificationRow>(
-        trx,
-        deps.config,
-        'email_verification_tokens',
-        input.token,
-        activationMatches
-      )
+      const user = await consumeActivation(trx, deps.config, hashToken(input.token))
       screenAccountEmail(newPassword, user.email, policy, 'password')
       await storePassword(deps.config.users, user.id, password, trx)
       const invitationIds = await activateClaim(trx, deps.config, user)

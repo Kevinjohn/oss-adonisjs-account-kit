@@ -1,4 +1,5 @@
 // Coordinates two database connections around a row lock in tests.
+import type { Trx } from '../../src/types.ts'
 import type { TestApp } from './app.ts'
 import { lockNotAvailableCode, locksRows, testEngine } from './dialect.ts'
 
@@ -38,6 +39,15 @@ export async function assertUserLockIsHeld(
   } finally {
     if (native) await sqliteClient!.client.releaseConnection(native)
   }
+}
+
+/** The database's id for the connection `trx` runs on. */
+export async function readBackendId(trx: Trx): Promise<string> {
+  const query =
+    testEngine === 'pg' ? 'select pg_backend_pid() as id' : 'select connection_id() as id'
+  const result = await trx.rawQuery(query).exec()
+  const row = testEngine === 'mysql' ? result[0][0] : result.rows[0]
+  return String(row.id)
 }
 
 export function startWithBackendId<T>(
@@ -107,11 +117,7 @@ export function startWithBackendId<T>(
       return transaction.then(
         async (trx) => {
           try {
-            const query =
-              testEngine === 'pg' ? 'select pg_backend_pid() as id' : 'select connection_id() as id'
-            const result = await trx.rawQuery(query).exec()
-            const row = testEngine === 'mysql' ? result[0][0] : result.rows[0]
-            resolveId(String(row.id))
+            resolveId(await readBackendId(trx))
             return trx
           } catch (error) {
             try {

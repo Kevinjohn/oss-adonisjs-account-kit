@@ -7,7 +7,7 @@ import { clearRecoveryTokens, clearRetainedPendingSocialIdentities } from './cre
 import { consumeUserToken, transaction } from './db.ts'
 import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } from './effects.ts'
 import { E_ACCOUNT_KIT_INVALID_INPUT, E_ACCOUNT_KIT_INVALID_TOKEN } from './errors.ts'
-import { emitInvitationAccepted, matchInvitation } from './invitation_match.ts'
+import { emitInvitationAccepted, lockInviters, matchInvitation } from './invitation_match.ts'
 import { isPasswordAllowed } from './password.ts'
 import { screenAccountEmail, screenPasswordLocally } from './password_screening.ts'
 import { screenBreachedPassword } from './breached_password.ts'
@@ -64,7 +64,9 @@ export async function completePasswordReset(
         deps.config,
         'password_reset_tokens',
         input.token,
-        (candidate, account) => candidate.email === account.email
+        (candidate, account) => candidate.email === account.email,
+        // The reset accepts the address's invitations when it confirms the account.
+        (proof) => lockInviters(trx, deps.config, proof.email, [proof.tokenable_id])
       )
 
       screenAccountEmail(newPassword, current.email, policy, 'password')

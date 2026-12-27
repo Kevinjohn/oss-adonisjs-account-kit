@@ -7,6 +7,7 @@ import { E_ACCOUNT_KIT_INVALID_TOKEN } from './errors.ts'
 import { toInvitation, type InvitationDatabaseRow } from './invitation_rows.ts'
 import { compareScopes } from './invitation_scope.ts'
 import { sqlTimestamp } from './timestamps.ts'
+import { lockUsers, type UsersStorage } from './user_lock.ts'
 import type { AccountUser, ResolvedConfig, Trx, UserId } from './types.ts'
 
 /**
@@ -23,6 +24,28 @@ export async function applyInvitations(
   const ordered = [...rows].sort(compareScopes)
   for (const row of ordered) await config.onInvitationAccepted(user, toInvitation(row), trx)
   return ordered.map((row) => row.id)
+}
+
+/**
+ * Lock the inviters of the pending invitations for `email`, together with `accountIds`. Call it
+ * before the acceptance locks an account or an invitation: resend, revoke and account deletion lock
+ * a user before an invitation, so an acceptance must too. Its hook can then lock an inviter again
+ * without waiting. Expired invitations count, because a concurrent resend can renew one.
+ */
+export async function lockInviters(
+  trx: Trx,
+  config: UsersStorage & Pick<ResolvedConfig, 'enabled'>,
+  email: string,
+  accountIds: UserId[]
+): Promise<void> {
+  const pending: Array<{ inviter_id: UserId }> = config.enabled.includes('invitations')
+    ? await trx
+        .from('account_invitations')
+        .select('inviter_id')
+        .where('email', normalizeEmail(email))
+        .whereNotNull('inviter_id')
+    : []
+  await lockUsers(trx, config, [...accountIds, ...pending.map((row) => row.inviter_id)])
 }
 
 /**

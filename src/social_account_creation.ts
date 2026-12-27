@@ -1,7 +1,7 @@
 import { DateTime } from 'luxon'
 import { isEmailShaped, normalizeEmail } from './email.ts'
 import { lockUser } from './db.ts'
-import { matchInvitation } from './invitation_match.ts'
+import { lockInviters, matchInvitation } from './invitation_match.ts'
 import { mapRegistrationFields } from './registration_fields.ts'
 import { mapSocialIdentityRow } from './social_links.ts'
 import {
@@ -74,16 +74,20 @@ export async function createAssociation(
   return mapSocialIdentityRow(created)
 }
 
-/** Resolve an address collision again after waiting for an existing account's lock. */
-export async function socialAddressIsTaken(
+/**
+ * Lock what a sign-up with this address may need, in one step and before any other lock: the
+ * account that already holds the address and, when this transaction would accept its invitations,
+ * their inviters. Read the address again afterwards: its holder may have changed it before the lock.
+ */
+export async function lockSocialSignup(
   deps: Dependencies,
   trx: Trx,
-  email: string
-): Promise<boolean> {
-  const account = await deps.config.users.findByEmail(email, trx)
-  if (!account) return false
-  await lockUser(trx, deps.config, account.id)
-  return (await deps.config.users.findByEmail(email, trx)) !== null
+  email: string,
+  acceptsInvitations: boolean
+): Promise<void> {
+  const holder = await deps.config.users.findByEmail(email, trx)
+  if (acceptsInvitations) await lockInviters(trx, deps.config, email, holder ? [holder.id] : [])
+  else if (holder) await lockUser(trx, deps.config, holder.id)
 }
 
 export async function createAccount(

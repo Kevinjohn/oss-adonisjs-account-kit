@@ -3,7 +3,7 @@ import { DateTime } from 'luxon'
 import { revision } from './credential_revision.ts'
 import { lockUser, transaction, isUserEmailUniqueViolation, isUniqueViolation } from './db.ts'
 import { finishCommitted, postCommit, settleCommitted } from './effects.ts'
-import { emitInvitationAccepted } from './invitation_match.ts'
+import { emitInvitationAccepted, lockInviters } from './invitation_match.ts'
 import { createHandoff } from './social_handoff.ts'
 import { hasConfirmedAddress, isActiveAccount } from './account_projection.ts'
 import {
@@ -45,7 +45,7 @@ import type {
 
 import {
   requireProviderProfile,
-  socialAddressIsTaken,
+  lockSocialSignup,
   createAccount,
   createAssociation,
   type ProviderProfile,
@@ -141,20 +141,39 @@ export async function completeSocialCallback(
       throw cause
     throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID({ cause })
   }
+  const registration = deps.config.registration!
+  const needsContinuation =
+    !profile.email || Boolean(registration.mapFields) || registration.availability === 'application'
   let userCreateFailure: unknown
   let settled: Awaited<ReturnType<typeof settleCommitted<SocialTransactionResult>>>
   try {
     settled = await settleCommitted(
       transaction(deps.db, async (trx): Promise<SocialTransactionResult> => {
         userCreateFailure = undefined
-        if (candidate.user_id !== null) await lockUser(trx, deps.config, candidate.user_id)
-        else if (candidate.intent === 'login') {
+        let associatedUserId: UserId | undefined
+        if (candidate.user_id !== null) {
+          // Confirming activates the account, which accepts its pending invitations.
+          const account =
+            candidate.intent === 'confirm'
+              ? await deps.config.users.findById(candidate.user_id, trx)
+              : null
+          if (account) await lockInviters(trx, deps.config, account.email, [account.id])
+          else await lockUser(trx, deps.config, candidate.user_id)
+        } else if (candidate.intent === 'login') {
           const association = await trx
             .from('social_identities')
             .where('provider', name)
             .where('provider_user_id', profile.subject)
             .first()
+          associatedUserId = association?.user_id
           if (association) await lockUser(trx, deps.config, association.user_id)
+          else if (profile.email)
+            await lockSocialSignup(
+              deps,
+              trx,
+              profile.email,
+              profile.emailVerified && !needsContinuation
+            )
         }
         const state = await consumeState(trx, input.state)
         if (
@@ -171,6 +190,9 @@ export async function completeSocialCallback(
               .where('provider', name)
               .where('provider_user_id', profile.subject)
               .first()
+            // Linked or unlinked since the locks were chosen: another account may need one now.
+            if (String(stored?.user_id) !== String(associatedUserId))
+              throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
             if (stored) {
               if (!stored.confirmed_at) {
                 // The account this identity created was never activated: send activation again
@@ -206,15 +228,11 @@ export async function completeSocialCallback(
                 },
               }
             }
-            if (profile.email && (await socialAddressIsTaken(deps, trx, profile.email)))
+            if (profile.email && (await deps.config.users.findByEmail(profile.email, trx)))
               return { result: { kind: 'link_required', status: 'link_required' } }
             if (deps.config.registration!.availability === 'closed')
               throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
-            if (
-              !profile.email ||
-              deps.config.registration!.mapFields ||
-              deps.config.registration!.availability === 'application'
-            ) {
+            if (needsContinuation) {
               const continuation = generateToken()
               await trx.table('social_transactions').insert({
                 hash: hashToken(continuation),

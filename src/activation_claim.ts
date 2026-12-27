@@ -10,7 +10,7 @@ import {
   type EmailVerificationRow,
 } from './email_verification_proof.ts'
 import { consumeUserTokenHash } from './db.ts'
-import { matchInvitation } from './invitation_match.ts'
+import { lockInviters, matchInvitation } from './invitation_match.ts'
 import type { AccountUser, ResolvedConfig, UserId, Trx } from './types.ts'
 
 /** Whether the activation proof matches the account's still-unconfirmed sign-in address. */
@@ -19,6 +19,23 @@ export function activationMatches(
   user: AccountUser
 ): boolean {
   return matchEmailVerificationProof(proof, user)?.purpose === 'activation'
+}
+
+/** Lock the account and its inviters, then consume the activation proof. */
+export async function consumeActivation(
+  trx: Trx,
+  config: ResolvedConfig,
+  tokenHash: string
+): Promise<AccountUser> {
+  const { user } = await consumeUserTokenHash<EmailVerificationRow>(
+    trx,
+    config,
+    'email_verification_tokens',
+    tokenHash,
+    activationMatches,
+    (proof) => lockInviters(trx, config, proof.email, [proof.tokenable_id])
+  )
+  return user
 }
 
 /**
@@ -57,7 +74,10 @@ export async function activateClaim(
   return invitationIds
 }
 
-/** Consume email ownership proof under the user lock. Only a matched provider can be confirmed. */
+/**
+ * Consume email ownership proof for a social confirmation. The caller has locked the account and
+ * its inviters. Only a matched provider can be confirmed.
+ */
 export async function completeActivationByHash(
   trx: Trx,
   config: ResolvedConfig,

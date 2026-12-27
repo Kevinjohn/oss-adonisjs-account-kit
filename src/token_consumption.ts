@@ -17,6 +17,9 @@ type TokenTable =
 export type UserTokenTable =
   'password_reset_tokens' | 'email_verification_tokens' | 'login_link_tokens'
 
+/** Locks the accounts of a proof that has been found but not consumed. */
+type LockProofAccounts = (proof: { tokenable_id: UserId; email: string }) => Promise<void>
+
 /** Delete one unexpired token row and return it, or null when no live row matched. */
 export async function consumeToken<Row>(
   trx: Trx,
@@ -32,16 +35,18 @@ export async function consumeToken<Row>(
 /**
  * Consume a user-bound token under the user's lock. Every credential operation locks the user
  * before touching a token table, so the unlocked lookup only chooses the lock target; the
- * consuming delete then revalidates the live token.
+ * consuming delete then revalidates the live token. `lockAccounts` replaces the user's lock for a
+ * proof that needs more accounts locked with it.
  */
 export async function consumeUserToken<Row extends { tokenable_id: UserId }>(
   trx: Trx,
   config: UsersStorage,
   table: UserTokenTable,
   token: string,
-  validForUser: (row: Row, user: AccountUser) => boolean
+  validForUser: (row: Row, user: AccountUser) => boolean,
+  lockAccounts?: LockProofAccounts
 ): Promise<{ row: Row; user: AccountUser }> {
-  return consumeUserTokenHash(trx, config, table, hashToken(token), validForUser)
+  return consumeUserTokenHash(trx, config, table, hashToken(token), validForUser, lockAccounts)
 }
 
 /** Consume a hash already bound to a one-use server-side social transaction. */
@@ -50,11 +55,17 @@ export async function consumeUserTokenHash<Row extends { tokenable_id: UserId }>
   config: UsersStorage,
   table: UserTokenTable,
   tokenHash: string,
-  validForUser: (row: Row, user: AccountUser) => boolean
+  validForUser: (row: Row, user: AccountUser) => boolean,
+  lockAccounts: LockProofAccounts = ({ tokenable_id: id }) => lockUser(trx, config, id)
 ): Promise<{ row: Row; user: AccountUser }> {
-  const candidate = await trx.from(table).select('tokenable_id').where('hash', tokenHash).first()
+  const candidate = await trx
+    .from(table)
+    .select('tokenable_id', 'email')
+    .where('hash', tokenHash)
+    .where('expires_at', '>', sqlTimestamp(trx, DateTime.utc()))
+    .first()
   if (!candidate) throw new E_ACCOUNT_KIT_INVALID_TOKEN()
-  await lockUser(trx, config, candidate.tokenable_id)
+  await lockAccounts(candidate)
   const user = await config.users.findById(candidate.tokenable_id, trx)
   const row = await consumeToken<Row>(trx, table, tokenHash, sqlTimestamp(trx, DateTime.utc()))
   if (!row || row.tokenable_id !== candidate.tokenable_id || !user || !validForUser(row, user))

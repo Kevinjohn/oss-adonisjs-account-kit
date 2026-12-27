@@ -1,7 +1,13 @@
 import { test } from '@japa/runner'
 import { bootTestApp } from './helpers/app.ts'
 import { resetSchema } from './helpers/schema.ts'
-import { makeService, makeUsersAdapter } from './helpers/fakes.ts'
+import { locksRows } from './helpers/dialect.ts'
+import { insertUser, makeService, makeUsersAdapter } from './helpers/fakes.ts'
+import {
+  readBackendId,
+  startWithBackendId,
+  waitForDatabaseLockWait,
+} from './helpers/lock_coordination.ts'
 import { clientChallenge, provider } from './helpers/social_identity.ts'
 import { E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID } from '../src/errors.ts'
 import { isUserEmailUniqueViolation } from '../src/db.ts'
@@ -85,4 +91,55 @@ test.group('social registration email collisions', () => {
       }
     })
   }
+
+  test('a sign-in waits for the unverified address holder before it consumes its state', async ({
+    assert,
+  }) => {
+    const kit = await bootTestApp()
+    try {
+      await resetSchema(kit)
+      const { account } = makeService(kit, {
+        enabled: ['socialAuthentication', 'emailVerification'],
+        registration: { availability: 'open' },
+        authentication: { strategy: 'session', guard: 'web' },
+        socialAuthentication: {
+          providers: { github: provider('new-subject', 'holder@example.test', false) },
+        },
+      })
+      const holder = await insertUser(kit, { email: 'holder@example.test' })
+      const { state } = await account.socialAuthentication.begin({
+        provider: 'github',
+        intent: 'login',
+        clientChallenge,
+      })
+      const busy = await kit.db.transaction()
+      let signIn: ReturnType<typeof startWithBackendId<unknown>> | undefined
+      try {
+        await account.users.lock(busy, holder.id)
+        signIn = startWithBackendId(kit, () =>
+          account.socialAuthentication.callback({ state, callback: {} })
+        )
+        await waitForDatabaseLockWait(
+          kit,
+          assert,
+          await signIn.backendId,
+          await readBackendId(busy)
+        )
+        const free = await busy.from('social_transactions').forUpdate().noWait()
+        assert.lengthOf(free, 1)
+        // The holder leaves the address, so the sign-in is a new account after all.
+        await busy.from('users').where('id', holder.id).update({ email: 'moved@example.test' })
+        await busy.commit()
+        assert.propertyVal(await signIn.operation, 'status', 'new')
+      } finally {
+        if (!busy.isCompleted) await busy.rollback()
+        await Promise.allSettled([signIn?.operation])
+      }
+    } finally {
+      await kit.close()
+    }
+  })
+    .tags(['@row-locks'])
+    .skip(!locksRows, 'SQLite serializes writers')
+    .timeout(10_000)
 })
