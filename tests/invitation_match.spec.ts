@@ -477,6 +477,48 @@ test.group('invitation match', (group) => {
     check.propertyVal(refused, 'code', lockNotAvailableCode)
   }).skip(!locksRows, 'SQLite serializes writers')
 
+  test('an acceptance locks inviters by the string form of their ids', async ({
+    assert: check,
+  }) => {
+    const service = setup({ email, verified: true }, { enabled })
+    // As numbers these sort the other way round.
+    const [first, second] = [1_000_001, 900_002]
+    for (const id of [first, second]) {
+      const user = await insertUser(kit, { email: `inviter-${id}@example.test` })
+      await kit.db.from('users').where('id', user.id).update({ id })
+      await service.account.invitations.send({
+        actorId: id,
+        email,
+        role: 'member',
+        scope: `team-${id}`,
+      })
+    }
+    const token = tokenFrom(service.recorder.calls.at(-1)!.args[1])
+    const busy = await kit.db.transaction()
+    let acceptance: ReturnType<typeof startWithBackendId<unknown>> | undefined
+    try {
+      await service.account.users.lock(busy, first)
+      acceptance = startWithBackendId(kit, () =>
+        service.account.invitations.accept({ token, password: 'newPassword123' })
+      )
+      await waitForDatabaseLockWait(
+        kit,
+        check,
+        await acceptance.backendId,
+        await readBackendId(busy)
+      )
+      await busy.from('users').where('id', second).forUpdate().noWait()
+      await busy.commit()
+      await acceptance.operation
+    } finally {
+      if (!busy.isCompleted) await busy.rollback()
+      await Promise.allSettled([acceptance?.operation])
+    }
+    check.lengthOf(service.accepted, 2)
+  })
+    .skip(!locksRows, 'SQLite serializes writers')
+    .timeout(10_000)
+
   test('an acceptance locks the inviter of an expired invitation, which a resend can renew', async ({
     assert: check,
   }) => {

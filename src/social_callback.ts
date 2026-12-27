@@ -141,12 +141,16 @@ export async function completeSocialCallback(
       throw cause
     throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID({ cause })
   }
+  const registration = deps.config.registration!
+  const needsContinuation =
+    !profile.email || Boolean(registration.mapFields) || registration.availability === 'application'
   let userCreateFailure: unknown
   let settled: Awaited<ReturnType<typeof settleCommitted<SocialTransactionResult>>>
   try {
     settled = await settleCommitted(
       transaction(deps.db, async (trx): Promise<SocialTransactionResult> => {
         userCreateFailure = undefined
+        let associatedUserId: UserId | undefined
         if (candidate.user_id !== null) {
           // Confirming activates the account, which accepts its pending invitations.
           const account =
@@ -161,8 +165,15 @@ export async function completeSocialCallback(
             .where('provider', name)
             .where('provider_user_id', profile.subject)
             .first()
+          associatedUserId = association?.user_id
           if (association) await lockUser(trx, deps.config, association.user_id)
-          else await lockSocialSignup(deps, trx, profile)
+          else if (profile.email)
+            await lockSocialSignup(
+              deps,
+              trx,
+              profile.email,
+              profile.emailVerified && !needsContinuation
+            )
         }
         const state = await consumeState(trx, input.state)
         if (
@@ -179,6 +190,9 @@ export async function completeSocialCallback(
               .where('provider', name)
               .where('provider_user_id', profile.subject)
               .first()
+            // Linked or unlinked since the locks were chosen: another account may need one now.
+            if (String(stored?.user_id) !== String(associatedUserId))
+              throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
             if (stored) {
               if (!stored.confirmed_at) {
                 // The account this identity created was never activated: send activation again
@@ -218,11 +232,7 @@ export async function completeSocialCallback(
               return { result: { kind: 'link_required', status: 'link_required' } }
             if (deps.config.registration!.availability === 'closed')
               throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
-            if (
-              !profile.email ||
-              deps.config.registration!.mapFields ||
-              deps.config.registration!.availability === 'application'
-            ) {
+            if (needsContinuation) {
               const continuation = generateToken()
               await trx.table('social_transactions').insert({
                 hash: hashToken(continuation),

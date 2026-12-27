@@ -261,8 +261,8 @@ notification and bearer capture run only after a verified commit.
 for all application writes, such as role assignment. Throwing rolls back both the account and
 application writes. Before it locks the account or an invitation, the acceptance locks the users
 rows of the pending invitations' inviters, and the account's own row when it already exists,
-ascending by the string form of their ids. The hook can therefore lock the inviter with
-`kit.users.lock(trx, invitation.inviterId)`. Lock no other account in it, or PostgreSQL and MySQL
+ascending by the string form of their ids. When `invitation.inviterId` is not null, the hook can
+therefore lock the inviter with `kit.users.lock(trx, invitation.inviterId)`. Lock no other account in it, or PostgreSQL and MySQL
 can deadlock. One case remains: someone who first invites the address while the acceptance is
 running may not be locked in advance, so locking them can still deadlock.
 

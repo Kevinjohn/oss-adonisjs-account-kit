@@ -6,7 +6,10 @@
   local links, assets and heading anchors in the downloadable site.
 - Fix PostgreSQL and MySQL deadlocks when `onInvitationAccepted` locks the inviter while the
   inviter resends or revokes the invitation, deletes their account, or makes another change that
-  locks the same rows. Every acceptance now locks the inviters first.
+  locks the same rows. Every acceptance now locks the inviters it finds first. Someone who first
+  invites the address while the acceptance runs may not be among them.
+- Refuse a social sign-in when its identity is linked or unlinked while the sign-in is running.
+  Starting the sign-in again works.
 
 ## 0.18.0 - 2026-12-26
 

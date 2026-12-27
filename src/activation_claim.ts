@@ -74,14 +74,23 @@ export async function activateClaim(
   return invitationIds
 }
 
-/** Consume email ownership proof under the user lock. Only a matched provider can be confirmed. */
+/**
+ * Consume email ownership proof for a social confirmation. The caller has locked the account and
+ * its inviters. Only a matched provider can be confirmed.
+ */
 export async function completeActivationByHash(
   trx: Trx,
   config: ResolvedConfig,
   tokenHash: string,
   confirmedSocialIdentityId?: number
 ): Promise<{ userId: UserId; invitationIds: number[] }> {
-  const user = await consumeActivation(trx, config, tokenHash)
+  const { user } = await consumeUserTokenHash<EmailVerificationRow>(
+    trx,
+    config,
+    'email_verification_tokens',
+    tokenHash,
+    activationMatches
+  )
   const invitationIds = await activateClaim(trx, config, user, confirmedSocialIdentityId)
   return { userId: user.id, invitationIds }
 }

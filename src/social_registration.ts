@@ -60,7 +60,7 @@ export async function completeRegistration(
           nickname: state.nickname,
           avatarUrl: state.avatar_url,
         })
-        await lockSocialSignup(deps, trx, profile)
+        await lockSocialSignup(deps, trx, profile.email!, profile.emailVerified)
         if (await deps.config.users.findByEmail(profile.email!, trx))
           return { result: { kind: 'link_required', status: 'link_required' } }
         const created = await createAccount(

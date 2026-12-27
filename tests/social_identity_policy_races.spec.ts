@@ -6,18 +6,70 @@ import { dbTime } from './helpers/db_time.ts'
 import {
   E_ACCOUNT_KIT_SOCIAL_LAST_LOGIN_METHOD,
   E_ACCOUNT_KIT_INVALID_SESSION,
+  E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID,
 } from '../src/errors.ts'
 import { readIsoTimestamp } from '../src/timestamps.ts'
 import { locksRows } from './helpers/dialect.ts'
 import {
   assertUserLockIsHeld,
   createBarrier,
+  readBackendId,
   startWithBackendId,
   waitForDatabaseLockWait,
 } from './helpers/lock_coordination.ts'
 
 test.group('social policy and method races', (group) => {
   const kit = useTestApp(group)
+
+  test('a sign-in whose identity is unlinked while it waits must be started again', async ({
+    assert,
+  }) => {
+    const user = await insertUser(kit)
+    const { account } = makeService(kit, {
+      enabled: ['socialAuthentication', 'emailVerification'],
+      registration: { availability: 'open' },
+      socialAuthentication: { providers: { google: provider('known', 'new@example.test', true) } },
+      authentication: { strategy: 'session', guard: 'web' },
+    })
+    await kit.db.table('social_identities').insert({
+      user_id: user.id,
+      provider: 'google',
+      provider_user_id: 'known',
+      email: user.email,
+      email_verified: true,
+      confirmed_at: dbTime(kit),
+      created_at: dbTime(kit),
+      updated_at: dbTime(kit),
+    })
+    const { state } = await account.socialAuthentication.begin({
+      provider: 'google',
+      intent: 'login',
+      clientChallenge,
+    })
+    const unlink = await kit.db.transaction()
+    let signIn: ReturnType<typeof startWithBackendId<unknown>> | undefined
+    try {
+      await account.users.lock(unlink, user.id)
+      signIn = startWithBackendId(kit, () =>
+        account.socialAuthentication.callback({ state, callback: {} })
+      )
+      await waitForDatabaseLockWait(
+        kit,
+        assert,
+        await signIn.backendId,
+        await readBackendId(unlink)
+      )
+      await unlink.from('social_identities').where('user_id', user.id).delete()
+      await unlink.commit()
+      await assert.rejects(() => signIn!.operation, E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID)
+    } finally {
+      if (!unlink.isCompleted) await unlink.rollback()
+      await Promise.allSettled([signIn?.operation])
+    }
+    assert.isNull(await account.users.findByEmail('new@example.test'))
+  })
+    .skip(!locksRows, 'SQLite serializes writers')
+    .timeout(10_000)
 
   test('closed registration rejects a new subject but keeps a confirmed linked subject usable', async ({
     assert,
