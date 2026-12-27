@@ -68,6 +68,7 @@ test.group('social policy and method races', (group) => {
     }
     assert.isNull(await account.users.findByEmail('new@example.test'))
   })
+    .tags(['@row-locks'])
     .skip(!locksRows, 'SQLite serializes writers')
     .timeout(10_000)
 

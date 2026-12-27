@@ -412,6 +412,7 @@ test.group('invitation match', (group) => {
       }
       check.equal(await invitationCount(), 0)
     })
+      .tags(['@row-locks'])
       .skip(!locksRows, 'SQLite serializes writers')
       .timeout(10_000)
 
@@ -449,6 +450,7 @@ test.group('invitation match', (group) => {
       check.equal(await invitationCount(), 0)
       check.lengthOf(service.accepted, 1)
     })
+      .tags(['@row-locks'])
       .skip(!locksRows, 'SQLite serializes writers')
       .timeout(10_000)
   }
@@ -475,7 +477,9 @@ test.group('invitation match', (group) => {
       },
     })
     check.propertyVal(refused, 'code', lockNotAvailableCode)
-  }).skip(!locksRows, 'SQLite serializes writers')
+  })
+    .tags(['@row-locks'])
+    .skip(!locksRows, 'SQLite serializes writers')
 
   test('an acceptance locks inviters by the string form of their ids', async ({
     assert: check,
@@ -516,6 +520,7 @@ test.group('invitation match', (group) => {
     }
     check.lengthOf(service.accepted, 2)
   })
+    .tags(['@row-locks'])
     .skip(!locksRows, 'SQLite serializes writers')
     .timeout(10_000)
 
@@ -559,6 +564,7 @@ test.group('invitation match', (group) => {
       [invitation.id]
     )
   })
+    .tags(['@row-locks'])
     .skip(!locksRows, 'SQLite serializes writers')
     .timeout(10_000)
 

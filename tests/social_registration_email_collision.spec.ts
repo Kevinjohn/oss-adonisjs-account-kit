@@ -139,6 +139,7 @@ test.group('social registration email collisions', () => {
       await kit.close()
     }
   })
+    .tags(['@row-locks'])
     .skip(!locksRows, 'SQLite serializes writers')
     .timeout(10_000)
 })
