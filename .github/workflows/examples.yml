@@ -29,7 +29,7 @@ jobs:
       - run: pnpm test:recipe --recipe=api-password-reset
       - run: pnpm build
       - run: pnpm pack --out tmp/examples/kevinjohn-adonisjs-account-kit.tgz
-      - name: Prepare and test examples
+      - name: Prepare, lint and test examples
         env:
           HOST: 127.0.0.1
           LIMITER_STORE: memory
@@ -43,6 +43,7 @@ jobs:
               pnpm --dir "$directory" install --frozen-lockfile
               (
                 cd "$directory"
+                pnpm lint --max-warnings 0
                 cp .env.example .env
                 pnpm exec node ace generate:key --force
                 pnpm exec node ace codegen

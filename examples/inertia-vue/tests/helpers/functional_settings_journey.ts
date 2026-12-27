@@ -1,5 +1,4 @@
-/* eslint-disable @unicorn/no-await-expression-member -- Keep each HTTP response beside its assertion. */
-import User from '#models/user'
+import type User from '#models/user'
 
 export const origin = process.env.APP_URL!
 export const currentPassword = 'OldPass123!'

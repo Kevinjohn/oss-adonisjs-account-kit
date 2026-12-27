@@ -1,4 +1,3 @@
-/* eslint-disable @unicorn/no-await-expression-member -- Keep response assertions beside the requests they verify. */
 import User from '#models/user'
 import { accountKitNotifications } from '#services/account_kit_notifications'
 import { MessageBuilder } from '@adonisjs/core/helpers'

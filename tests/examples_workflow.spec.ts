@@ -13,3 +13,10 @@ test('the examples workflow runs only on schedule, by dispatch or by workflow ca
   assert.sameMembers(events, ['schedule', 'workflow_dispatch', 'workflow_call'])
   assert.match(triggers, /^ {4}- cron: .+/m)
 })
+
+test('the examples workflow runs each app’s lint script with no warnings allowed', async ({
+  assert,
+}) => {
+  const workflow = await readFile(join(repoRoot, '.github/workflows/examples.yml'), 'utf8')
+  assert.match(workflow, /^ +cd "\$directory"\n +pnpm lint --max-warnings 0$/m)
+})

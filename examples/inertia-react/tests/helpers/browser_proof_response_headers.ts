@@ -1,4 +1,3 @@
-/* eslint-disable @unicorn/no-await-expression-member -- Keep raw response assertions beside their requests. */
 import User from '#models/user'
 import { Session } from '@adonisjs/session'
 import type { Assert } from '@japa/assert'
