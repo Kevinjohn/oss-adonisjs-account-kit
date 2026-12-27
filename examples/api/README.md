@@ -64,10 +64,8 @@ sign-in.
 Run these commands from the example directory with the development server stopped. The HTTP
 tests use the loopback address and an in-memory limiter for reproducible throttling.
 
-```sh
-HOST=127.0.0.1 LIMITER_STORE=memory ACCOUNT_KIT_AUTH_STRATEGY=access_tokens pnpm test
-HOST=127.0.0.1 LIMITER_STORE=memory SESSION_DRIVER=memory pnpm test:session
-```
+- Access tokens — `HOST=127.0.0.1 LIMITER_STORE=memory ACCOUNT_KIT_AUTH_STRATEGY=access_tokens pnpm test`
+- Sessions — `HOST=127.0.0.1 LIMITER_STORE=memory SESSION_DRIVER=memory pnpm test:session`
 
 Untagged tests run with both strategies. Tag a test or group with `@access_tokens` for bearer
 credentials or requests that assume no session CSRF check, or `@session` for browser sessions.

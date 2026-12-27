@@ -25,12 +25,14 @@ test('API example README runs its suite with the host and limiter store the test
 }) => {
   const readme = await readFile(`${exampleRoot}README.md`, 'utf8')
   // login_throttling.spec.ts reads limiter keys for 127.0.0.1 and clears the memory store.
-  const runs = [...readme.matchAll(/`([^`]*\bpnpm test)`/g)].map(([, command]) => command)
-  assert.isAbove(runs.length, 0)
-  assert.deepEqual(
-    runs.filter((command) => !command.startsWith('HOST=127.0.0.1 LIMITER_STORE=memory ')),
-    []
+  const runs = [...readme.matchAll(/`([^`]*\bpnpm test(?::session)?)`/g)].map(
+    ([, command]) => command
   )
+  const env = 'HOST=127.0.0.1 LIMITER_STORE=memory'
+  assert.sameMembers(runs, [
+    `${env} ACCOUNT_KIT_AUTH_STRATEGY=access_tokens pnpm test`,
+    `${env} SESSION_DRIVER=memory pnpm test:session`,
+  ])
 })
 
 test('API example README identifies the databases to preserve when moving off bundled admission', async ({
