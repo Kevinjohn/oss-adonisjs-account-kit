@@ -20,3 +20,11 @@ test('the examples workflow runs each app’s lint script with no warnings allow
   const workflow = await readFile(join(repoRoot, '.github/workflows/examples.yml'), 'utf8')
   assert.match(workflow, /^ +cd "\$directory"\n +pnpm lint --max-warnings 0$/m)
 })
+
+test('the examples workflow exercises both API authentication strategies', async ({ assert }) => {
+  const workflow = await readFile(join(repoRoot, '.github/workflows/examples.yml'), 'utf8')
+  const api =
+    workflow.match(/if \[\[ "\$directory" == "examples\/api" \]\]; then([\s\S]*?)else/)?.[1] ?? ''
+  assert.include(api, 'ACCOUNT_KIT_AUTH_STRATEGY=access_tokens pnpm test')
+  assert.include(api, 'ACCOUNT_KIT_AUTH_STRATEGY=session SESSION_DRIVER=memory pnpm test')
+})

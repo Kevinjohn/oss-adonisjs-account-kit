@@ -57,11 +57,20 @@ Run `node ace migration:run`, then start the server with `pnpm dev`. The example
 The API listens at <http://localhost:3333>; `GET /` returns `{"hello":"world"}`. The `.env.example`
 uses SQLite, and `node ace generate:key` fills the local `APP_KEY`. Its OAuth values are inert
 placeholders so the core flow can boot without provider accounts; replace them before using social
-sign-in. To exercise the routes, run `HOST=127.0.0.1 LIMITER_STORE=memory pnpm test` here or use
-the repository's `pnpm test:consumer` from the root; those suites verify the signup, email
-verification, login, and account API flows over HTTP. The suites expect the loopback address and
-in-memory limiter that `test:consumer` sets, so the development `.env` values alone fail the login
-throttling test.
+sign-in.
+
+### Test both authentication strategies
+
+Run these commands from the example directory with the development server stopped. The HTTP
+tests use the loopback address and an in-memory limiter for reproducible throttling.
+
+- Access tokens — `HOST=127.0.0.1 LIMITER_STORE=memory ACCOUNT_KIT_AUTH_STRATEGY=access_tokens pnpm test`
+- Sessions — `HOST=127.0.0.1 LIMITER_STORE=memory SESSION_DRIVER=memory pnpm test:session`
+
+Untagged tests run with both strategies. Tag a test or group with `@access_tokens` for bearer
+credentials or requests that assume no session CSRF check, or `@session` for browser sessions.
+The runner selects the applicable tests before execution and fails if a selected test is skipped.
+The repository's `pnpm test:consumer` also exercises both strategies in the fresh API example.
 
 ### Updating from the bundled admission example
 

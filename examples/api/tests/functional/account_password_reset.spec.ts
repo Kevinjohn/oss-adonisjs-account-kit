@@ -213,7 +213,7 @@ test.group('Account password reset', (group) => {
       notifications.events.filter((event) => event.value === pendingOutbox.operation_id).length,
       1
     )
-  })
+  }).tags(['@access_tokens'])
 
   test('only one worker delivers after both select the same pending notice', async ({
     assert,
@@ -360,5 +360,5 @@ test.group('Account password reset', (group) => {
     } finally {
       await Promise.all(workers.map((worker) => worker.kill()))
     }
-  })
+  }).tags(['@access_tokens'])
 })

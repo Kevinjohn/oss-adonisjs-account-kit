@@ -8,6 +8,7 @@ import { tokenFrom } from '#tests/helpers/link_tokens'
 import { truncateDatabase } from '#tests/helpers/database'
 
 test.group('Password reset HTTP', (group) => {
+  group.tap((entry) => entry.tags(['@access_tokens'], 'append'))
   group.each.setup(truncateDatabase)
 
   test('stage-3 recovery baseline persists through real HTTP requests', async ({

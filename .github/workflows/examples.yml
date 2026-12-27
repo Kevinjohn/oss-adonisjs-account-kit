@@ -62,7 +62,12 @@ jobs:
                   done
                   curl -fsS http://127.0.0.1:5173/@vite/client >/dev/null
                 fi
-                pnpm test
+                if [[ "$directory" == "examples/api" ]]; then
+                  ACCOUNT_KIT_AUTH_STRATEGY=access_tokens pnpm test
+                  ACCOUNT_KIT_AUTH_STRATEGY=session SESSION_DRIVER=memory pnpm test
+                else
+                  pnpm test
+                fi
               )
             fi
           done

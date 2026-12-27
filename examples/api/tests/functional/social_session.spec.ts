@@ -3,11 +3,11 @@ import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import User from '#models/user'
 import { setSocialFixture } from '#tests/helpers/social_provider_fixture'
-import { SESSION_ONLY, isSessionStrategy } from '#tests/helpers/strategy'
 import { cookies as rawCookies } from '#tests/helpers/cookies'
 import { truncateDatabase } from '#tests/helpers/database'
 
 test.group('Social session', (group) => {
+  group.tap((entry) => entry.tags(['@session'], 'append'))
   group.each.setup(truncateDatabase)
 
   test('password signup records the visitor method after the web guard is established', async ({
@@ -29,7 +29,7 @@ test.group('Social session', (group) => {
     const methods = await client.get('/api/v1/account/methods').header('cookie', rawCookies(signup))
     assert.equal(methods.status(), 200)
     assert.equal((methods.body() as { lastUsedMethod: string }).lastUsedMethod, 'password')
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 
   test('browser session keeps PKCE verifier server-side and establishes the existing web guard', async ({
     client,
@@ -116,7 +116,7 @@ test.group('Social session', (group) => {
     assert.equal((methods.body() as { lastUsedMethod: string }).lastUsedMethod, 'google')
     const created = await User.findByOrFail('email', email)
     assert.isNull(created.password)
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 
   test('browser session links and unlinks with a bound recent password proof', async ({
     client,
@@ -179,7 +179,7 @@ test.group('Social session', (group) => {
       .header('x-csrf-token', (csrf.body() as { csrfToken: string }).csrfToken)
       .json({ proof: (unlinkProof.body() as { proof: string }).proof })
     assert.equal(unlinked.status(), 204, JSON.stringify(unlinked.body()))
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 
   test('browser social link rejects a session invalidated after initiation', async ({
     client,
@@ -232,5 +232,5 @@ test.group('Social session', (group) => {
       'E_INVALID_CREDENTIALS'
     )
     await db.assertMissing('social_identities', { user_id: user.id })
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 })

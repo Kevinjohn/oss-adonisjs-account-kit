@@ -11,11 +11,11 @@ import User from '#models/user'
 import accountKitConfig from '#config/account_kit'
 import { referencePasswordLimits } from '#validators/password'
 import { captureFollowUpDiagnostics } from '#tests/helpers/follow_up_diagnostics'
-import { ACCESS_TOKENS_ONLY, isSessionStrategy } from '#tests/helpers/strategy'
 import { responseBody } from '#tests/helpers/response_body'
 import { truncateDatabase } from '#tests/helpers/database'
 
 test.group('Signup safety', (group) => {
+  group.tap((entry) => entry.tags(['@access_tokens'], 'append'))
   group.each.setup(truncateDatabase)
 
   test('signup issues a limited bearer token and fresh-password claim revokes it', async ({
@@ -55,7 +55,7 @@ test.group('Signup safety', (group) => {
       .post('/api/v1/auth/login')
       .json({ email, password: 'ClaimantPass123!' })
     assert.equal(claimantPassword.status(), 200)
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('committed signup delivery and observer failures return recovery guidance', async ({
     client,
@@ -115,7 +115,7 @@ test.group('Signup safety', (group) => {
       assert.include(notifications.events[0], { kind: 'verification', recipient: email })
     }
     notifications.reset()
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('committed signup survives credential throttling and guard failure', async ({
     client,
@@ -162,7 +162,7 @@ test.group('Signup safety', (group) => {
         else Reflect.deleteProperty(kit, 'authentication')
       }
     }
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('signup maps an application-restricted duplicate to the uniform email error', async ({
     client,
@@ -185,7 +185,7 @@ test.group('Signup safety', (group) => {
     assert.deepEqual(duplicate.body(), {
       errors: [{ field: 'email', rule: 'unique', message: 'The email has already been taken' }],
     })
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('signup accepts a password within the shared 256 character limit', async ({
     client,
@@ -228,5 +228,5 @@ test.group('Signup safety', (group) => {
       passwordConfirmation: tooLongPassword,
     })
     assert.equal(rejectedRegistration.status(), 422)
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 })

@@ -4,12 +4,12 @@ import app from '@adonisjs/core/services/app'
 import { AccountKit } from '@kevinjohn/adonisjs-account-kit'
 import User from '#models/user'
 import { notifications } from '#services/account_kit_notifications'
-import { SESSION_ONLY, isSessionStrategy } from '#tests/helpers/strategy'
 import { cookies as rawCookies } from '#tests/helpers/cookies'
 import { tokenFrom } from '#tests/helpers/link_tokens'
 import { truncateDatabase } from '#tests/helpers/database'
 
 test.group('Session guard races', (group) => {
+  group.tap((entry) => entry.tags(['@session'], 'append'))
   group.each.setup(truncateDatabase)
 
   test('session login needs CSRF, rotates the session, and logout rejects the old cookie', async ({
@@ -99,7 +99,7 @@ test.group('Session guard races', (group) => {
       .header('cookie', rawCookies(repeatCsrf))
       .header('x-csrf-token', (repeatCsrf.body() as { csrfToken: string }).csrfToken)
     assert.equal(repeatedLogout.status(), 401)
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 
   test('password reset rejects pre-existing sessions on an application-owned route', async ({
     client,
@@ -179,7 +179,7 @@ test.group('Session guard races', (group) => {
       .header('x-csrf-token', (newCsrf.body() as { csrfToken: string }).csrfToken)
       .json({ email: user.email, password: 'ReplacementPass123!' })
     assert.equal(freshLogin.status(), 200)
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 
   test('inactive session may request activation but cannot use verified routes', async ({
     client,
@@ -218,7 +218,7 @@ test.group('Session guard races', (group) => {
       (protectedResponse.body() as unknown as { errors: [{ code: string }] }).errors[0].code,
       'E_ACCOUNT_KIT_UNVERIFIED_EMAIL'
     )
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 
   test('inactive session may replace its unconfirmed email through the guarded route', async ({
     client,
@@ -252,7 +252,7 @@ test.group('Session guard races', (group) => {
       .get('/api/v1/account/profile')
       .header('cookie', rawCookies(login))
     assert.equal(staleProfile.status(), 401)
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 
   test('signup establishes a limited session for an inactive account', async ({
     client,
@@ -290,7 +290,7 @@ test.group('Session guard races', (group) => {
       (protectedResponse.body() as unknown as { errors: [{ code: string }] }).errors[0].code,
       'E_ACCOUNT_KIT_UNVERIFIED_EMAIL'
     )
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 
   test('a password change keeps the calling browser session and revokes the others', async ({
     client,
@@ -336,7 +336,7 @@ test.group('Session guard races', (group) => {
     assert.equal(copied.status(), 401)
     const other = await client.get('/api/v1/account/profile').header('cookie', sessions[1])
     assert.equal(other.status(), 401)
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 
   test('a package restriction change revokes an application-owned protected session route', async ({
     client,
@@ -366,5 +366,5 @@ test.group('Session guard races', (group) => {
     })
     const after = await client.get('/api/v1/account/profile').header('cookie', cookies)
     assert.equal(after.status(), 401)
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 })

@@ -7,6 +7,7 @@ import { tokenFrom } from '#tests/helpers/link_tokens'
 import { truncateDatabase } from '#tests/helpers/database'
 
 test.group('Account email verification', (group) => {
+  group.tap((entry) => entry.tags(['@access_tokens'], 'append'))
   group.each.setup(truncateDatabase)
 
   test('email verification over HTTP requires authentication and consumes its token once', async ({

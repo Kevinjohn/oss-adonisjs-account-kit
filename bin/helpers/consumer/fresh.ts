@@ -121,12 +121,6 @@ export async function runFresh(candidate: string, runName: string, cell: Consume
       ACCOUNT_KIT_AUTH_STRATEGY: 'session',
       SESSION_DRIVER: 'memory',
     })
-    run(
-      'pnpm',
-      ['exec', 'node', 'ace', 'test', '--files=tests/functional/release_scenarios.spec.ts'],
-      appRoot,
-      { ...env, ACCOUNT_KIT_AUTH_STRATEGY: 'session', SESSION_DRIVER: 'memory' }
-    )
     expectFailure(
       'pnpm',
       ['run', 'test:session'],

@@ -11,6 +11,7 @@ import { responseBody } from '#tests/helpers/response_body'
 import { truncateDatabase } from '#tests/helpers/database'
 
 test.group('Account password change', (group) => {
+  group.tap((entry) => entry.tags(['@access_tokens'], 'append'))
   group.each.setup(truncateDatabase)
 
   test('password change over HTTP requires proof, revokes other tokens, and reports follow-up failures', async ({

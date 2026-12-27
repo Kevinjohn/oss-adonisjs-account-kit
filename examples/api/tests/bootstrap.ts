@@ -16,16 +16,29 @@ declare module '@japa/api-client/types' {
   interface RoutesRegistry extends Registry {}
 }
 
+// Untagged tests run with both guards. Exclude the other guard before Japa executes tests.
+const session = process.env.ACCOUNT_KIT_AUTH_STRATEGY === 'session'
+export const filters: Config['filters'] = {
+  tags: [session ? '!@access_tokens' : '!@session'],
+}
+
 /**
  * Configure Japa plugins in the plugins array.
  * Learn more - https://japa.dev/docs/runner-config#plugins-optional
  */
 export const plugins: Config['plugins'] = [
+  ({ emitter }) => {
+    emitter.on('test:end', ({ isSkipped, title }) => {
+      if (!isSkipped) return
+      process.stderr.write(`API example tests must run. Unexpected skip for ${title.expanded}\n`)
+      process.exitCode = 1
+    })
+  },
   assert(),
   pluginAdonisJS(app),
   dbAssertions(app),
   apiClient(),
-  ...(process.env.ACCOUNT_KIT_AUTH_STRATEGY === 'session' ? [] : [sessionApiClient(app)]),
+  ...(session ? [] : [sessionApiClient(app)]),
   authApiClient(app),
 ]
 
