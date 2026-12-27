@@ -1,5 +1,5 @@
 // Consumes the pending invitations for an address core has just confirmed, as the emailed link would.
-import { DateTime } from 'luxon'
+import type { DateTime } from 'luxon'
 import { consumeRows } from './consume_rows.ts'
 import { createLifecycleEffect, type PostCommitEffect } from './effects.ts'
 import { normalizeEmail } from './email.ts'
@@ -27,43 +27,25 @@ export async function applyInvitations(
 }
 
 /**
- * Lock the inviters of the live invitations for `email`, together with `userId` when the account
- * exists. Call it before the acceptance locks the account or an invitation: resend, revoke and
- * account deletion lock a user before an invitation, so an acceptance must too. Its hook can then
- * lock an inviter again without waiting.
+ * Lock the inviters of the pending invitations for `email`, together with `accountIds`. Call it
+ * before the acceptance locks an account or an invitation: resend, revoke and account deletion lock
+ * a user before an invitation, so an acceptance must too. Its hook can then lock an inviter again
+ * without waiting. Expired invitations count, because a concurrent resend can renew one.
  */
 export async function lockInviters(
   trx: Trx,
   config: UsersStorage & Pick<ResolvedConfig, 'enabled'>,
   email: string,
-  userId?: UserId
+  accountIds: UserId[]
 ): Promise<void> {
-  const ids = userId === undefined ? [] : [userId]
-  if (config.enabled.includes('invitations')) {
-    const pending: Array<{ inviter_id: UserId }> = await trx
-      .from('account_invitations')
-      .select('inviter_id')
-      .where('email', normalizeEmail(email))
-      .where('expires_at', '>', sqlTimestamp(trx, DateTime.utc()))
-      .whereNotNull('inviter_id')
-    ids.push(...pending.map((row) => row.inviter_id))
-  }
-  await lockUsers(trx, config, ids)
-}
-
-/** `lockInviters` for the account and address of a one-use proof, before it is consumed. */
-export async function lockProofInviters(
-  trx: Trx,
-  config: UsersStorage & Pick<ResolvedConfig, 'enabled'>,
-  table: 'email_verification_tokens' | 'password_reset_tokens',
-  tokenHash: string
-): Promise<void> {
-  const proof = await trx
-    .from(table)
-    .select('tokenable_id', 'email')
-    .where('hash', tokenHash)
-    .first()
-  if (proof) await lockInviters(trx, config, proof.email, proof.tokenable_id)
+  const pending: Array<{ inviter_id: UserId }> = config.enabled.includes('invitations')
+    ? await trx
+        .from('account_invitations')
+        .select('inviter_id')
+        .where('email', normalizeEmail(email))
+        .whereNotNull('inviter_id')
+    : []
+  await lockUsers(trx, config, [...accountIds, ...pending.map((row) => row.inviter_id)])
 }
 
 /**

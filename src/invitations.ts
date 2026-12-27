@@ -76,7 +76,7 @@ export async function acceptInvitation(
         screenAccountEmail(newPassword, candidate.email, policy, 'password')
         if (await deps.config.users.findByEmail(candidate.email, trx))
           throw new E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED()
-        await lockInviters(trx, deps.config, candidate.email)
+        await lockInviters(trx, deps.config, candidate.email, [])
         // Claim the unique user email before consuming invitation rows, matching automatic
         // invitation acceptance during social signup. A failed proof recheck rolls this back.
         const user = await deps.config.users.create(

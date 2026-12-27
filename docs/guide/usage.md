@@ -263,7 +263,8 @@ application writes. Before it locks the account or an invitation, the acceptance
 rows of the pending invitations' inviters, and the account's own row when it already exists,
 ascending by the string form of their ids. The hook can therefore lock the inviter with
 `kit.users.lock(trx, invitation.inviterId)`. Lock no other account in it, or PostgreSQL and MySQL
-can deadlock.
+can deadlock. One case remains: someone who first invites the address while the acceptance is
+running may not be locked in advance, so locking them can still deadlock.
 
 The shared new-password policy applies to registration, reset, invitation acceptance, activation,
 and password change. The service ceiling is 256 Unicode code points. Login still checks an existing

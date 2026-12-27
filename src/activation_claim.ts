@@ -10,7 +10,7 @@ import {
   type EmailVerificationRow,
 } from './email_verification_proof.ts'
 import { consumeUserTokenHash } from './db.ts'
-import { lockProofInviters, matchInvitation } from './invitation_match.ts'
+import { lockInviters, matchInvitation } from './invitation_match.ts'
 import type { AccountUser, ResolvedConfig, UserId, Trx } from './types.ts'
 
 /** Whether the activation proof matches the account's still-unconfirmed sign-in address. */
@@ -27,13 +27,13 @@ export async function consumeActivation(
   config: ResolvedConfig,
   tokenHash: string
 ): Promise<AccountUser> {
-  await lockProofInviters(trx, config, 'email_verification_tokens', tokenHash)
   const { user } = await consumeUserTokenHash<EmailVerificationRow>(
     trx,
     config,
     'email_verification_tokens',
     tokenHash,
-    activationMatches
+    activationMatches,
+    (proof) => lockInviters(trx, config, proof.email, [proof.tokenable_id])
   )
   return user
 }

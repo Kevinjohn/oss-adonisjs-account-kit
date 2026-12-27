@@ -74,6 +74,20 @@ export async function createAssociation(
   return mapSocialIdentityRow(created)
 }
 
+/**
+ * Lock what a sign-up with this profile may need, before it takes any other lock: the account that
+ * already holds the address and, when the sign-up would accept invitations, their inviters.
+ */
+export async function lockSocialSignup(
+  deps: Dependencies,
+  trx: Trx,
+  profile: ProviderProfile
+): Promise<void> {
+  if (!profile.email || !profile.emailVerified) return
+  const holder = await deps.config.users.findByEmail(profile.email, trx)
+  await lockInviters(trx, deps.config, profile.email, holder ? [holder.id] : [])
+}
+
 /** Resolve an address collision again after waiting for an existing account's lock. */
 export async function socialAddressIsTaken(
   deps: Dependencies,
@@ -107,7 +121,6 @@ export async function createAccount(
   if (await deps.config.users.findByEmail(profile.email, trx))
     throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
   const mapped = await mapRegistrationFields(deps.config, registrationData)
-  if (profile.emailVerified) await lockInviters(trx, deps.config, profile.email)
   let user: AccountUser
   try {
     user = await deps.config.users.create(

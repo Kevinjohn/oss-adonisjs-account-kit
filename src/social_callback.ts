@@ -3,7 +3,7 @@ import { DateTime } from 'luxon'
 import { revision } from './credential_revision.ts'
 import { lockUser, transaction, isUserEmailUniqueViolation, isUniqueViolation } from './db.ts'
 import { finishCommitted, postCommit, settleCommitted } from './effects.ts'
-import { emitInvitationAccepted } from './invitation_match.ts'
+import { emitInvitationAccepted, lockInviters } from './invitation_match.ts'
 import { createHandoff } from './social_handoff.ts'
 import { hasConfirmedAddress, isActiveAccount } from './account_projection.ts'
 import {
@@ -45,6 +45,7 @@ import type {
 
 import {
   requireProviderProfile,
+  lockSocialSignup,
   socialAddressIsTaken,
   createAccount,
   createAssociation,
@@ -147,14 +148,22 @@ export async function completeSocialCallback(
     settled = await settleCommitted(
       transaction(deps.db, async (trx): Promise<SocialTransactionResult> => {
         userCreateFailure = undefined
-        if (candidate.user_id !== null) await lockUser(trx, deps.config, candidate.user_id)
-        else if (candidate.intent === 'login') {
+        if (candidate.user_id !== null) {
+          // Confirming activates the account, which accepts its pending invitations.
+          const account =
+            candidate.intent === 'confirm'
+              ? await deps.config.users.findById(candidate.user_id, trx)
+              : null
+          if (account) await lockInviters(trx, deps.config, account.email, [account.id])
+          else await lockUser(trx, deps.config, candidate.user_id)
+        } else if (candidate.intent === 'login') {
           const association = await trx
             .from('social_identities')
             .where('provider', name)
             .where('provider_user_id', profile.subject)
             .first()
           if (association) await lockUser(trx, deps.config, association.user_id)
+          else await lockSocialSignup(deps, trx, profile)
         }
         const state = await consumeState(trx, input.state)
         if (

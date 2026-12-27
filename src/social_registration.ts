@@ -15,6 +15,7 @@ import { consumeState } from './social_transactions.ts'
 import {
   requireProviderProfile,
   createAccount,
+  lockSocialSignup,
   socialAddressIsTaken,
 } from './social_account_creation.ts'
 import {
@@ -60,6 +61,7 @@ export async function completeRegistration(
           nickname: state.nickname,
           avatarUrl: state.avatar_url,
         })
+        await lockSocialSignup(deps, trx, profile)
         if (await socialAddressIsTaken(deps, trx, profile.email!))
           return { result: { kind: 'link_required', status: 'link_required' } }
         const created = await createAccount(

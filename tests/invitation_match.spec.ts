@@ -4,9 +4,13 @@ import { E_ACCOUNT_KIT_INVALID_TOKEN, E_ACCOUNT_KIT_INVITATION_NOT_FOUND } from 
 import type { AccountKitConfig, LifecycleNotification } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { dbTime } from './helpers/db_time.ts'
-import { insertUser, makeService, tokenFrom } from './helpers/fakes.ts'
-import { locksRows } from './helpers/dialect.ts'
-import { startWithBackendId, waitForDatabaseLockWait } from './helpers/lock_coordination.ts'
+import { insertUser, makeService, makeUsersAdapter, tokenFrom } from './helpers/fakes.ts'
+import { lockNotAvailableCode, locksRows } from './helpers/dialect.ts'
+import {
+  readBackendId,
+  startWithBackendId,
+  waitForDatabaseLockWait,
+} from './helpers/lock_coordination.ts'
 import { clientChallenge, provider } from './helpers/social_identity.ts'
 
 test.group('invitation match', (group) => {
@@ -300,38 +304,82 @@ test.group('invitation match', (group) => {
     'emailPasswordManagement',
     'passwordReset',
   ]
-  /** Each way to accept: preparation, then the operation that consumes the invitation. */
+  /**
+   * Each way to accept: preparation, then the one transaction that consumes the invitation.
+   * `verified` is what the provider says about the address.
+   */
   const acceptances: Record<
     string,
-    (service: Service, token: string) => Promise<() => Promise<unknown>>
+    {
+      verified: boolean
+      createsAccount: boolean
+      prepare: (service: Service, token: string) => Promise<() => Promise<unknown>>
+    }
   > = {
-    'invitation link': async (service, token) => () =>
-      service.account.invitations.accept({ token, password: 'newPassword123' }),
-    'social sign-up': async (service) => () => socialSignIn(service),
-    'activation': async (service) => {
-      await service.account.registration.register({ email, password: 'newPassword123' })
-      const token = activationToken(service)
-      return () => service.account.emailVerification.complete({ token, password: 'newPassword123' })
+    'invitation link': {
+      verified: true,
+      createsAccount: true,
+      prepare: async (service, token) => () =>
+        service.account.invitations.accept({ token, password: 'newPassword123' }),
     },
-    'password reset': async (service) => {
-      await service.account.registration.register({ email, password: 'newPassword123' })
-      await service.account.passwordReset.request({ email, clientKey: 'client' })
-      const sent = service.recorder.calls.findLast(
-        (call) => call.method === 'passwordResetProvision'
-      )
-      const token = tokenFrom(sent!.args[1])
-      return () => service.account.passwordReset.reset({ token, password: 'resetPassword123' })
+    'social sign-up': {
+      verified: true,
+      createsAccount: true,
+      prepare: async (service) => {
+        const { state } = await service.account.socialAuthentication.begin({
+          provider: 'google',
+          intent: 'login',
+          clientChallenge,
+        })
+        return () => service.account.socialAuthentication.callback({ state, callback: {} })
+      },
+    },
+    'social confirmation': {
+      verified: false,
+      createsAccount: false,
+      prepare: async (service) => {
+        await socialSignIn(service)
+        const { state } = await service.account.socialAuthentication.beginConfirmation({
+          provider: 'google',
+          verificationToken: activationToken(service),
+          clientChallenge,
+        })
+        return () => service.account.socialAuthentication.callback({ state, callback: {} })
+      },
+    },
+    'activation': {
+      verified: true,
+      createsAccount: false,
+      prepare: async (service) => {
+        await service.account.registration.register({ email, password: 'newPassword123' })
+        const token = activationToken(service)
+        return () =>
+          service.account.emailVerification.complete({ token, password: 'newPassword123' })
+      },
+    },
+    'password reset': {
+      verified: true,
+      createsAccount: false,
+      prepare: async (service) => {
+        await service.account.registration.register({ email, password: 'newPassword123' })
+        await service.account.passwordReset.request({ email, clientKey: 'client' })
+        const sent = service.recorder.calls.findLast(
+          (call) => call.method === 'passwordResetProvision'
+        )
+        const token = tokenFrom(sent!.args[1])
+        return () => service.account.passwordReset.reset({ token, password: 'resetPassword123' })
+      },
     },
   }
 
-  for (const [path, prepare] of Object.entries(acceptances)) {
+  for (const [path, { verified, createsAccount, prepare }] of Object.entries(acceptances)) {
     test(`${path}: the hook can lock the inviter while they resend the invitation`, async ({
       assert: check,
     }) => {
       const entered = Promise.withResolvers<void>()
       const resume = Promise.withResolvers<void>()
       const service: Service = setup(
-        { email, verified: true },
+        { email, verified },
         {
           enabled,
           onInvitationAccepted: async (_user, invitation, trx) => {
@@ -370,23 +418,27 @@ test.group('invitation match', (group) => {
     test(`${path}: an acceptance waits for a busy inviter before it holds the account`, async ({
       assert: check,
     }) => {
-      const service = setup({ email, verified: true }, { enabled })
+      const service = setup({ email, verified }, { enabled })
       const { invitation, token } = await invite(service)
       const accept = await prepare(service, token)
+      const users = makeUsersAdapter(kit.db, kit.hash)
       const busy = await kit.db.transaction()
       let acceptance: ReturnType<typeof startWithBackendId<unknown>> | undefined
       try {
         await service.account.users.lock(busy, invitation.inviterId!)
-        const blocker = await busy.rawQuery('select pg_backend_pid() as id').exec()
         acceptance = startWithBackendId(kit, accept)
         await waitForDatabaseLockWait(
           kit,
           check,
           await acceptance.backendId,
-          String(blocker.rows[0].id)
+          await readBackendId(busy)
         )
-        // Neither the account nor the invitation is locked yet, so these do not wait.
-        await busy.from('users').where('email', email).forUpdate().noWait()
+        // The acceptance holds neither the account nor the invitation yet, so these do not wait.
+        if (createsAccount) {
+          const attempt = await busy.transaction()
+          await users.create({ email, unverifiedEmail: null, password: null }, attempt)
+          await attempt.rollback()
+        } else await busy.from('users').where('email', email).forUpdate().noWait()
         await busy.from('account_invitations').where('id', invitation.id).forUpdate().noWait()
         await busy.commit()
         await acceptance.operation
@@ -400,6 +452,73 @@ test.group('invitation match', (group) => {
       .skip(!locksRows, 'SQLite serializes writers')
       .timeout(10_000)
   }
+
+  test('a social registration holds the inviter before `admit` runs', async ({ assert: check }) => {
+    const service = setup(
+      { email, verified: true },
+      { enabled, registration: { availability: 'application' } }
+    )
+    const { invitation } = await invite(service)
+    const start = await socialSignIn(service)
+    if (start.status !== 'new' || !('continuation' in start))
+      throw new Error('Expected continuation')
+    let refused: unknown
+    await service.account.socialAuthentication.completeRegistration({
+      continuation: start.continuation,
+      admit: async () => {
+        refused = await kit.db
+          .from('users')
+          .where('id', invitation.inviterId!)
+          .forUpdate()
+          .noWait()
+          .catch((error: unknown) => error)
+      },
+    })
+    check.propertyVal(refused, 'code', lockNotAvailableCode)
+  }).skip(!locksRows, 'SQLite serializes writers')
+
+  test('an acceptance locks the inviter of an expired invitation, which a resend can renew', async ({
+    assert: check,
+  }) => {
+    const service = setup({ email, verified: true }, { enabled })
+    const { invitation, token } = await invite(service)
+    const other = await insertUser(kit, { email: 'other@example.test' })
+    await service.account.invitations.send({
+      actorId: other.id,
+      email,
+      role: 'member',
+      scope: 'team-b',
+    })
+    await kit.db
+      .from('account_invitations')
+      .where('inviter_id', other.id)
+      .update({ expires_at: dbTime(kit, DateTime.utc().minus({ minutes: 1 })) })
+    const busy = await kit.db.transaction()
+    let acceptance: ReturnType<typeof startWithBackendId<unknown>> | undefined
+    try {
+      await service.account.users.lock(busy, other.id)
+      acceptance = startWithBackendId(kit, () =>
+        service.account.invitations.accept({ token, password: 'newPassword123' })
+      )
+      await waitForDatabaseLockWait(
+        kit,
+        check,
+        await acceptance.backendId,
+        await readBackendId(busy)
+      )
+      await busy.commit()
+      await acceptance.operation
+    } finally {
+      if (!busy.isCompleted) await busy.rollback()
+      await Promise.allSettled([acceptance?.operation])
+    }
+    check.deepEqual(
+      accepted(service.events).map((event) => event.invitationId),
+      [invitation.id]
+    )
+  })
+    .skip(!locksRows, 'SQLite serializes writers')
+    .timeout(10_000)
 
   test('email change confirmation to an invited address does not match', async ({
     assert: check,
