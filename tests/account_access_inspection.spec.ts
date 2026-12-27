@@ -11,7 +11,6 @@ import type { AccountKitConfig, Trx } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { failure } from './helpers/failure.ts'
 import { insertUser, makeService, makeUsersAdapter } from './helpers/fakes.ts'
-import { testEngine } from './helpers/dialect.ts'
 
 const authentication = { strategy: 'session' as const, guard: 'web' }
 
@@ -96,7 +95,7 @@ test.group('account access inspection', (group) => {
     )
     assert.notInstanceOf(error, E_ACCOUNT_KIT_ACCOUNT_ACCESS_DENIED)
     assert.equal(error.message, 'account_kit: unreadable timestamp value')
-  }).skip(testEngine !== 'sqlite')
+  }).tags(['@sqlite'])
 
   test('5 all denial causes have identical public errors', async ({ assert }) => {
     const inactive = await insertUser(kit, { verified: false })

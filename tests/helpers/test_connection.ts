@@ -84,6 +84,9 @@ export function testConnection(client: TestClient, options: TestConnectionOption
             port: Number(process.env.DB_PORT ?? 33306),
             user: process.env.DB_USER ?? 'root',
             password: process.env.DB_PASSWORD ?? '',
+            ...(process.env.MYSQL_TEST_PUBLIC_KEY && {
+              serverPublicKey: process.env.MYSQL_TEST_PUBLIC_KEY,
+            }),
             database: process.env.DB_DATABASE ?? 'package_test',
             timezone: 'Z',
           },

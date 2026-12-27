@@ -9,7 +9,7 @@ import {
 import type { UsersAdapterMetadata } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { makeConfig, makeUsersAdapter } from './helpers/fakes.ts'
-import { lockNotAvailableCode, locksRows } from './helpers/dialect.ts'
+import { lockNotAvailableCode } from './helpers/dialect.ts'
 
 test.group('database user helpers', (group) => {
   const kit = useTestApp(group)
@@ -129,8 +129,6 @@ test.group('database user helpers', (group) => {
   test('locks the resolved PostgreSQL row even when the adapter takes no lock', async ({
     assert,
   }) => {
-    if (!locksRows) return
-
     const table = 'metadata_accounts'
     const schema = kit.db.connection().schema
     await schema.dropTableIfExists(table)
@@ -188,5 +186,7 @@ test.group('database user helpers', (group) => {
     } finally {
       await schema.dropTableIfExists(table)
     }
-  }).timeout(8000)
+  })
+    .tags(['@row-locks'])
+    .timeout(8000)
 })

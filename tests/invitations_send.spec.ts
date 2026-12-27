@@ -24,7 +24,7 @@ import { faultAfterCommit } from './helpers/fault_after_commit.ts'
 import { dbTime } from './helpers/db_time.ts'
 import { createSqlUsersAdapter } from '../src/adapters/sql.ts'
 import { fakeHash } from './helpers/adapter_contract_fixture.ts'
-import { locksRows, testEngine } from './helpers/dialect.ts'
+import { testEngine } from './helpers/dialect.ts'
 import { startWithBackendId, waitForDatabaseLockWait } from './helpers/lock_coordination.ts'
 
 test.group('invitations.send', (group) => {
@@ -204,7 +204,6 @@ test.group('invitations.send', (group) => {
   })
 
   test('rejects a send blocked behind a committed demotion of the actor', async ({ assert }) => {
-    if (!locksRows) return
     const actor = await createActor()
     // The shipped SQL adapter, which takes no row lock of its own.
     const { account } = service({
@@ -240,7 +239,9 @@ test.group('invitations.send', (group) => {
       await send?.catch(() => {})
     }
     assert.lengthOf(await kit.db.from('account_invitations'), 0)
-  }).timeout(10_000)
+  })
+    .tags(['@row-locks'])
+    .timeout(10_000)
 
   test('rejects invalid raw email and role boundaries', async ({ assert }) => {
     const actor = await createActor()

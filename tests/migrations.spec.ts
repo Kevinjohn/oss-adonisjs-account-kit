@@ -3,7 +3,6 @@ import { MigrationRunner } from '@adonisjs/lucid/migration'
 import { useTestApp } from './helpers/app.ts'
 import { dbTime } from './helpers/db_time.ts'
 import { insertUser } from './helpers/fakes.ts'
-import { testEngine } from './helpers/dialect.ts'
 import { resetSchema } from './helpers/schema.ts'
 /** A unique violation, as SQLite, PostgreSQL and MySQL word it. */
 const unique = /unique|duplicate/i
@@ -75,7 +74,6 @@ test.group('published account kit migrations', (group) => {
   })
 
   test('indexes invitation listing in timestamp and id order', async ({ assert }) => {
-    if (kit.db.connection().dialect.name !== 'better-sqlite3') return
     const now = new Date().toISOString()
     const rows = Array.from({ length: 1000 }, (_, index) => ({
       email: `person${index}@example.test`,
@@ -99,7 +97,7 @@ test.group('published account kit migrations', (group) => {
 
     assert.include(details, 'account_invitations_created_at_id_expires_at_index')
     assert.notInclude(details, 'USE TEMP B-TREE FOR ORDER BY')
-  })
+  }).tags(['@sqlite'])
 
   test('enforces unique keys and the configured user deletion rules', async ({ assert }) => {
     const now = dbTime(kit)
@@ -285,8 +283,5 @@ test.group('published account kit migrations', (group) => {
       () => kit.db.table('account_invitations').insert(invitation('team-a', 'scope-a-again')),
       unique
     )
-  }).skip(
-    testEngine !== 'mysql',
-    'MySQL commits each DDL statement, so their order decides what survives'
-  )
+  }).tags(['@mysql'])
 })

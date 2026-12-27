@@ -46,7 +46,6 @@ test.group('managed transaction wrapper', (group) => {
   test('rejects a credential write inside a PostgreSQL global transaction before callbacks or mutation', async ({
     assert,
   }) => {
-    if (!locksRows) return
     const users = makeUsersAdapter(kit.db, kit.hash)
     const user = await kit.db.transaction((trx) =>
       users.create(
@@ -94,7 +93,7 @@ test.group('managed transaction wrapper', (group) => {
     } finally {
       if (!outer.isCompleted) await kit.db.rollbackGlobalTransaction()
     }
-  })
+  }).tags(['@row-locks'])
 
   test('propagates a non-busy error once and rolls back', async ({ assert }) => {
     let attempts = 0

@@ -6,7 +6,6 @@ import { TransactionManager } from '../src/transaction/main.ts'
 import { DateTime } from 'luxon'
 import { useTestApp } from './helpers/app.ts'
 import { accountKit, makeConfig, makeService, makeUsersAdapter } from './helpers/fakes.ts'
-import { testEngine } from './helpers/dialect.ts'
 import { dbTime } from './helpers/db_time.ts'
 
 test.group('managed transaction wrapper', (group) => {
@@ -62,7 +61,7 @@ test.group('managed transaction wrapper', (group) => {
     } finally {
       await kit.db.connection().schema.dropTableIfExists('test_deferred_commit')
     }
-  }).skip(testEngine !== 'pg', 'PostgreSQL only')
+  }).tags(['@pg'])
 
   test('a PostgreSQL commit failure rejects password change and suppresses its post-commit callback', async ({
     assert,
@@ -121,7 +120,7 @@ test.group('managed transaction wrapper', (group) => {
     } finally {
       await kit.db.connection().schema.dropTableIfExists('test_deferred_commit')
     }
-  }).skip(testEngine !== 'pg', 'PostgreSQL only')
+  }).tags(['@pg'])
 
   test('runs trx.after commit hooks outside the nesting scope and surfaces failures', async ({
     assert,
@@ -189,5 +188,5 @@ test.group('managed transaction wrapper', (group) => {
     await transactions.run(async () => {
       await assert.rejects(() => transactions.run(async () => {}), /cannot be nested/)
     })
-  }).skip(testEngine !== 'pg', 'PostgreSQL only')
+  }).tags(['@pg'])
 })

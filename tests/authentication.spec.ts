@@ -8,7 +8,6 @@ import type { CurrentAccountInput, UserId } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { accessTokenDefaults } from './helpers/access_tokens.ts'
 import { dbTime } from './helpers/db_time.ts'
-import { locksRows } from './helpers/dialect.ts'
 import { insertUser, makeService } from './helpers/fakes.ts'
 import {
   assertUserLockIsHeld,
@@ -496,7 +495,7 @@ test.group('authentication.withCurrent', (group) => {
     })
     assert.isTrue(ran)
   })
-    .skip(!locksRows, 'only engines that lock rows')
+    .tags(['@row-locks'])
     .timeout(10_000)
 
   test('a revocation waits for run and then invalidates the sign-in', async ({ assert }) => {
@@ -533,7 +532,7 @@ test.group('authentication.withCurrent', (group) => {
     assert.deepEqual(order, ['run', 'revoke'])
     await assert.rejects(() => account.authentication.current(input), E_ACCOUNT_KIT_INVALID_SESSION)
   })
-    .skip(!locksRows, 'only engines that lock rows')
+    .tags(['@row-locks'])
     .timeout(10_000)
 
   test('logout waits for the account lock and terminates after the tracked sign-in is deleted', async ({
@@ -580,7 +579,7 @@ test.group('authentication.withCurrent', (group) => {
     assert.deepEqual(order, ['run', 'logout'])
     await assert.rejects(() => account.authentication.current(input), E_ACCOUNT_KIT_INVALID_SESSION)
   })
-    .skip(!locksRows, 'only engines that lock rows')
+    .tags(['@row-locks'])
     .timeout(10_000)
 
   test('rejects a sign-in deleted after current read it', async ({ assert }) => {
@@ -609,6 +608,6 @@ test.group('authentication.withCurrent', (group) => {
     )
     assert.isFalse(ran)
   })
-    .skip(!locksRows, 'only engines that lock rows')
+    .tags(['@row-locks'])
     .timeout(10_000)
 })

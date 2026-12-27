@@ -21,7 +21,6 @@ import {
   tokenFrom,
 } from './helpers/fakes.ts'
 import { resetSchema } from './helpers/schema.ts'
-import { locksRows } from './helpers/dialect.ts'
 import { raceTokenUses } from './helpers/lock_coordination.ts'
 import { dbTime } from './helpers/db_time.ts'
 test.group('passwordReset.reset', (group) => {
@@ -394,7 +393,7 @@ test.group('passwordReset.reset', (group) => {
       await customKit.close()
     }
   })
-    .skip(locksRows, 'SQLite serializes writers instead of locking rows')
+    .tags(['@sqlite'])
     .timeout(8000)
 
   test('reset attempts notices and lifecycle once after verified COMMIT listener failure', async ({

@@ -9,7 +9,6 @@ import {
 } from '../src/errors.ts'
 import { transaction } from '../src/db.ts'
 import { sqlTimestamp } from '../src/timestamps.ts'
-import { testEngine } from './helpers/dialect.ts'
 import type { Trx, UsersAdapter } from '../src/types.ts'
 import type { AdapterContractFixture } from '../src/testing/adapter_contract.ts'
 import { usersAdapterContract } from '../src/testing/adapter_contract.ts'
@@ -547,7 +546,7 @@ test.group('identity creation contract', (group) => {
       if (previous === undefined) delete process.env.TZ
       else process.env.TZ = previous
     }
-  }).skip(testEngine !== 'sqlite', 'SQLite only')
+  }).tags(['@sqlite'])
 
   test('a verification time round-trips outside UTC', async ({ assert }) => {
     const previous = process.env.TZ

@@ -1,6 +1,5 @@
 import { test } from '@japa/runner'
 import { useTestApp } from './helpers/app.ts'
-import { locksRows } from './helpers/dialect.ts'
 import { dbTime } from './helpers/db_time.ts'
 test.group('test application', (group) => {
   const testApp = useTestApp(group)
@@ -22,7 +21,6 @@ test.group('test application', (group) => {
   })
 
   test('starts independent pooled SQLite connections in WAL mode', async ({ assert }) => {
-    if (locksRows) return
     const client = testApp.db.connection().getWriteClient().client
     const first = (await client.acquireConnection()) as {
       pragma: (statement: string, options: { simple: true }) => string
@@ -39,5 +37,5 @@ test.group('test application', (group) => {
     } finally {
       await client.releaseConnection(first)
     }
-  })
+  }).tags(['@sqlite'])
 })

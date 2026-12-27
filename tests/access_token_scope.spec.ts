@@ -2,7 +2,6 @@ import { test } from '@japa/runner'
 import { E_ACCOUNT_KIT_INVALID_SESSION, E_ACCOUNT_KIT_SESSION_NOT_FOUND } from '../src/errors.ts'
 import type { AuthenticationConfig, UserId } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
-import { testEngine } from './helpers/dialect.ts'
 import { insertUser, makeService, tokenFrom } from './helpers/fakes.ts'
 
 const table = 'shared_access_tokens'
@@ -206,5 +205,5 @@ test.group('shared access token table', (group) => {
         ),
       E_ACCOUNT_KIT_INVALID_SESSION
     )
-  }).skip(testEngine === 'sqlite', 'SQLite serialises writers instead of re-locking token rows')
+  }).tags(['@row-locks'])
 })

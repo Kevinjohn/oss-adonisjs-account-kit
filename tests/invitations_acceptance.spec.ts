@@ -19,7 +19,7 @@ import {
 } from './helpers/lock_coordination.ts'
 import { makeService, tokenFrom } from './helpers/fakes.ts'
 import { clientChallenge, provider } from './helpers/social_identity.ts'
-import { locksRows, testEngine } from './helpers/dialect.ts'
+import { locksRows } from './helpers/dialect.ts'
 import { dbTime } from './helpers/db_time.ts'
 
 test.group('invitations.accept', (group) => {
@@ -306,7 +306,7 @@ test.group('invitations.accept', (group) => {
       0
     )
   })
-    .skip(testEngine !== 'pg')
+    .tags(['@pg'])
     .timeout(20_000)
 
   test('acceptance and verified social signup share the user-email lock order', async ({
@@ -377,7 +377,7 @@ test.group('invitations.accept', (group) => {
       0
     )
   })
-    .skip(testEngine !== 'pg')
+    .tags(['@pg'])
     .timeout(20_000)
 
   test('independent concurrent accepts yield one user and one invalid token', async ({
