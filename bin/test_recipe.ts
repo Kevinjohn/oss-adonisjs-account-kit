@@ -65,6 +65,17 @@ const retained = await mkdtemp(join(tmpdir(), 'account-kit-recipe-'))
 const appRoot = join(retained, 'app')
 const specCommand = ['test', `--files=${recipeName}.spec.ts`]
 const browserBootstrapPath = join(appRoot, 'tests/bootstrap.ts')
+// The pinned starters own their test bootstrap and do not inherit the example hooks.
+const withExecutionGuard = (source: string) => `${source}
+runnerHooks.teardown.push((runner) => {
+  const { passed, failed, regression, skipped, todo } = runner.getSummary().aggregates
+  if (passed + failed + regression === 0 || skipped > 0 || todo > 0) {
+    console.error('Recipe tests must execute without skips or pending cases', runner.getSummary().aggregates)
+    process.exitCode = 1
+  }
+})
+`
+
 const vueBrowserBootstrap = (source: string) => {
   if (source.includes("from '@japa/browser-client'")) return source
   const pluginImports = `import { browserClient } from '@japa/browser-client'
@@ -348,18 +359,20 @@ test('original starter login reaches its protected profile', async ({ client, as
 })
 `
   )
-  let originalBootstrap
-  if (kit === 'inertia-vue') {
-    originalBootstrap = await readFile(browserBootstrapPath, 'utf8')
-    await writeFile(browserBootstrapPath, vueBrowserBootstrap(originalBootstrap))
-  }
+  const originalBootstrap = await readFile(browserBootstrapPath, 'utf8')
+  await writeFile(
+    browserBootstrapPath,
+    withExecutionGuard(
+      kit === 'inertia-vue' ? vueBrowserBootstrap(originalBootstrap) : originalBootstrap
+    )
+  )
   // A fresh starter can need a newer browser build than the local Playwright cache holds.
   if (browserRecipe) run('pnpm', ['exec', 'playwright', 'install', 'chromium-headless-shell'])
   try {
     if (browserRecipe) run('pnpm', ['build'])
     run('pnpm', ['test', '--files=recipe_starter_login.spec.ts'])
   } finally {
-    if (originalBootstrap !== undefined) await writeFile(browserBootstrapPath, originalBootstrap)
+    await writeFile(browserBootstrapPath, originalBootstrap)
   }
   await rm(baselineSpec)
   run('pnpm', ['add', candidate, '@adonisjs/limiter@^3.0.0'])
@@ -413,6 +426,10 @@ test('original starter login reaches its protected profile', async ({ client, as
       throw new Error('Expected only the three password-reset routes beneath /account-kit')
     }
   }
+  await writeFile(
+    browserBootstrapPath,
+    withExecutionGuard(await readFile(browserBootstrapPath, 'utf8'))
+  )
   run('pnpm', specCommand)
   evidence.adonisJsVersion = JSON.parse(
     await readFile(join(appRoot, 'node_modules/@adonisjs/core/package.json'), 'utf8')
