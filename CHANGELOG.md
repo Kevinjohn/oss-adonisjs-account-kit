@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.18.1 - 2026-12-27
+
 - Move the guides and generated API reference to Astro Starlight. The documentation build checks
   local links, assets and heading anchors in the downloadable site.
 - Fix PostgreSQL and MySQL deadlocks when `onInvitationAccepted` locks the inviter while the
