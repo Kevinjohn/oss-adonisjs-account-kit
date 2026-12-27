@@ -124,7 +124,7 @@ test('optional-name migration keeps the users table and the full_name type and d
   } finally {
     await kit.close()
   }
-}).skip(process.env.DB_CLIENT === 'mysql2', 'The API example runs on SQLite and PostgreSQL')
+}).tags(['@not-mysql'])
 
 // The other users table and ID type cells run through `pnpm test:consumer`, which renders them
 // over a copy of the example.
@@ -543,7 +543,4 @@ test('committed API migrations support the default users table with integer IDs'
   }
 })
   .timeout(30_000)
-  .skip(
-    process.env.DB_CLIENT === 'mysql2',
-    'The API example supports SQLite and PostgreSQL; package MySQL migrations are covered separately'
-  )
+  .tags(['@not-mysql'])

@@ -27,13 +27,6 @@ export const filters: Config['filters'] = {
  * Learn more - https://japa.dev/docs/runner-config#plugins-optional
  */
 export const plugins: Config['plugins'] = [
-  ({ emitter }) => {
-    emitter.on('test:end', ({ isSkipped, title }) => {
-      if (!isSkipped) return
-      process.stderr.write(`API example tests must run. Unexpected skip for ${title.expanded}\n`)
-      process.exitCode = 1
-    })
-  },
   assert(),
   pluginAdonisJS(app),
   dbAssertions(app),
@@ -51,7 +44,20 @@ export const plugins: Config['plugins'] = [
  */
 export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
   setup: [],
-  teardown: [],
+  teardown: [
+    (runner) => {
+      const { passed, failed, regression, skipped, todo } = runner.getSummary().aggregates
+      const executed = passed + failed + regression
+      if (executed === 0) {
+        console.error('No tests executed: check the --files, --tests and --groups filters')
+        process.exitCode = 1
+      }
+      if (skipped > 0 || todo > 0) {
+        console.error(`Unexpected test results: ${skipped} skipped, ${todo} todo`)
+        process.exitCode = 1
+      }
+    },
+  ],
 }
 
 /**

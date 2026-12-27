@@ -8,7 +8,6 @@ import {
 import { readIsoTimestamp, sqlTimestamp, TransactionManager } from '../src/transaction/main.ts'
 import type { UsersAdapter } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
-import { locksRows } from './helpers/dialect.ts'
 import { insertUser, makeService, tokenFrom } from './helpers/fakes.ts'
 
 test.group('Account Kit extension seam', (group) => {
@@ -101,7 +100,7 @@ test.group('Account Kit extension seam', (group) => {
       )
     })
     await new TransactionManager(fixture.db).run((trx) => account.users.lock(trx, user.id))
-  }).skip(locksRows, 'PostgreSQL and MySQL lock the row in the supplied transaction')
+  }).tags(['@sqlite'])
 
   test('a scoped invitation cannot run the unscoped replacement hook', async ({ assert }) => {
     const { account, recorder } = makeService(fixture)

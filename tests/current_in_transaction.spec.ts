@@ -5,7 +5,7 @@ import { TransactionManager } from '../src/transaction/main.ts'
 import type { AccountKitConfig, CurrentAccountInput, Trx } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { dbTime } from './helpers/db_time.ts'
-import { locksRows, testEngine } from './helpers/dialect.ts'
+import { testEngine } from './helpers/dialect.ts'
 import { insertUser, makeService } from './helpers/fakes.ts'
 import { createBarrier, waitForDatabaseLockWait } from './helpers/lock_coordination.ts'
 
@@ -166,7 +166,7 @@ test.group('current account in a caller transaction', (group) => {
         }),
       /restore the lock table/
     )
-  }).skip(testEngine !== 'sqlite', 'SQLite owns the writer lock table')
+  }).tags(['@sqlite'])
 
   test('rejects missing and stale session credentials without committing host writes', async ({
     assert,
@@ -309,7 +309,7 @@ test.group('current account in a caller transaction', (group) => {
       E_ACCOUNT_KIT_INVALID_SESSION
     )
   })
-    .skip(!locksRows, 'SQLite serialises writers instead of taking credential row locks')
+    .tags(['@row-locks'])
     .timeout(10_000)
 
   test('refuses a session whose handle changes between verification and the row lock', async ({
@@ -337,7 +337,7 @@ test.group('current account in a caller transaction', (group) => {
       () => kit.db.transaction((trx) => account.authentication.currentInTransaction(current, trx)),
       E_ACCOUNT_KIT_INVALID_SESSION
     )
-  }).skip(!locksRows, 'SQLite has no independent credential row lock')
+  }).tags(['@row-locks'])
 
   test('accepts a token from the configured table and type and refuses stale or other tokens', async ({
     assert,

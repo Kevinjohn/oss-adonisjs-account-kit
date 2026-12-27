@@ -5,7 +5,6 @@ import { transaction } from '../src/db.ts'
 import { useTestApp } from './helpers/app.ts'
 import { dbTime } from './helpers/db_time.ts'
 import { insertUser } from './helpers/fakes.ts'
-import { testEngine } from './helpers/dialect.ts'
 
 test.group('consuming single-use rows', (group) => {
   const kit = useTestApp(group)
@@ -76,7 +75,7 @@ test.group('consuming single-use rows', (group) => {
     assert.isNumber(rows[0]?.tokenable_id)
     assert.equal(rows[0]?.tokenable_id, user.id)
     assert.lengthOf(await kit.db.from('password_reset_tokens'), 0)
-  }).skip(testEngine !== 'mysql', 'MySQL rechecks predicates after acquiring the row lock')
+  }).tags(['@mysql'])
 
   test('counts deleted rows from either driver shape', ({ assert }) => {
     assert.equal(countDeletedRowsFromResult(3), 3)
@@ -94,7 +93,7 @@ test.group('consuming single-use rows', (group) => {
 
   test('deleteReturning returns the deleted rows from the real database', async ({ assert }) => {
     // MySQL has no RETURNING; consumeRows covers it.
-    if (testEngine === 'mysql') return
+
     await kit.db.table('users').insert({ email: 'gone@example.test', created_at: new Date() })
     const rows = await deleteReturning<{ email: string }>(
       kit.db,
@@ -102,5 +101,5 @@ test.group('consuming single-use rows', (group) => {
       ['gone@example.test']
     )
     assert.deepEqual(rows, [{ email: 'gone@example.test' }])
-  })
+  }).tags(['@not-mysql'])
 })

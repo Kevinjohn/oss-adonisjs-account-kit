@@ -3,7 +3,6 @@ import { bootTestApp } from './helpers/app.ts'
 import { resetSchema } from './helpers/schema.ts'
 import { makeService, makeUsersAdapter } from './helpers/fakes.ts'
 import { clientChallenge, provider } from './helpers/social_identity.ts'
-import { locksRows } from './helpers/dialect.ts'
 import { dbTime } from './helpers/db_time.ts'
 import type { LifecycleNotification, Trx } from '../src/types.ts'
 
@@ -99,7 +98,7 @@ test.group('social registration SQLite retries', () => {
           await kit.close()
         }
       })
-        .skip(locksRows, 'Requires SQLite DELETE-journal commit contention')
+        .tags(['@sqlite'])
         .timeout(10_000)
     }
   }

@@ -11,7 +11,6 @@ import type { AccountKitConfig, AccountUser, Trx } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { accessTokenDefaults } from './helpers/access_tokens.ts'
 import { dbTime } from './helpers/db_time.ts'
-import { testEngine } from './helpers/dialect.ts'
 import { insertUser, makeService } from './helpers/fakes.ts'
 import { issueRecentProof, past, seedAccountRows, soon } from './helpers/account_rows.ts'
 import { provider } from './helpers/social_identity.ts'
@@ -328,7 +327,7 @@ test.group('account data export', (group) => {
       createdAt: '2026-10-01T00:00:00.000Z',
       lastUsedAt: '2026-10-02T00:00:00.000Z',
     })
-  }).skip(testEngine !== 'sqlite', 'Only SQLite stores AdonisJS token times as integers')
+  }).tags(['@sqlite'])
 
   test('pending flags follow only unexpired proofs', async ({ assert }) => {
     const user = await insertUser(kit, { verified: false })

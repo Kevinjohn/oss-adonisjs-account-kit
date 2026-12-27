@@ -129,15 +129,12 @@ test.group('docs translations', () => {
   const pages = trackedMarkdown(['docs/guide/translations/*.md']).filter(
     (page) => page !== 'docs/guide/translations/index.md'
   )
-  test('every locale page has the same keys and placeholders as English', async ({ assert }) => {
-    const english = await englishBlocks()
-    const problems: string[] = []
-    for (const page of pages) {
+  for (const page of pages) {
+    test(`${page} has the same keys and placeholders as English`, async ({ assert }) => {
       const blocks = localeBlocks(await read(page))
-      problems.push(...compare(english, blocks).map((problem) => `${page} ${problem}`))
-    }
-    assert.deepEqual(problems, [])
-  }).skip(pages.length === 0, 'no locale pages are tracked yet')
+      assert.deepEqual(compare(await englishBlocks(), blocks), [])
+    })
+  }
 
   test('a locale page is parsed by its titled blocks', async ({ assert }) => {
     const english = await englishBlocks()

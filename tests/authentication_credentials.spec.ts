@@ -13,7 +13,6 @@ import {
   E_ACCOUNT_KIT_USER_NOT_FOUND,
 } from '../src/errors.ts'
 import { dbTime } from './helpers/db_time.ts'
-import { testEngine } from './helpers/dialect.ts'
 
 const sessionGuard = (events: string[] = []) => ({
   strategy: 'session' as const,
@@ -403,7 +402,7 @@ test.group('authentication contract', (group) => {
     } finally {
       Date.now = oldNow
     }
-  }).skip(testEngine !== 'sqlite', 'Stubs the other SQLite client name')
+  }).tags(['@sqlite'])
 
   test('revision advances on a column without fractional seconds', async ({ assert }) => {
     const user = await insertUser(kit)
@@ -424,7 +423,7 @@ test.group('authentication contract', (group) => {
     } finally {
       Date.now = oldNow
     }
-  }).skip(testEngine !== 'sqlite', 'Stubs a second-precision dialect format')
+  }).tags(['@sqlite'])
 
   test('token guard revokes all user tokens in the same transaction as a password change', async ({
     assert,

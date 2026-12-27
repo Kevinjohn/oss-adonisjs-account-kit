@@ -6,7 +6,6 @@ import { TransactionManager } from '../src/transaction/main.ts'
 import { bootTestApp, useTestApp } from './helpers/app.ts'
 import { makeService } from './helpers/fakes.ts'
 import { resetSchema } from './helpers/schema.ts'
-import { locksRows } from './helpers/dialect.ts'
 import { dbTime } from './helpers/db_time.ts'
 
 test.group('managed transaction wrapper', (group) => {
@@ -43,7 +42,7 @@ test.group('managed transaction wrapper', (group) => {
     await Promise.all([first, second])
     assert.equal(attempts, 1)
     assert.lengthOf(await kit.db.from('users'), 2)
-  }).skip(locksRows, 'SQLite serializes writers instead of locking rows')
+  }).tags(['@sqlite'])
 
   test('rolls back partial writes before retry and restores each connection timeout', async ({
     assert,
@@ -62,7 +61,7 @@ test.group('managed transaction wrapper', (group) => {
       const current = await trx.rawQuery('PRAGMA busy_timeout').exec()
       assert.equal(current[0].timeout, 5000)
     })
-  }).skip(locksRows, 'SQLite serializes writers instead of locking rows')
+  }).tags(['@sqlite'])
 
   test('stops SQLite busy retries at a bounded deadline', async ({ assert }) => {
     let attempts = 0
@@ -85,7 +84,7 @@ test.group('managed transaction wrapper', (group) => {
       assert.equal(current[0].timeout, 5000)
     })
   })
-    .skip(locksRows, 'SQLite serializes writers instead of locking rows')
+    .tags(['@sqlite'])
     .timeout(10_000)
 
   test('reuses the only SQLite checkout and restores its busy timeout after commit and rollback', async ({
@@ -128,7 +127,7 @@ test.group('managed transaction wrapper', (group) => {
     } finally {
       await customKit.close()
     }
-  }).skip(locksRows, 'SQLite serializes writers instead of locking rows')
+  }).tags(['@sqlite'])
 
   test('requires the installed SQLite lock singleton before entering a one-connection callback', async ({
     assert,
@@ -159,7 +158,7 @@ test.group('managed transaction wrapper', (group) => {
     } finally {
       await customKit.close()
     }
-  }).skip(locksRows, 'SQLite serializes writers instead of locking rows')
+  }).tags(['@sqlite'])
 
   test('DELETE-journal commit contention yields to a reader and commits before returning', async ({
     assert,
@@ -278,7 +277,7 @@ test.group('managed transaction wrapper', (group) => {
       await customKit.close()
     }
   })
-    .skip(locksRows, 'SQLite serializes writers instead of locking rows')
+    .tags(['@sqlite'])
     .timeout(8000)
 
   test('DELETE-journal commit exhaustion rolls back and releases its pooled connection', async ({
@@ -357,7 +356,7 @@ test.group('managed transaction wrapper', (group) => {
       await customKit.close()
     }
   })
-    .skip(locksRows, 'SQLite serializes writers instead of locking rows')
+    .tags(['@sqlite'])
     .timeout(10_000)
 
   for (const primary of [new Error('work failed'), undefined]) {
@@ -429,7 +428,7 @@ test.group('managed transaction wrapper', (group) => {
         await customKit.close()
       }
     })
-      .skip(locksRows, 'SQLite serializes writers instead of locking rows')
+      .tags(['@sqlite'])
       .timeout(5000)
   }
 
@@ -488,7 +487,7 @@ test.group('managed transaction wrapper', (group) => {
       await customKit.close()
     }
   })
-    .skip(locksRows, 'SQLite serializes writers instead of locking rows')
+    .tags(['@sqlite'])
     .timeout(5000)
 
   test('a busy-coded commit listener error does not replay committed writes', async ({
@@ -514,7 +513,7 @@ test.group('managed transaction wrapper', (group) => {
     }
     assert.equal(attempts, 1)
     assert.lengthOf(await kit.db.from('users').where('email', 'once@example.test'), 1)
-  }).skip(locksRows, 'SQLite serializes writers instead of locking rows')
+  }).tags(['@sqlite'])
 
   test('runs trx.after commit hooks after releasing a pool-one SQLite connection and surfaces failures', async ({
     assert,
@@ -594,6 +593,6 @@ test.group('managed transaction wrapper', (group) => {
       await customKit.close()
     }
   })
-    .skip(locksRows, 'SQLite serializes writers instead of locking rows')
+    .tags(['@sqlite'])
     .timeout(5000)
 })

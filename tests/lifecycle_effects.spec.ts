@@ -9,7 +9,6 @@ import { generateToken, hashToken } from '../src/tokens.ts'
 import type { CredentialChangeContext, LifecycleNotification } from '../src/types.ts'
 import { useTestApp } from './helpers/app.ts'
 import { insertUser, makeNotify, makeService, tokenFrom } from './helpers/fakes.ts'
-import { locksRows } from './helpers/dialect.ts'
 import { dbTime } from './helpers/db_time.ts'
 
 test.group('credential and lifecycle effects', (group) => {
@@ -389,7 +388,6 @@ test.group('credential and lifecycle effects', (group) => {
   test('SQLite retry rolls back the first revocation and emits one committed event and notice', async ({
     assert,
   }) => {
-    if (locksRows) return
     const user = await insertUser(kit)
     const schema = kit.db.connection().schema
     await schema.dropTableIfExists('test_retry_revocations')
@@ -433,12 +431,11 @@ test.group('credential and lifecycle effects', (group) => {
     } finally {
       await schema.dropTableIfExists('test_retry_revocations')
     }
-  })
+  }).tags(['@sqlite'])
 
   test('SQLite lifecycle no-ops and invitation management leave no phantom update audit', async ({
     assert,
   }) => {
-    if (locksRows) return
     const schema = kit.db.connection().schema
     await kit.db.rawQuery('DROP TRIGGER IF EXISTS test_user_audit').exec()
     await kit.db.rawQuery('DROP TRIGGER IF EXISTS test_invitation_audit').exec()
@@ -478,5 +475,5 @@ test.group('credential and lifecycle effects', (group) => {
       await kit.db.rawQuery('DROP TRIGGER test_invitation_audit').exec()
       await schema.dropTableIfExists('test_lifecycle_audit')
     }
-  })
+  }).tags(['@sqlite'])
 })

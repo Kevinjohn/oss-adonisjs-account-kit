@@ -318,7 +318,7 @@ test.group('account-kit:doctor', (group) => {
         await resetSchema(kit)
       }
     })
-    .skip(testEngine !== 'sqlite', 'Only SQLite serializes writers through the lock table')
+    .tags(['@sqlite'])
 
   test('passwordless social registration requires a nullable password', async ({ assert }) => {
     try {

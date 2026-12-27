@@ -14,7 +14,6 @@ import { useTestApp } from './helpers/app.ts'
 import { insertUser, makeConfig, makeService, makeUsersAdapter } from './helpers/fakes.ts'
 import { protectedContext } from './helpers/protected_context.ts'
 import { startWithBackendId, waitForDatabaseLockWait } from './helpers/lock_coordination.ts'
-import { locksRows } from './helpers/dialect.ts'
 
 test.group('accountKitSessionGuard', (group) => {
   const kit = useTestApp(group, { accountKitProvider: 'source' })
@@ -323,7 +322,7 @@ test.group('accountKitSessionGuard', (group) => {
       )
       assert.lengthOf(await kit.db.from('account_sessions').where('user_id', user.id), 0)
     })
-    .skip(!locksRows)
+    .tags(['@row-locks'])
     .timeout(20_000)
 
   test('managed logout clears a stale native session while anonymous requests stay unauthenticated', async ({

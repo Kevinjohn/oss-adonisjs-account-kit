@@ -7,7 +7,6 @@ import {
 import { readTimestamp, sqlTimestamp, TransactionManager } from '../src/transaction/main.ts'
 import { lockRow } from '../src/user_lock.ts'
 import { useTestApp } from './helpers/app.ts'
-import { locksRows } from './helpers/dialect.ts'
 import { insertUser } from './helpers/fakes.ts'
 
 test.group('transaction subpath', (group) => {
@@ -33,7 +32,7 @@ test.group('transaction subpath', (group) => {
         /locking on SQLite requires a transaction from TransactionManager.run/
       )
     })
-  }).skip(locksRows, 'PostgreSQL and MySQL lock the row in the supplied transaction')
+  }).tags(['@sqlite'])
 
   test('separate managers share the nesting and SQLite writer-lock state', async ({ assert }) => {
     const person = await insertUser(kit)

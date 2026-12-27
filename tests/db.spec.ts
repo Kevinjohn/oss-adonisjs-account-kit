@@ -2,7 +2,6 @@ import { test } from '@japa/runner'
 import { lockRow, transaction } from '../src/db.ts'
 import { useTestApp } from './helpers/app.ts'
 import { resetSchema } from './helpers/schema.ts'
-import { locksRows } from './helpers/dialect.ts'
 
 test.group('database helpers', (group) => {
   const kit = useTestApp(group)
@@ -10,8 +9,6 @@ test.group('database helpers', (group) => {
   test('serializes a second SQLite transaction until the first writer commits', async ({
     assert,
   }) => {
-    if (locksRows) return
-
     await kit.db.table('users').insert({
       email: 'locked@example.test',
       password: 'before',
@@ -118,10 +115,11 @@ test.group('database helpers', (group) => {
     if (!second) throw new Error('Second SQLite transaction did not start')
     await Promise.all([first, second])
     assert.equal(secondPassword, 'committed')
-  }).timeout(8000)
+  })
+    .tags(['@sqlite'])
+    .timeout(8000)
 
   test('a SQLite lock does not fire application update triggers', async ({ assert }) => {
-    if (locksRows) return
     const schema = kit.db.connection().schema
     await kit.db.rawQuery('DROP TRIGGER IF EXISTS test_user_update').exec()
     await schema.dropTableIfExists('test_update_audit')
@@ -145,11 +143,9 @@ test.group('database helpers', (group) => {
       await kit.db.rawQuery('DROP TRIGGER test_user_update').exec()
       await schema.dropTableIfExists('test_update_audit')
     }
-  })
+  }).tags(['@sqlite'])
 
   test('locks rows in the configured users table name on SQLite', async ({ assert }) => {
-    if (locksRows) return
-
     const schema = kit.db.connection().schema
     await schema.dropTableIfExists('auth_access_tokens')
     await schema.dropTableIfExists('account_email_changes')
@@ -188,5 +184,5 @@ test.group('database helpers', (group) => {
       await schema.dropTableIfExists('accounts')
       await resetSchema(kit)
     }
-  })
+  }).tags(['@sqlite'])
 })

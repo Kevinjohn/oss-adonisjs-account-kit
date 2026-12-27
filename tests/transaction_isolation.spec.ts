@@ -2,7 +2,6 @@ import { test } from '@japa/runner'
 import { lockRow, transaction } from '../src/db.ts'
 import type { Database } from '@adonisjs/lucid/database'
 import { useTestApp } from './helpers/app.ts'
-import { locksRows } from './helpers/dialect.ts'
 import { insertUser } from './helpers/fakes.ts'
 
 test.group('package transaction isolation', (group) => {
@@ -27,7 +26,6 @@ test.group('package transaction isolation', (group) => {
   test('a read after the row lock sees a write committed after the transaction began', async ({
     assert,
   }) => {
-    if (!locksRows) return
     const user = await insertUser(kit)
     const email = await transaction(kit.db, async (trx) => {
       // The first read opens a REPEATABLE READ snapshot on MySQL.
@@ -38,7 +36,7 @@ test.group('package transaction isolation', (group) => {
       return row.email
     })
     assert.equal(email, 'changed@example.test')
-  })
+  }).tags(['@row-locks'])
 
   test('a MySQL connection must read timestamps back as UTC', async ({ assert }) => {
     const fakeDb = (timezone: string | undefined) =>

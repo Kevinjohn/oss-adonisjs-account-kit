@@ -10,7 +10,6 @@ import type { AccountKitConfig, CurrentAccountInput, UserId } from '../src/types
 import { accessTokenDefaults } from './helpers/access_tokens.ts'
 import { useTestApp } from './helpers/app.ts'
 import { dbTime } from './helpers/db_time.ts'
-import { testEngine } from './helpers/dialect.ts'
 import { insertUser, makeService } from './helpers/fakes.ts'
 
 for (const strategy of ['session', 'access_tokens'] as const) {
@@ -302,7 +301,7 @@ for (const strategy of ['session', 'access_tokens'] as const) {
       } finally {
         await kit.db.connection().schema.dropTableIfExists('test_revocation_commit')
       }
-    }).skip(testEngine !== 'pg', 'PostgreSQL only')
+    }).tags(['@pg'])
 
     test('a native PostgreSQL observer failure leaves subsequent commit callbacks intact', async ({
       assert,
@@ -338,7 +337,7 @@ for (const strategy of ['session', 'access_tokens'] as const) {
           () => account.authentication.current(current),
           E_ACCOUNT_KIT_INVALID_SESSION
         )
-    }).skip(testEngine !== 'pg', 'PostgreSQL only')
+    }).tags(['@pg'])
 
     test('requires the SQLite writer lock for caller-owned transactions', async ({ assert }) => {
       const user = await insertUser(kit)
@@ -351,7 +350,7 @@ for (const strategy of ['session', 'access_tokens'] as const) {
         )
       })
       await account.authentication.current(current)
-    }).skip(testEngine !== 'sqlite', 'SQLite only')
+    }).tags(['@sqlite'])
 
     test('runs the credential transaction hook after deletion and rolls back on failure', async ({
       assert,

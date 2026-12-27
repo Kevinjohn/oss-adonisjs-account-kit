@@ -261,22 +261,18 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Grant lock observation access
+      - name: Provision the test user and pin the local MySQL service key
+        env:
+          MYSQL_PWD: root
         run: |
-          node --input-type=module <<'JS'
-          import mysql from 'mysql2/promise'
-          const connection = await mysql.createConnection({
-            host: process.env.DB_HOST,
-            port: Number(process.env.DB_PORT),
-            user: 'root',
-            password: 'root',
-          })
-          try {
-            for (const table of ['data_lock_waits', 'threads', 'data_locks']) {
-              await connection.query(`GRANT SELECT ON performance_schema.${table} TO 'postgres'@'%'`)
-            }
-          } finally {
-            await connection.end()
-          }
-          JS
+          key=$(mysql --host="$DB_HOST" --port="$DB_PORT" --user=root --ssl-mode=REQUIRED --batch --raw --skip-column-names <<'SQL'
+            GRANT SELECT ON performance_schema.data_lock_waits TO 'postgres'@'%';
+            GRANT SELECT ON performance_schema.threads TO 'postgres'@'%';
+            GRANT SELECT ON performance_schema.data_locks TO 'postgres'@'%';
+            SELECT VARIABLE_VALUE FROM performance_schema.global_status
+              WHERE VARIABLE_NAME = 'Caching_sha2_password_rsa_public_key';
+          SQL
+          )
+          test -n "$key"
+          printf 'MYSQL_TEST_PUBLIC_KEY<<PEM\n%s\nPEM\n' "$key" >> "$GITHUB_ENV"
       - run: pnpm test:mysql

@@ -291,4 +291,4 @@ test('a rendered variant schema keeps the foreign keys of the default cell', asy
   }
 })
   .timeout(30_000)
-  .skip(process.env.DB_CLIENT === 'mysql2', 'The API example runs on SQLite and PostgreSQL')
+  .tags(['@not-mysql'])
