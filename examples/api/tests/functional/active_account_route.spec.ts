@@ -3,9 +3,9 @@ import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import User from '#models/user'
 import { truncateDatabase } from '#tests/helpers/database'
-import { ACCESS_TOKENS_ONLY, isSessionStrategy } from '#tests/helpers/strategy'
 
 test.group('reports route for active accounts', (group) => {
+  group.tap((entry) => entry.tags(['@access_tokens'], 'append'))
   group.each.setup(truncateDatabase)
   const password = 'OriginalPass123!'
   const users = factory.define(User, () => ({ fullName: 'Reports User', password })).build()
@@ -61,5 +61,5 @@ test.group('reports route for active accounts', (group) => {
         revoked.assertStatus(401)
       }
     }
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 })

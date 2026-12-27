@@ -12,6 +12,7 @@ import { truncateDatabase } from '#tests/helpers/database'
 import { grantOwner } from '#tests/helpers/roles'
 
 test.group('Account invitations', (group) => {
+  group.tap((entry) => entry.tags(['@access_tokens'], 'append'))
   group.each.setup(truncateDatabase)
 
   test('invitations over HTTP enforce roles, single acceptance, resend, and revocation', async ({

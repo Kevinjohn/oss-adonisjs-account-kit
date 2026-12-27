@@ -12,6 +12,7 @@ import { truncateDatabase } from '#tests/helpers/database'
 import { grantOwner } from '#tests/helpers/roles'
 
 test.group('Account follow up diagnostics', (group) => {
+  group.tap((entry) => entry.tags(['@access_tokens'], 'append'))
   group.each.setup(truncateDatabase)
 
   test('committed account follow-ups report safe operation-specific diagnostics', async ({

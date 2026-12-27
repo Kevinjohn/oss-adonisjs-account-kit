@@ -7,11 +7,11 @@ import database from '@adonisjs/lucid/services/db'
 import { AccountKit } from '@kevinjohn/adonisjs-account-kit'
 import User from '#models/user'
 import { notifications } from '#services/account_kit_notifications'
-import { ACCESS_TOKENS_ONLY, isSessionStrategy } from '#tests/helpers/strategy'
 import { tokenFrom as proofFrom } from '#tests/helpers/link_tokens'
 import { truncateDatabase } from '#tests/helpers/database'
 
 test.group('Token reference', (group) => {
+  group.tap((entry) => entry.tags(['@access_tokens'], 'append'))
   group.each.setup(truncateDatabase)
 
   test('bearer logout revokes only the current token and repeat is unauthenticated', async ({
@@ -64,7 +64,7 @@ test.group('Token reference', (group) => {
       ['active', 'email', 'hasPassword', 'id', 'unverifiedEmail']
     )
     await db.assertHas('auth_access_tokens', { tokenable_id: user.id }, 1)
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('password change keeps the calling bearer token and revokes the others', async ({
     client,
@@ -93,7 +93,7 @@ test.group('Token reference', (group) => {
     assert.equal((await client.get('/api/v1/account/profile').bearerToken(tokens[0])).status(), 200)
     assert.equal((await client.get('/api/v1/account/profile').bearerToken(tokens[1])).status(), 401)
     await db.assertHas('auth_access_tokens', { tokenable_id: user.id }, 1)
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('account errors use stable JSON and JSON:API envelopes while Vine errors retain 422', async ({
     client,
@@ -158,7 +158,7 @@ test.group('Token reference', (group) => {
       (validation.body() as unknown as { errors: Array<Record<string, unknown>> }).errors[0],
       'rule'
     )
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('bad login reveals one response for absent, wrong, restricted, and passwordless accounts', async ({
     client,
@@ -193,7 +193,7 @@ test.group('Token reference', (group) => {
       responses.push(response.body())
     }
     for (const response of responses.slice(1)) assert.deepEqual(response, responses[0])
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('the existing token guard rejects an expired bearer token', async ({ client, assert }) => {
     const user = await User.create({
@@ -209,7 +209,7 @@ test.group('Token reference', (group) => {
       .where('tokenable_id', user.id)
       .update({ expires_at: new Date(0) })
     assert.equal((await client.get('/api/v1/account/profile').bearerToken(value)).status(), 401)
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('a limited inactive token cannot reach a verified account route', async ({
     client,
@@ -232,7 +232,7 @@ test.group('Token reference', (group) => {
       (restricted.body() as unknown as { errors: [{ code: string }] }).errors[0].code,
       'E_ACCOUNT_KIT_UNVERIFIED_EMAIL'
     )
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('profile writes accept only configured fields and preserve pending-email rules', async ({
     client,
@@ -269,7 +269,7 @@ test.group('Token reference', (group) => {
     assert.equal(cancel.status(), 200)
     await user.refresh()
     assert.isNull(user.unverifiedEmail)
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('an inactive email correction succeeds while revoking the old bearer credential', async ({
     client,
@@ -294,7 +294,7 @@ test.group('Token reference', (group) => {
     assert.equal(user.email, correction)
     assert.equal(user.unverifiedEmail, correction)
     assert.equal((await client.get('/api/v1/account/profile').bearerToken(token)).status(), 401)
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('verification GET inspects without consuming and POST completes once', async ({
     client,
@@ -376,5 +376,5 @@ test.group('Token reference', (group) => {
       .get(path)
       .header('accept', 'application/vnd.api+json, application/json')
     assert.include(tiedJsonApiFirstProof.header('content-type'), 'application/vnd.api+json')
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 })

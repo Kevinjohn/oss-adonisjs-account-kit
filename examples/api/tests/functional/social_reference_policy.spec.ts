@@ -7,13 +7,13 @@ import {
 import { truncateDatabase } from '#tests/helpers/database'
 import { body, stateFrom } from '#tests/helpers/functional_social_reference_policy'
 import { setSocialFixture } from '#tests/helpers/social_provider_fixture'
-import { ACCESS_TOKENS_ONLY, isSessionStrategy } from '#tests/helpers/strategy'
 import limiter from '@adonisjs/limiter/services/main'
 import database from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { randomUUID } from 'node:crypto'
 
 test.group('Social reference policy', (group) => {
+  group.tap((entry) => entry.tags(['@access_tokens'], 'append'))
   group.each.setup(truncateDatabase)
 
   test('social request input is rejected by VineJS validators', async ({ client, assert }) => {
@@ -34,7 +34,7 @@ test.group('Social reference policy', (group) => {
       .json({ code: 'handoff' } as never)
     assert.equal(noVerifier.status(), 422)
     assert.deepEqual(vineFields(noVerifier), ['verifier'])
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('matching email requires linking proof and never signs into that account', async ({
     client,
@@ -64,7 +64,7 @@ test.group('Social reference policy', (group) => {
     assert.equal(callback.status(), 200, JSON.stringify(callback.body()))
     assert.deepEqual(body(callback), { kind: 'link_required', status: 'link_required' })
     await db.assertMissing('social_identities', { user_id: user.id })
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('password signup records the visitor hint only after credential establishment', async ({
     client,
@@ -104,7 +104,7 @@ test.group('Social reference policy', (group) => {
     } finally {
       notifications.failVerification = false
     }
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('social persistence failure has a generic public response and correlation ID', async ({
     client,
@@ -144,7 +144,7 @@ test.group('Social reference policy', (group) => {
         .connection()
         .schema.renameTable('social_transactions_unavailable', 'social_transactions')
     }
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('social starts and password proofs have explicit HTTP abuse budgets', async ({
     client,
@@ -192,5 +192,4 @@ test.group('Social reference policy', (group) => {
   })
     .setup(() => limiter.clear(['memory']))
     .teardown(() => limiter.clear(['memory']))
-    .skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
 })

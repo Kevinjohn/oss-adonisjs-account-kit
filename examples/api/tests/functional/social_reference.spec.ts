@@ -7,13 +7,13 @@ import {
 import { truncateDatabase } from '#tests/helpers/database'
 import { body, continuationFrom, stateFrom } from '#tests/helpers/functional_social_reference'
 import { setSocialFixture } from '#tests/helpers/social_provider_fixture'
-import { ACCESS_TOKENS_ONLY, isSessionStrategy } from '#tests/helpers/strategy'
 import database from '@adonisjs/lucid/services/db'
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import { randomUUID } from 'node:crypto'
 
 test.group('Social reference', (group) => {
+  group.tap((entry) => entry.tags(['@access_tokens'], 'append'))
   group.each.setup(truncateDatabase)
 
   test('token client completes a verified social registration through one PKCE exchange', async ({
@@ -165,7 +165,7 @@ test.group('Social reference', (group) => {
       .json({ proof: body(passwordProof).proof as string })
     assert.equal(unlinked.status(), 204)
     await db.assertMissing('social_identities', { user_id: created.id })
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('missing provider email stays inactive until local proof and fresh provider confirmation', async ({
     client,
@@ -233,7 +233,7 @@ test.group('Social reference', (group) => {
     assert.equal(redeemed.status(), 200, JSON.stringify(redeemed.body()))
     await db.assertHas('social_identities', { provider_user_id: subject }, 1)
     await db.assertMissing('social_identities', { provider_user_id: subject, confirmed_at: null })
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('token link and unlink use the authenticated actor and purpose-bound proof', async ({
     client,
@@ -370,5 +370,5 @@ test.group('Social reference', (group) => {
       .json({ proof: body(unlinkProof).proof })
     assert.equal(unlinked.status(), 204, JSON.stringify(unlinked.body()))
     await db.assertMissing('social_identities', { user_id: user.id })
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 })

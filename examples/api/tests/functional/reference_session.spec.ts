@@ -5,13 +5,13 @@ import { test } from '@japa/runner'
 import database from '@adonisjs/lucid/services/db'
 import User from '#models/user'
 import { notifications } from '#services/account_kit_notifications'
-import { SESSION_ONLY, isSessionStrategy } from '#tests/helpers/strategy'
 import { cookies } from '#tests/helpers/cookies'
 import { tokenFrom as proofFrom } from '#tests/helpers/link_tokens'
 import { truncateDatabase } from '#tests/helpers/database'
 import { grantOwner } from '#tests/helpers/roles'
 
 test.group('Reference session', (group) => {
+  group.tap((entry) => entry.tags(['@session'], 'append'))
   group.each.setup(truncateDatabase)
 
   test('session reference gives the same public login failure for missing, wrong, and restricted accounts', async ({
@@ -73,7 +73,7 @@ test.group('Reference session', (group) => {
     assert.equal(success.status(), 200)
     const profile = await client.get('/api/v1/account/profile').header('cookie', cookies(success))
     assert.equal(profile.status(), 200)
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 
   test('session signup, activation and a new login complete through application-owned HTTP', async ({
     client,
@@ -169,7 +169,7 @@ test.group('Reference session', (group) => {
     const reports = await client.get('/api/v1/reports').header('cookie', cookies(newLogin))
     assert.equal(reports.status(), 200)
     assert.deepEqual(reports.body(), { reports: [] })
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 
   test('confirmed email change inspects without consuming and revokes the old browser session', async ({
     client,
@@ -240,7 +240,7 @@ test.group('Reference session', (group) => {
       .header('x-csrf-token', (nextCsrf.body() as { csrfToken: string }).csrfToken)
       .json({ email: nextEmail, password: 'OriginalPass123!' })
     assert.equal(nextLogin.status(), 200)
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 
   test('session owner can send, inspect, resend, accept and revoke invitations', async ({
     client,
@@ -337,5 +337,5 @@ test.group('Reference session', (group) => {
       .header('x-csrf-token', ownerToken)
     assert.equal(revoke.status(), 204)
     assert.equal((await client.get(revokedPath)).status(), 400)
-  }).skip(!isSessionStrategy, SESSION_ONLY)
+  })
 })

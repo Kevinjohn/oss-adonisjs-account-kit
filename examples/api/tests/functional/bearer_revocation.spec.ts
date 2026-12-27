@@ -7,11 +7,11 @@ import { AccountKit } from '@kevinjohn/adonisjs-account-kit'
 import { notifications } from '#services/account_kit_notifications'
 import User from '#models/user'
 import AuthMiddleware from '#middleware/auth_middleware'
-import { ACCESS_TOKENS_ONLY, isSessionStrategy } from '#tests/helpers/strategy'
 import { responseBody } from '#tests/helpers/response_body'
 import { truncateDatabase } from '#tests/helpers/database'
 
 test.group('Bearer revocation', (group) => {
+  group.tap((entry) => entry.tags(['@access_tokens'], 'append'))
   group.each.setup(truncateDatabase)
 
   test('a bearer token without the invitation ability cannot send an invitation', async ({
@@ -33,7 +33,7 @@ test.group('Bearer revocation', (group) => {
       responseBody<{ errors: [{ code: string }] }>(response).errors[0].code,
       'missing_ability'
     )
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('bearer login uses the real token guard and password changes keep the calling token', async ({
     client,
@@ -90,7 +90,7 @@ test.group('Bearer revocation', (group) => {
     assert.equal(logout.status(), 200)
     const repeatedLogout = await client.post('/api/v1/account/logout').bearerToken(nextToken)
     assert.equal(repeatedLogout.status(), 401)
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('an in-flight bearer request is denied when its token is revoked after guard authentication', async ({
     client,
@@ -145,7 +145,7 @@ test.group('Bearer revocation', (group) => {
       resume()
       AuthMiddleware.prototype.handle = original
     }
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 
   test('real token issuance cannot survive a reset committed on either side of creation', async ({
     client,
@@ -211,5 +211,5 @@ test.group('Bearer revocation', (group) => {
       const replay = await client.get('/api/v1/account/profile').bearerToken(tokenValue!)
       assert.equal(replay.status(), 401)
     }
-  }).skip(isSessionStrategy, ACCESS_TOKENS_ONLY)
+  })
 })
