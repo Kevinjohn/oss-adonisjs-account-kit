@@ -10,7 +10,7 @@ import {
   type EmailVerificationRow,
 } from './email_verification_proof.ts'
 import { consumeUserTokenHash } from './db.ts'
-import { matchInvitation } from './invitation_match.ts'
+import { lockProofInviters, matchInvitation } from './invitation_match.ts'
 import type { AccountUser, ResolvedConfig, UserId, Trx } from './types.ts'
 
 /** Whether the activation proof matches the account's still-unconfirmed sign-in address. */
@@ -19,6 +19,23 @@ export function activationMatches(
   user: AccountUser
 ): boolean {
   return matchEmailVerificationProof(proof, user)?.purpose === 'activation'
+}
+
+/** Lock the account and its inviters, then consume the activation proof. */
+export async function consumeActivation(
+  trx: Trx,
+  config: ResolvedConfig,
+  tokenHash: string
+): Promise<AccountUser> {
+  await lockProofInviters(trx, config, 'email_verification_tokens', tokenHash)
+  const { user } = await consumeUserTokenHash<EmailVerificationRow>(
+    trx,
+    config,
+    'email_verification_tokens',
+    tokenHash,
+    activationMatches
+  )
+  return user
 }
 
 /**
@@ -64,13 +81,7 @@ export async function completeActivationByHash(
   tokenHash: string,
   confirmedSocialIdentityId?: number
 ): Promise<{ userId: UserId; invitationIds: number[] }> {
-  const { user } = await consumeUserTokenHash<EmailVerificationRow>(
-    trx,
-    config,
-    'email_verification_tokens',
-    tokenHash,
-    activationMatches
-  )
+  const user = await consumeActivation(trx, config, tokenHash)
   const invitationIds = await activateClaim(trx, config, user, confirmedSocialIdentityId)
   return { userId: user.id, invitationIds }
 }

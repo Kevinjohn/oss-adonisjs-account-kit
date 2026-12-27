@@ -454,16 +454,13 @@ test.group('invitations.resend', (group) => {
     const resending = account.invitations.resend({ actorId: actor.id, invitationId: invitation.id })
     const knex = kit.db.connection().getWriteClient()
     let attempted!: () => void
-    const attemptedDelete = new Promise<void>((resolve) => {
+    const attemptedLock = new Promise<void>((resolve) => {
       attempted = resolve
     })
     const onQuery = (query: { sql: string }) => {
       if (
-        // PostgreSQL consumes with DELETE ... RETURNING; MySQL first locks the row to consume.
-        (locksRows &&
-          /delete from account_invitations|from `account_invitations` .* for update/i.test(
-            query.sql
-          )) ||
+        // Accepting locks the inviter first, whom the resend holds.
+        (locksRows && /from ["`]users["`] .* for update/i.test(query.sql)) ||
         (!locksRows && /update account_transaction_lock set version = version/i.test(query.sql))
       )
         attempted()
@@ -474,7 +471,7 @@ test.group('invitations.resend', (group) => {
       knex.on('query', onQuery)
       const accepting = account.invitations.accept({ token, password: 'password123' })
       void accepting.catch(() => {})
-      await attemptedDelete
+      await attemptedLock
       releaseManage()
       const rotated = await resending
       await assert.rejects(() => accepting, E_ACCOUNT_KIT_INVALID_TOKEN)

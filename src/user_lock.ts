@@ -36,3 +36,9 @@ export async function lockUser(trx: Trx, config: UsersStorage, id: UserId): Prom
   const metadata = await requireUserMetadata(config)
   await lockRow(trx, metadata.table, id)
 }
+
+/** Lock several accounts, each once, ascending by the string form of their ids. */
+export async function lockUsers(trx: Trx, config: UsersStorage, ids: UserId[]): Promise<void> {
+  const unique = new Map(ids.map((id) => [String(id), id]))
+  for (const key of [...unique.keys()].sort()) await lockUser(trx, config, unique.get(key)!)
+}

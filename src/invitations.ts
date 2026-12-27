@@ -27,7 +27,7 @@ import { buildPasswordAttributes, preparePassword } from './password_hashing.ts'
 import { mapRegistrationFields } from './registration_fields.ts'
 import { toInvitation, type InvitationDatabaseRow } from './invitation_rows.ts'
 import { normalizeScope, encodeScopeColumn, decodeScopeColumn } from './invitation_scope.ts'
-import { applyInvitations, emitInvitationAccepted } from './invitation_match.ts'
+import { applyInvitations, emitInvitationAccepted, lockInviters } from './invitation_match.ts'
 import { consumeRows } from './consume_rows.ts'
 import { requireUser } from './actor_confirmation.ts'
 import { generateToken, hashToken, isTokenShaped } from './tokens.ts'
@@ -76,6 +76,7 @@ export async function acceptInvitation(
         screenAccountEmail(newPassword, candidate.email, policy, 'password')
         if (await deps.config.users.findByEmail(candidate.email, trx))
           throw new E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED()
+        await lockInviters(trx, deps.config, candidate.email)
         // Claim the unique user email before consuming invitation rows, matching automatic
         // invitation acceptance during social signup. A failed proof recheck rolls this back.
         const user = await deps.config.users.create(

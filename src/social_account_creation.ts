@@ -1,7 +1,7 @@
 import { DateTime } from 'luxon'
 import { isEmailShaped, normalizeEmail } from './email.ts'
 import { lockUser } from './db.ts'
-import { matchInvitation } from './invitation_match.ts'
+import { lockInviters, matchInvitation } from './invitation_match.ts'
 import { mapRegistrationFields } from './registration_fields.ts'
 import { mapSocialIdentityRow } from './social_links.ts'
 import {
@@ -107,6 +107,7 @@ export async function createAccount(
   if (await deps.config.users.findByEmail(profile.email, trx))
     throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
   const mapped = await mapRegistrationFields(deps.config, registrationData)
+  if (profile.emailVerified) await lockInviters(trx, deps.config, profile.email)
   let user: AccountUser
   try {
     user = await deps.config.users.create(
