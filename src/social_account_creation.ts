@@ -75,29 +75,20 @@ export async function createAssociation(
 }
 
 /**
- * Lock what a sign-up with this profile may need, before it takes any other lock: the account that
- * already holds the address and, when the sign-up would accept invitations, their inviters.
+ * Lock what a sign-up with this profile may need, in one step and before any other lock: the
+ * account that already holds the address and, when the sign-up would accept invitations, their
+ * inviters. Read the address again afterwards: its holder may have changed it before the lock.
  */
 export async function lockSocialSignup(
   deps: Dependencies,
   trx: Trx,
   profile: ProviderProfile
 ): Promise<void> {
-  if (!profile.email || !profile.emailVerified) return
+  if (!profile.email) return
   const holder = await deps.config.users.findByEmail(profile.email, trx)
-  await lockInviters(trx, deps.config, profile.email, holder ? [holder.id] : [])
-}
-
-/** Resolve an address collision again after waiting for an existing account's lock. */
-export async function socialAddressIsTaken(
-  deps: Dependencies,
-  trx: Trx,
-  email: string
-): Promise<boolean> {
-  const account = await deps.config.users.findByEmail(email, trx)
-  if (!account) return false
-  await lockUser(trx, deps.config, account.id)
-  return (await deps.config.users.findByEmail(email, trx)) !== null
+  if (profile.emailVerified)
+    await lockInviters(trx, deps.config, profile.email, holder ? [holder.id] : [])
+  else if (holder) await lockUser(trx, deps.config, holder.id)
 }
 
 export async function createAccount(

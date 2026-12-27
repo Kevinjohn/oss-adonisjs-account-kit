@@ -46,7 +46,6 @@ import type {
 import {
   requireProviderProfile,
   lockSocialSignup,
-  socialAddressIsTaken,
   createAccount,
   createAssociation,
   type ProviderProfile,
@@ -215,7 +214,7 @@ export async function completeSocialCallback(
                 },
               }
             }
-            if (profile.email && (await socialAddressIsTaken(deps, trx, profile.email)))
+            if (profile.email && (await deps.config.users.findByEmail(profile.email, trx)))
               return { result: { kind: 'link_required', status: 'link_required' } }
             if (deps.config.registration!.availability === 'closed')
               throw new E_ACCOUNT_KIT_SOCIAL_TRANSACTION_INVALID()
