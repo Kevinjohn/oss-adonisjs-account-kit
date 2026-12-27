@@ -637,7 +637,7 @@ packages:
   '@kevinjohn/adonisjs-account-kit@file:vendor/kevinjohn-adonisjs-account-kit.tgz':
     resolution: {integrity: sha512-VRKHBXLTrOBteusI3nb8pM2DdfoptsOqQKwQSeEvCouoqw3Z4NUPSERTRGi85rg4y0QwGOoqQ2WwWKNQ+DNMUg==, tarball: file:vendor/kevinjohn-adonisjs-account-kit.tgz}
     version: 0.4.0
-    engines: {node: '>=24.0.0'}
+    engines: {node: '>=24.11.1'}
     peerDependencies:
       '@adonisjs/assembler': ^8.0.0
       '@adonisjs/auth': ^10.0.0

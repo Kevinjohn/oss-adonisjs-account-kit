@@ -70,13 +70,14 @@ test.group('Signup recovery in the browser', (group) => {
           assert.equal(deliveries, 1)
           assert.equal((await tokens().first())!.hash, originalHash)
           await tokens().update({ created_at: DateTime.utc().minus({ minutes: 2 }).toISO() })
-          const response = page.waitForResponse(
+          const responsePromise = page.waitForResponse(
             (result) =>
               result.request().method() === 'POST' &&
               new URL(result.url()).pathname === '/email-verification'
           )
           await page.getByRole('button', { name: 'Resend link' }).click()
-          assert.isBelow((await response).status(), 400)
+          const response = await responsePromise
+          assert.isBelow(response.status(), 400)
         }
         assert.equal(deliveries, 2)
         assert.notEqual((await tokens().first())!.hash, originalHash)

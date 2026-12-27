@@ -1,5 +1,3 @@
-/* eslint-disable @unicorn/no-await-expression-member -- Keep each assertion next to its request. */
-
 import User from '#models/user'
 import testUtils from '@adonisjs/core/services/test_utils'
 import db from '@adonisjs/lucid/services/db'

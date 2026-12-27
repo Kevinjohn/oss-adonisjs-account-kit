@@ -1,6 +1,4 @@
-/* eslint-disable @unicorn/no-await-expression-member -- Inline responses keep each assertion tied to the HTTP operation it verifies. */
-
-import User from '#models/user'
+import type User from '#models/user'
 import db from '@adonisjs/lucid/services/db'
 import { createHash, randomBytes } from 'node:crypto'
 
