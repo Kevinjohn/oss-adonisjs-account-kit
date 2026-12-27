@@ -3,8 +3,9 @@
 Follow [Releasing](releasing.md) for the current GitHub release procedure. Before dispatching the
 package release workflow, run Code Conventions `release-readiness.yml` on `main` with the package's
 short repository slug in `candidates`, wait for success, and pass its numeric run ID as the required
-`readiness_run` input. The package repository's `RELEASE_EVIDENCE_READ` secret must contain a token
-with Actions:read access to Code Conventions only.
+`readiness_run` input. No cross-repository secret or personal access token is needed: the gate
+downloads the public attested evidence bundle from Code Conventions and verifies its GitHub build
+provenance attestation.
 
 The release workflow waits for the exact main-commit `checks` run and requires both database jobs
 to succeed. Its read-only `package` job reuses the archive produced by release readiness, runs the
