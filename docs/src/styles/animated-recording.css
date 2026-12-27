@@ -1,0 +1,32 @@
+animated-recording {
+  display: block;
+}
+
+.recording {
+  margin: 24px 0;
+}
+
+.recording img {
+  display: block;
+  width: 100%;
+}
+
+.recording figcaption p {
+  color: var(--sl-color-text-accent);
+  font-size: 14px;
+}
+
+.recording button {
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 6px;
+  padding: 6px 12px;
+  background: var(--sl-color-gray-6);
+  color: var(--sl-color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.recording button:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: 3px;
+}

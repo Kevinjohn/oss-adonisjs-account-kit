@@ -170,7 +170,9 @@ With `proof`, an `E_ACCOUNT_KIT_INVALID_TOKEN` uses its per-kind code instead, s
 [managed routes guide](../guide/managed-http.md) lists them. An application that also uses the
 managed routes keeps one `errors.json` for both.
 
-## Catalogue {#catalog}
+<a id="catalog"></a>
+
+## Catalogue
 
 | Error                                                 | Code                                           | Status | When                                                                                                                                                         | What to do                                                                                                                                                                 |
 | ----------------------------------------------------- | ---------------------------------------------- | -----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

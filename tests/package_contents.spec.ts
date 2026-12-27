@@ -47,7 +47,7 @@ test('packs the build and top-level documents, not docs, examples or planning do
       'docs/maintainers/reviews/private-review.md',
       'docs/maintainers/reviews/nested/private-notes.md',
       'docs/maintainers/release-assessment.md',
-      'docs/.vitepress/dist/index.html',
+      'docs/dist/index.html',
       'docs/reference/api/index.md',
     ]
     for (const file of [...publicFiles, ...privateFiles]) {

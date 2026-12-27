@@ -128,10 +128,14 @@ email-first signup may create passwordless accounts. Its final **Unverified** su
 notification callbacks, application policy, or credential revocation. The reset and protected-route
 checks below supply that smoke test.
 
-<AnimatedRecording
-  recording="doctor"
-  description="account-kit:doctor checking the configuration, limiter, APP_URL and tables in a new app"
-/>
+<animated-recording data-animation="../assets/demos/doctor.svg">
+  <figure class="recording">
+    <img src="../assets/demos/doctor_still.svg" alt="" />
+    <figcaption>
+      <p>account-kit:doctor checking the configuration, limiter, APP_URL and tables in a new app</p>
+    </figcaption>
+  </figure>
+</animated-recording>
 
 ## 5. Validate input and add the routes
 

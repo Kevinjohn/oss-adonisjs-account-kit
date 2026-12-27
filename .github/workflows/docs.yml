@@ -66,7 +66,7 @@ jobs:
       - run: pnpm docs:build
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: docs/.vitepress/dist
+          path: docs/dist
 
   deploy:
     if: github.event_name != 'pull_request'

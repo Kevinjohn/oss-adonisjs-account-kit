@@ -11,7 +11,9 @@ grant authority to inspect it.
 
 The controller snippets use the API example's bearer-token strategy: `ACCOUNT_KIT_AUTH_STRATEGY=access_tokens` with the `api` guard.
 
-## Authorise, inspect, and map denial {#authorize-inspect-and-map-denial}
+<a id="authorize-inspect-and-map-denial"></a>
+
+## Authorise, inspect, and map denial
 
 Mount the route behind the example's `auth()` and `accountAccess()` middleware. Auth first
 establishes the caller's identity; account access then checks that caller's current credential and

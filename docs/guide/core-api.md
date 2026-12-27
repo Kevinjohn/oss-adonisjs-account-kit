@@ -441,6 +441,8 @@ Remove the starter's old direct signup/login handlers from routing rather than l
 issuance policies exposed. The application can keep those source files unused or delete them in
 its own cleanup. Preserve any unrelated routes in `start/routes.ts`.
 
+<a id="_6-add-a-focused-integration-test"></a>
+
 ## 6. Add a focused integration test
 
 Create the functional-test directory first; the API starter may not contain it yet.

@@ -118,7 +118,7 @@ entries follow it too. These keep their existing spelling:
 - identifiers, configuration keys, file names and error codes, such as `authorize`,
   `normalizeEmail` and `E_ACCOUNT_KIT_AUTHORIZATION`;
 - heading anchors: a renamed heading on the documentation site keeps its old anchor with
-  `{#old-anchor}`, and a heading in a file read only on GitHub keeps its text;
+  `<a id="old-anchor"></a>` before the heading, and a heading in a file read only on GitHub keeps its text;
 - quoted framework, HTTP and product names, such as the `Authorization` header;
 - test titles, test-asserted messages and English fallback messages, which change only with the
   code that owns them;
@@ -126,6 +126,12 @@ entries follow it too. These keep their existing spelling:
 - published changelog entries.
 
 ## Repository-specific
+
+### Preview the documentation
+
+Run `pnpm docs:dev` for live editing. Run `pnpm docs:build` followed by `pnpm docs:preview`
+to try search and check the published routes. The build generates the API and checks local
+links in `docs/dist/`. You can also open `docs/dist/index.html` directly to browse offline.
 
 ### Adding a translation
 

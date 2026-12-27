@@ -125,10 +125,14 @@ The maintained [token API reference](../reference/token-reference.md) shows the 
 
 ## How it works
 
-<AnimatedRecording
-  recording="login-throttling"
-  description="Five wrong passwords get one generic error, then the address is blocked with 429 even for the right password"
-/>
+<animated-recording data-animation="../assets/demos/login-throttling.svg">
+  <figure class="recording">
+    <img src="../assets/demos/login-throttling_still.svg" alt="" />
+    <figcaption>
+      <p>Five wrong passwords get one generic error, then the address is blocked with 429 even for the right password</p>
+    </figcaption>
+  </figure>
+</animated-recording>
 
 ### Login
 

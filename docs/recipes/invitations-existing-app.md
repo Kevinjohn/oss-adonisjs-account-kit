@@ -4,7 +4,9 @@ This recipe adds one invitation flow to an existing AdonisJS API application tha
 
 Install Account Kit using the [README installation instructions](../../README.md#install), then configure it with `node ace configure @kevinjohn/adonisjs-account-kit`. Follow the shared [existing-application guide](../guide/password-reset-existing-app.md) for the package setup and generated-file review.
 
-## Application-owned authorisation {#application-owned-authorization}
+<a id="application-owned-authorization"></a>
+
+## Application-owned authorisation
 
 The patch creates `app_user_roles`, keyed by `user_id` and `role`. Assign `owner` only through a trusted, existing provisioning path. Do not add an owner signup option or an admin screen as part of this recipe. The `authorize.invite`, `authorize.manageInvitation`, and `authorize.listInvitations` callbacks query this table. Sending invitations additionally requires the `invitations:create` access-token ability, and the callback permits only the `member` role. No admission state or admission helper participates in these decisions.
 
