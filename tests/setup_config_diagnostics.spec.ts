@@ -7,7 +7,7 @@ import {
   resolveSelectedEnvironmentValue,
 } from '../src/setup/selected_environment_values.ts'
 import { inspectSetup } from '../src/setup/inspect.ts'
-import { planSetup } from '../src/setup/plan.ts'
+import { planSetup } from './helpers/plan_setup.ts'
 import { applySetup } from '../src/setup/apply.ts'
 import { fixture, registerSetupTeardown } from './helpers/setup_project_fixture.ts'
 

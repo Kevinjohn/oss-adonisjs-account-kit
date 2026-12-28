@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { test } from '@japa/runner'
-import { planSetup } from '../src/setup/plan.ts'
+import { planSetup } from './helpers/plan_setup.ts'
 import { supportedDependencyRanges } from '../src/setup/plan_dependencies.ts'
 import { withFixture } from './helpers/setup_prerequisites.ts'
 

@@ -2,12 +2,12 @@ import { readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
 import { inspectSetup } from '../src/setup/inspect.ts'
-import { planSetup } from '../src/setup/plan.ts'
+import { planSetup } from './helpers/plan_setup.ts'
 import { applySetup } from '../src/setup/apply.ts'
 import { fixture, registerSetupTeardown } from './helpers/setup_project_fixture.ts'
 import ts from 'typescript'
 import { withFixture } from './helpers/setup_prerequisites.ts'
-import { stripSourceComments } from '../src/setup/strip_source_comments.ts'
+import { stripSourceComments } from './helpers/strip_source_comments.ts'
 
 test.group('setup source edits', (group) => {
   registerSetupTeardown(group)

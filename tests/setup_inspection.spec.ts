@@ -5,7 +5,7 @@ import { test } from '@japa/runner'
 import { environmentOverrides } from '../commands/environment_overrides.ts'
 import { inspectSetup } from '../src/setup/inspect.ts'
 import { buildDefaultSetupChoices } from '../src/setup/defaults.ts'
-import { planSetup } from '../src/setup/plan.ts'
+import { planSetup } from './helpers/plan_setup.ts'
 import {
   resolveSelectedEnvironment,
   resolveSelectedEnvironmentValue,

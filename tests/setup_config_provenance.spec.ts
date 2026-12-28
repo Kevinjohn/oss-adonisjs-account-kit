@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { planSetup } from '../src/setup/plan.ts'
+import { planSetup } from './helpers/plan_setup.ts'
 import { withFixture } from './helpers/setup_prerequisites.ts'
 
 test.group('setup config origins', () => {

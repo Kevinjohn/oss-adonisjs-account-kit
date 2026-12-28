@@ -21,7 +21,7 @@ import {
   generateManagedGuardSource,
 } from '../src/setup/generated_sources.ts'
 import { inspectSetup } from '../src/setup/inspect.ts'
-import { planSetup } from '../src/setup/plan.ts'
+import { planSetup } from './helpers/plan_setup.ts'
 import { applySetup } from '../src/setup/apply.ts'
 import { collectSetupChoices } from '../src/setup/prompts.ts'
 import { requireSetupChoices } from '../src/setup/parse.ts'
