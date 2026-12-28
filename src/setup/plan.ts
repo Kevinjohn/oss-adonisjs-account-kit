@@ -2,7 +2,7 @@ import { migrationNames, buildMigrationTemplateData } from './migration_definiti
 import { orderMigrations } from './migration_order.ts'
 import { defaultMigrationDirectory } from './migration_paths.ts'
 import type { SetupChoices, SetupFileChange, SetupInspection, SetupPlan } from './types.ts'
-import { parseSetupChoices, type ParsedSetupChoices } from './parse.ts'
+import type { ParsedSetupChoices } from './parse.ts'
 import { parseSetupSource } from './ts_source.ts'
 import { hasEmailFlow, planSelectedManagedRoutes, addSetupDiagnostic, envName } from './shared.ts'
 import { collectSetupDiagnostics, type RetirementInventory } from './validate.ts'
@@ -56,14 +56,6 @@ type PlanOptions = {
   runtimeInventoryUnavailable?: boolean
   /** Deployment values read for readiness and callback URLs. */
   env?: NodeJS.ProcessEnv
-}
-
-export async function planSetup(
-  input: unknown,
-  state: SetupInspection,
-  options: PlanOptions = {}
-): Promise<SetupPlan> {
-  return planParsedSetup(parseSetupChoices(input), state, options)
 }
 
 export async function planParsedSetup(

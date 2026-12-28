@@ -493,16 +493,6 @@
   align-items: center;
   gap: 13px;
 }
-.empty__mark {
-  width: 54px;
-  height: 54px;
-  border-radius: var(--r);
-  border: 1px solid var(--line-2);
-  background: var(--card);
-  display: grid;
-  place-items: center;
-  color: var(--subtle);
-}
 .empty h1 {
   font-family: var(--serif);
   font-weight: 400;
@@ -515,15 +505,6 @@
   font-size: 14.5px;
   line-height: 1.55;
   text-wrap: pretty;
-}
-.kbd {
-  font-family: var(--mono);
-  font-size: 12px;
-  background: var(--card);
-  border: 1px solid var(--line-2);
-  border-radius: 6px;
-  padding: 2px 7px;
-  color: var(--muted);
 }
 
 /* ==========================================================================

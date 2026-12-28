@@ -5,7 +5,7 @@ import { Application } from '@adonisjs/core/app'
 import { IgnitorFactory } from '@adonisjs/core/factories'
 import { fixture } from './setup_project_fixture.ts'
 import { inspectSetup } from '../../src/setup/inspect.ts'
-import { planSetup } from '../../src/setup/plan.ts'
+import { planSetup } from './plan_setup.ts'
 import { buildMigrationTemplateData } from '../../src/setup/migration_definitions.ts'
 import {
   createMigrationRenderer,

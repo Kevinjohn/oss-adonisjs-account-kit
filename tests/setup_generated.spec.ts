@@ -10,7 +10,7 @@ import ts from 'typescript'
 import { createActionUrls } from '../src/action_urls.ts'
 import { createMailNotifications } from '../src/notifications.ts'
 import { inspectSetup } from '../src/setup/inspect.ts'
-import { planSetup } from '../src/setup/plan.ts'
+import { planSetup } from './helpers/plan_setup.ts'
 import { applySetup } from '../src/setup/apply.ts'
 import { bootTestApp } from './helpers/app.ts'
 import { pruneExpired } from '../src/maintenance.ts'
@@ -270,7 +270,11 @@ test.group('setup generated sources', (group) => {
     choices.mail.backendOriginEnv = 'PUBLIC_API_URL'
     choices.mail.frontendOriginEnv = 'PUBLIC_WEB_URL'
     choices.policy.registrationFields = []
-    choices.mail.destinations = { passwordReset: 'account/recovery' }
+    choices.features.push('emailVerification')
+    choices.mail.destinations = {
+      passwordReset: 'account/recovery',
+      emailVerification: 'account/verify',
+    }
     const plan = await planSetup(choices, await inspectSetup(root), {
       apply: true,
       timestamp: 1234,
@@ -334,6 +338,10 @@ test.group('setup generated sources', (group) => {
       assert.equal(
         configured.urls.passwordReset('example-token'),
         'https://web.example.test/account/recovery#token=example-token'
+      )
+      assert.equal(
+        configured.urls.emailVerification('verify/token'),
+        'https://web.example.test/account/verify#token=verify%2Ftoken'
       )
       process.env.PUBLIC_API_URL = 'http://api.example.test'
       assert.throws(loadConfig, /PUBLIC_API_URL: HTTP is restricted to loopback/)

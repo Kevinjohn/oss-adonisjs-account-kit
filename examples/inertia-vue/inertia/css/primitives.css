@@ -121,11 +121,6 @@
 :root[data-theme='dark'] .field__input[data-invalid='true'] {
   border-color: #e0685c;
 }
-.field__hint {
-  font-size: 12.5px;
-  color: var(--muted);
-  text-wrap: pretty;
-}
 .field__error {
   font-size: 12.5px;
   color: #c0392b;
@@ -145,54 +140,4 @@
 }
 .il:hover {
   text-decoration-color: var(--ink);
-}
-
-/* --- icon button --- */
-.iconbtn {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--r);
-  border: 1px solid var(--line);
-  color: var(--muted);
-  transition:
-    background 0.15s,
-    color 0.15s,
-    border-color 0.15s,
-    scale 0.15s;
-}
-/* extend the hit area to 40px without growing the visual */
-.iconbtn::after {
-  content: '';
-  position: absolute;
-  inset: -2px;
-}
-.iconbtn:hover {
-  background: var(--card);
-  color: var(--ink);
-  border-color: var(--line-2);
-}
-.iconbtn:active {
-  scale: 0.96;
-}
-.iconbtn > svg {
-  grid-area: 1 / 1;
-}
-
-/* theme toggle icons cross-fade in place */
-.themetoggle__icon {
-  opacity: 0;
-  scale: 0.25;
-  filter: blur(4px);
-  transition:
-    opacity 0.3s cubic-bezier(0.2, 0, 0, 1),
-    scale 0.3s cubic-bezier(0.2, 0, 0, 1),
-    filter 0.3s cubic-bezier(0.2, 0, 0, 1);
-}
-.themetoggle__icon--on {
-  opacity: 1;
-  scale: 1;
-  filter: blur(0px);
 }

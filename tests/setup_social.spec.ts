@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test } from '@japa/runner'
 import { inspectSetup } from '../src/setup/inspect.ts'
-import { planSetup } from '../src/setup/plan.ts'
+import { planSetup } from './helpers/plan_setup.ts'
 import { applySetup } from '../src/setup/apply.ts'
 import { generateAllyConfigSource } from '../src/setup/generated_ally_config.ts'
 import { stampOwnedFile } from '../src/setup/owned_file_marker.ts'
@@ -169,6 +169,15 @@ test.group('setup social providers', (group) => {
       edited.diagnostics.map(({ field }) => field),
       'config/ally.ts'
     )
+
+    choices.features = ['authentication']
+    choices.managed = []
+    choices.social = { status: 'not-applicable', reason: 'Social sign-in retired' }
+    const retired = await planSetup(choices, await inspectSetup(root))
+    assert.isUndefined(retired.changes.find(({ path }) => path === 'config/ally.ts'))
+    const review = retired.diagnostics.find(({ field }) => field === 'config/ally.ts')
+    assert.equal(review?.severity, 'action')
+    assert.include(review!.message, 'retire any former Account Kit providers')
   })
 
   test('social callback prerequisites and readiness read the environment passed to planning', async ({

@@ -49,9 +49,6 @@
   }
 
   .btn:active:not(:disabled),
-  .iconbtn:active,
-  .themetoggle__icon,
-  .lrow:hover .lrow__arrow,
   .pile:hover .tile {
     scale: none !important;
     rotate: none !important;
