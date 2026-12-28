@@ -169,6 +169,15 @@ test.group('setup social providers', (group) => {
       edited.diagnostics.map(({ field }) => field),
       'config/ally.ts'
     )
+
+    choices.features = ['authentication']
+    choices.managed = []
+    choices.social = { status: 'not-applicable', reason: 'Social sign-in retired' }
+    const retired = await planSetup(choices, await inspectSetup(root))
+    assert.isUndefined(retired.changes.find(({ path }) => path === 'config/ally.ts'))
+    const review = retired.diagnostics.find(({ field }) => field === 'config/ally.ts')
+    assert.equal(review?.severity, 'action')
+    assert.include(review!.message, 'retire any former Account Kit providers')
   })
 
   test('social callback prerequisites and readiness read the environment passed to planning', async ({
