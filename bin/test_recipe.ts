@@ -8,6 +8,9 @@ import { createServer } from 'node:net'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { childEnvironment, createRecipeReplay } from './helpers/recipe/replay.ts'
+import { assertRecipeTestResult } from './helpers/recipe/test_result.ts'
+import { assertPasswordResetRoutes } from './helpers/recipe/routes.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const option = (name: string, fallback?: string) =>
@@ -63,10 +66,17 @@ for (const entry of patchText.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)) {
 }
 const retained = await mkdtemp(join(tmpdir(), 'account-kit-recipe-'))
 const appRoot = join(retained, 'app')
-const specCommand = ['test', `--files=${recipeName}.spec.ts`]
+const testCommand = (file: string) => ['test', `--files=${file}.spec.ts`, '--reporters=ndjson']
+const specCommand = testCommand(recipeName)
 const browserBootstrapPath = join(appRoot, 'tests/bootstrap.ts')
 // The pinned starters own their test bootstrap and do not inherit the example hooks.
 const withExecutionGuard = (source: string) => `${source}
+runnerHooks.setup.unshift(async () => {
+  const { default: db } = await import('@adonisjs/lucid/services/db')
+  const { verifyRecipeDatabase } = await import('./recipe_database.js')
+  const name = db.primaryConnectionName
+  await verifyRecipeDatabase(${JSON.stringify(appRoot)}, app, process.env.NODE_ENV, name, db.manager.get(name)?.config)
+})
 runnerHooks.teardown.push((runner) => {
   const { passed, failed, regression, skipped, todo } = runner.getSummary().aggregates
   if (passed + failed + regression === 0 || skipped > 0 || todo > 0) {
@@ -164,41 +174,6 @@ const address = listener.address()
 if (!address || typeof address === 'string') throw new Error('Expected loopback port')
 const port = String(address.port)
 await new Promise<void>((resolvePromise) => listener.close(() => resolvePromise()))
-// Only runtime, OS and explicitly supported package-cache settings reach child processes.
-function childEnvironment(source: NodeJS.ProcessEnv) {
-  const runtimeNames = new Set([
-    'PATH',
-    'HOME',
-    'TMPDIR',
-    'TMP',
-    'TEMP',
-    'LANG',
-    'LC_ALL',
-    'LC_CTYPE',
-    'TERM',
-    'CI',
-    'NO_COLOR',
-    'FORCE_COLOR',
-    'PNPM_HOME',
-    'XDG_CACHE_HOME',
-    'XDG_CONFIG_HOME',
-    'XDG_DATA_HOME',
-    'XDG_STATE_HOME',
-    'GIT_AUTHOR_NAME',
-    'GIT_AUTHOR_EMAIL',
-    'GIT_COMMITTER_NAME',
-    'GIT_COMMITTER_EMAIL',
-  ])
-  return Object.fromEntries(
-    Object.entries(source).filter(
-      ([name]) =>
-        runtimeNames.has(name) ||
-        /^pnpm_config_(?:offline|store_dir|cache_dir|verify_deps_before_run|enable_global_virtual_store)$/i.test(
-          name
-        )
-    )
-  )
-}
 const inheritedEnv = childEnvironment(process.env)
 const testEnvironment = {
   NODE_ENV: 'test',
@@ -219,18 +194,8 @@ const rerunPath = join(retained, 'rerun.ts')
 await writeFile(join(retained, 'test-environment.json'), JSON.stringify(testEnvironment), {
   mode: 0o600,
 })
-await writeFile(
-  rerunPath,
-  `import { readFileSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
-${childEnvironment.toString()}
-const inherited = childEnvironment(process.env)
-const settings = JSON.parse(readFileSync(new URL('./test-environment.json', import.meta.url), 'utf8'))
-const result = spawnSync('pnpm', ${JSON.stringify(specCommand)}, { cwd: ${JSON.stringify(appRoot)}, env: { ...inherited, ...settings }, stdio: 'inherit' })
-if (result.error) throw result.error
-process.exitCode = result.status ?? 1
-`
-)
+await copyFile(join(root, 'bin/helpers/recipe/test_result.ts'), join(retained, 'test_result.ts'))
+await writeFile(rerunPath, createRecipeReplay(appRoot, specCommand))
 evidence.specCommand = `${JSON.stringify(process.execPath)} ${JSON.stringify(rerunPath)}`
 function run(command: string, args: string[], cwd = appRoot) {
   console.log(`> ${command} ${args.join(' ')}`)
@@ -359,6 +324,9 @@ test('original starter login reaches its protected profile', async ({ client, as
 })
 `
   )
+  const guard = join(appRoot, 'tests/recipe_database.ts')
+  const databaseHelper = join(root, 'bin/helpers/recipe/database.ts')
+  await copyFile(databaseHelper, guard)
   const originalBootstrap = await readFile(browserBootstrapPath, 'utf8')
   await writeFile(
     browserBootstrapPath,
@@ -370,9 +338,10 @@ test('original starter login reaches its protected profile', async ({ client, as
   if (browserRecipe) run('pnpm', ['exec', 'playwright', 'install', 'chromium-headless-shell'])
   try {
     if (browserRecipe) run('pnpm', ['build'])
-    run('pnpm', ['test', '--files=recipe_starter_login.spec.ts'])
+    assertRecipeTestResult(run('pnpm', testCommand('recipe_starter_login')))
   } finally {
     await writeFile(browserBootstrapPath, originalBootstrap)
+    await rm(guard)
   }
   await rm(baselineSpec)
   run('pnpm', ['add', candidate, '@adonisjs/limiter@^3.0.0'])
@@ -417,20 +386,13 @@ test('original starter login reaches its protected profile', async ({ client, as
   }
   const routes = run('pnpm', ['exec', 'node', 'ace', 'list:routes'])
   evidence.routes = routes
-  if (recipe === 'api-password-reset') {
-    const mounted = routes.split('\n').filter((line) => line.includes('/account-kit/'))
-    if (
-      mounted.length !== 3 ||
-      mounted.some((line) => !line.includes('/account-kit/auth/password-reset'))
-    ) {
-      throw new Error('Expected only the three password-reset routes beneath /account-kit')
-    }
-  }
+  if (recipe === 'api-password-reset') assertPasswordResetRoutes(routes)
+  await copyFile(databaseHelper, guard)
   await writeFile(
     browserBootstrapPath,
     withExecutionGuard(await readFile(browserBootstrapPath, 'utf8'))
   )
-  run('pnpm', specCommand)
+  assertRecipeTestResult(run('pnpm', specCommand))
   evidence.adonisJsVersion = JSON.parse(
     await readFile(join(appRoot, 'node_modules/@adonisjs/core/package.json'), 'utf8')
   ).version
