@@ -1,0 +1,28 @@
+diff --git a/providers/api_provider.ts b/providers/api_provider.ts
+index 8e4e00c..6952f37 100644
+--- a/providers/api_provider.ts
++++ b/providers/api_provider.ts
+@@ -2,3 +2,12 @@ import { HttpContext } from '@adonisjs/core/http'
+ import { BaseSerializer } from '@adonisjs/core/transformers'
+-import { type SimplePaginatorMetaKeys } from '@adonisjs/lucid/types/querybuilder'
++
++/**
++ * Lucid's paginator metadata as `isLucidPaginatorMetaData` narrows it: numbers from
++ * `@adonisjs/http-transformers` 2.3.3, strings in earlier releases.
++ */
++type PaginationMetaData = Record<
++  'total' | 'perPage' | 'currentPage' | 'lastPage' | 'firstPage',
++  number | string
++> &
++  Record<'firstPageUrl' | 'lastPageUrl' | 'nextPageUrl' | 'previousPageUrl', string | null>
+
+@@ -11,3 +20,3 @@ class ApiSerializer extends BaseSerializer<{
+   Wrap: 'data'
+-  PaginationMetaData: SimplePaginatorMetaKeys
++  PaginationMetaData: PaginationMetaData
+ }> {
+@@ -25,3 +34,3 @@ class ApiSerializer extends BaseSerializer<{
+    */
+-  definePaginationMetaData(metaData: unknown): SimplePaginatorMetaKeys {
++  definePaginationMetaData(metaData: unknown): PaginationMetaData {
+     if (!this.isLucidPaginatorMetaData(metaData)) {

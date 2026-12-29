@@ -154,6 +154,13 @@ test.group('demo checkout archive', (group) => {
         packageVersion,
       })
       const events = await f.events()
+      const scaffold = events.find((entry) => entry.command === 'pnpm' && entry.args[0] === 'dlx')
+      assert.ok(scaffold)
+      assert.ok(
+        scaffold.args.includes(
+          '--kit=github:adonisjs/starter-kits/api#46d235932e3eb6472a16b740fa0b47b5f69fc6fc'
+        )
+      )
       const add = events.find((entry) => entry.command === 'pnpm' && entry.args[0] === 'add')
       assert.ok(add)
       assert.equal(add.args[1], archivePath)

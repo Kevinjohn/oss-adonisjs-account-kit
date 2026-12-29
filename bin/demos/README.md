@@ -10,8 +10,10 @@ pnpm demos
 It runs three steps, which can also be run alone:
 
 1. `create_app.ts tmp/demo-app` builds and packs this checkout, creates a new AdonisJS API app
-   with `create-adonisjs@3.4.0`, installs the tarball and the limiter, and copies `overlay/` in:
-   every capability except social sign-in, managed routes under `/api`, emails printed to the log.
+   with `create-adonisjs@3.4.0` and the same pinned starter revision as the recipes. Both demo
+   installers require the fixed `tmp/db.sqlite3` path that the recording safety checks verify.
+   The feature installer adds the tarball and limiter, then copies the templates from `overlay/`.
+   They enable every capability except social sign-in, mount managed routes under `/api` and log emails.
    The producer packs to a unique sibling directory and installs its exact absolute `candidate.tgz`
    path. Keep that archive and `candidate.json` beside the app: the manifest keeps a file dependency
    on those bytes. The JSON records the archive path, package name/version and compressed-byte SHA-256.

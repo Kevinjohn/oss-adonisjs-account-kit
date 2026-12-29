@@ -1,6 +1,7 @@
 // Scaffolds a fresh AdonisJS API app beside a tarball of this checkout, for the demo scripts.
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
+import { starterRevision } from '../helpers/starter.ts'
 import { packCheckout, run } from './pack_checkout.ts'
 
 /** Reads the app directory from the command line, then packs the checkout and creates the app. */
@@ -17,7 +18,13 @@ export function createAdonisJsApp(script: string) {
   const { archivePath } = packCheckout(join(archiveDir, 'candidate.tgz'))
   run(
     'pnpm',
-    ['dlx', 'create-adonisjs@3.4.0', basename(appDir), '--kit=api', '--pkg=pnpm'],
+    [
+      'dlx',
+      'create-adonisjs@3.4.0',
+      basename(appDir),
+      `--kit=github:adonisjs/starter-kits/api#${starterRevision}`,
+      '--pkg=pnpm',
+    ],
     dirname(appDir)
   )
   return { appDir, archivePath }
