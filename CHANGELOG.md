@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.18.2 - 2026-12-29
+
+- Move setup helpers used only by tests out of package sources. Remove unused example code
+  and styles, and test against Lucid Soft Delete 0.9.7. Public entry points are unchanged.
+
 ## 0.18.1 - 2026-12-27
 
 - Move the guides and generated API reference to Astro Starlight. The documentation build checks
