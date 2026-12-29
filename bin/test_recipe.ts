@@ -8,6 +8,7 @@ import { createServer } from 'node:net'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { starterRevision } from './helpers/starter.ts'
 import { childEnvironment, createRecipeReplay } from './helpers/recipe/replay.ts'
 import { assertRecipeTestResult } from './helpers/recipe/test_result.ts'
 import { assertPasswordResetRoutes } from './helpers/recipe/routes.ts'
@@ -148,7 +149,7 @@ const evidence: {
   recipe,
   database,
   runtime: process.versions.node,
-  starterRevision: '46d235932e3eb6472a16b740fa0b47b5f69fc6fc',
+  starterRevision,
   scaffolderVersion: '3.4.0',
   notificationMode: 'local in-process callback capture',
   commands: [],
