@@ -276,6 +276,11 @@ try {
   evidence.starterCommit = run('git', ['rev-parse', 'HEAD']).trim()
   evidence.starterDependencies = JSON.parse(await readFile(join(appRoot, 'package.json'), 'utf8'))
   evidence.starterLockSha256 = await digest(join(appRoot, 'pnpm-lock.yaml'))
+  // The pinned Inertia starters type pagination counts as strings. Match the reference
+  // example's types for current transformers without changing the original login flow.
+  if (kit === 'inertia-react' || kit === 'inertia-vue') {
+    run('git', ['apply', join(root, 'bin/helpers/recipe/inertia_pagination.patch')])
+  }
   // This pinned starter hardcodes SQLite and app.tmpPath('db.sqlite3'); reject drift
   // before invoking migrations rather than trusting database environment aliases.
   const databaseConfig = await readFile(join(appRoot, 'config/database.ts'), 'utf8')
