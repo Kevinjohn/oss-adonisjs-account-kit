@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.18.3 - 2026-12-31
+
+### Changed
+
+- Clarify the 12 setup migrations, invitation scopes and account recovery flows.
+- Check starter recipes, consumer schemas and demo templates against the current starters.
+  Test with Lucid Soft Delete 0.9.8.
+
 ## 0.18.2 - 2026-12-29
 
 - Move setup helpers used only by tests out of package sources. Remove unused example code
