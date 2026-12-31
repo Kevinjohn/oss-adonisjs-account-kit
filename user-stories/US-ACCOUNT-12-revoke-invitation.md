@@ -3,8 +3,8 @@
 As an authorised inviter, I want to cancel an outstanding invitation so that I can prevent its token from granting membership.
 
 **Status:** Current when the host explicitly enables the opt-in `invitations` capability
-**Access:** Host authorisation callback must permit managing this invitation.
-**Entry:** Host calls `invitations.revoke` or mounts `account.invitation.revoke` (DELETE `account/invitations/:id`, active access by default).
+**Access:** Host authorisation callback must permit managing this invitation. An optional exact `scope` precondition is checked before invitation-management authorisation.
+**Entry:** Host calls `invitations.revoke({ actorId, invitationId, scope? })` or mounts `account.invitation.revoke` (DELETE `account/invitations/:id`, active access by default).
 **Documentation:** [usage.md](../docs/guide/usage.md)
 **Source:** [`src/invitation_management.ts`](../src/invitation_management.ts)
 **Coverage:** [`tests/invitations_revoke.spec.ts`](../tests/invitations_revoke.spec.ts)
@@ -31,8 +31,8 @@ flowchart TD
 ```mermaid
 flowchart TD
   M["Managed route resolves actor and parses positive invitation ID"] --> A["invitations.revoke"]
-  H["Host supplies authorised actor and invitation ID"] --> A
-  A --> B["Check capability and ID; load actor; transaction locks actor and invitation row"]
+  H["Host supplies authorised actor, invitation ID and optional expected scope"] --> A
+  A --> B["Check capability and ID; lock and load actor; lock invitation row filtered by optional scope and check exact scope and expiry"]
   B --> C{"Unexpired row found?"}
   C -->|No| D["Throw E_ACCOUNT_KIT_INVITATION_NOT_FOUND"]
   C -->|Yes| P{"authorize.manageInvitation allows?"}

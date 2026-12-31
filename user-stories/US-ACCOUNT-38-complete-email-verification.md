@@ -62,7 +62,7 @@ flowchart TD
   CAP --> CM{"completionMode"}
   CM -->|confirm-only| CO1["Reject if password supplied; check token shape"]
   CO1 -->|Refused| P["Return refusal without activating account or spending a live link"]
-  CO1 -->|Valid| CO2["Transaction: consumeUserToken validates and consumes live activation proof"]
+  CO1 -->|Valid| CO2["Transaction: consumeActivation locks the account and relevant inviters, then rechecks and consumes the live proof"]
   CO2 -->|Proof invalid or fault| R["Roll back and surface error"]
   CO2 -->|Proof accepted| CO4{"Does account already have a password?"}
   CO4 -->|No| CO5["Roll back consumption; throw E_ACCOUNT_KIT_PROVIDER_CONFIRMATION_REQUIRED with the invalid-input code"]
@@ -75,7 +75,7 @@ flowchart TD
   L -->|Managed HTTP recognises committed fault| ACK["Return 202 with committed true"]
   CM -->|set-password| E["Check password rules and token shape; run local and optional breach screening, then prepare password"]
   E -->|Refused| P
-  E --> F["Transaction uses consumeUserToken to validate and consume live activation proof"]
+  E --> F["Transaction finds the activation proof; consumeActivation locks the account and relevant inviters, then rechecks and consumes the proof"]
   F -->|Proof invalid or no longer valid| R
   F -->|Accepted| T["Screen the current account email"]
   T -->|Refused| RB["Roll back proof consumption and surface password refusal"]
