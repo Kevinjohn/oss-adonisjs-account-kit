@@ -3,8 +3,8 @@
 As an authorised inviter, I want to issue a fresh invitation delivery for an eligible recipient so that I can recover a link without changing host authorisation.
 
 **Status:** Current when the host explicitly enables the opt-in `invitations` capability
-**Access:** Host authorisation callback and configured resend limits apply.
-**Entry:** Host calls `invitations.resend` or mounts `account.invitation.resend` (POST `account/invitations/:id/resend`, active access by default).
+**Access:** Host authorisation callbacks and configured resend limits apply. An optional exact `scope` precondition is checked before invitation-management authorisation and budget consumption.
+**Entry:** Host calls `invitations.resend({ actorId, invitationId, scope? })` or mounts `account.invitation.resend` (POST `account/invitations/:id/resend`, active access by default).
 **Documentation:** [usage.md](../docs/guide/usage.md)
 **Source:** [`src/invitation_management.ts`](../src/invitation_management.ts)
 **Coverage:** [`tests/invitations_resend_revoke.spec.ts`](../tests/invitations_resend_revoke.spec.ts)
@@ -31,8 +31,8 @@ flowchart TD
 ```mermaid
 flowchart TD
   M["Managed route resolves actor and parses positive invitation ID"] --> A["invitations.resend"]
-  H["Host supplies authorised actor and invitation ID"] --> A
-  A --> B["Check capability and ID; load actor; preflight unexpired row, both permissions and recipient availability in a locking transaction"]
+  H["Host supplies authorised actor, invitation ID and optional expected scope"] --> A
+  A --> B["Check capability and ID; load actor; require optional exact scope, then preflight unexpired row, both permissions and recipient availability in a locking transaction"]
   B -->|Refused| D["Surface error without issuing new link"]
   B -->|Accepted| T["Consume actor and invitation resend budgets"]
   T --> C["Transaction re-locks actor and row, rechecks both permissions and checks recipient email remains unregistered"]

@@ -47,7 +47,8 @@ flowchart TD
   T -->|Invalid proof or email screening refusal| E
   T --> C["Check whether the recipient address is already registered"]
   C -->|Duplicate address| Q["Roll back and inspect invitation again; report invalid token if consumed, otherwise registered address"]
-  C -->|Eligible| F["Create account to claim unique email, then consume selected token and recheck address"]
+  C -->|Eligible| L["Lock the pending inviters before claiming the unique user email"]
+  L --> F["Create account, then consume selected token and recheck address"]
   F -->|Proof changed; roll back| E
   F -->|Accepted| G["Consume other live invitations; verify email and invoke host acceptance callbacks in ascending scope order"]
   G --> H["Commit; emit acceptance follow-ups and return saved account or managed 201; surface committed failure if one occurs"]

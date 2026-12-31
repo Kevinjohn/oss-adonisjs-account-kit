@@ -52,9 +52,11 @@ flowchart TD
   I["Managed POST inspect or host call"] --> J["passwordReset.inspect checks token expiry and current email without consuming; return boolean or managed proof response"]
   K["Managed POST validates password fields and policy; host may call directly"] --> L["passwordReset.reset checks capability, password rules and token shape; runs local and optional breach screening, then prepares password"]
   L -->|Refused| REJ["Return refusal without changing the password or spending a live link"]
-  L --> M["Transaction uses consumeUserToken to validate and consume live proof against the current email"]
+  L --> M["Transaction finds the live proof and selects its account and invitation issuers for locking"]
   M -->|Invalid proof| REJ
-  M --> S["Screen the current account email before storing the password"]
+  M --> LC["Lock the current account and relevant inviters, then recheck and consume the live proof"]
+  LC -->|Invalid proof| REJ
+  LC --> S["Screen the current account email before storing the password"]
   S -->|Refused; roll back token consumption| REJ
   S --> N["Store password; clear applicable social state and pending email correction; confirm a never-confirmed address and apply invitations, or clear a pending change on a confirmed address; clear verification proof and advance credentials"]
   N -->|Pre-commit failure; roll back| REJ

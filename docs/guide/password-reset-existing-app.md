@@ -65,12 +65,13 @@ generates the configuration, and the checkout supplies the patch.
 ### Configuration output
 
 Configuration registers the provider and commands in `adonisrc.ts`, declares `APP_URL` in
-`start/env.ts`, creates `config/account_kit.ts` and generates eleven migrations. The application
-continues to own its users table, model and original routes.
+`start/env.ts` and creates `config/account_kit.ts`. A fresh installation generates 12 migrations,
+including `add_scope_to_account_invitations`. Rerunning configure creates only missing migrations.
+The application continues to own its users table, model and original routes.
 
-The exact clean-starter `git status --porcelain` inventory is recorded below after running the
-configuration command, including prerequisite installation changes. Timestamp prefixes identify
-one run and change on later scaffolds.
+The historical `git status --porcelain` output below shows the 11 migrations generated before
+invitation scopes were added. It includes prerequisite installation changes. Timestamp prefixes
+vary between runs.
 
 This run used the pinned API starter at baseline `145270d13bcc5da1022c2b02540ea7e61f34d7b7`,
 Node `24.21.0`, pnpm `11.23.0`, Limiter `3.0.1`, and the development archive built from

@@ -67,16 +67,16 @@ normalised `email`, and `password` (nullable if the application allows passwordl
 install and configure Account Kit, follow the [root install instructions](../../README.md#install)
 for the available GitHub release archive; npm publication is still pending. For an already installed
 package, run `node ace configure @kevinjohn/adonisjs-account-kit`. Configure generates `config/account_kit.ts`,
-registers the provider and command, declares `APP_URL`, and creates migrations that are missing; it
-does not create or replace the application users table. The package currently generates 11 migrations. Its
-[`configure.ts` migration inventory](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/main/configure.ts)
-lists them.
+registers the provider and commands, and declares `APP_URL`. A fresh installation generates
+[12 migrations](https://github.com/Kevinjohn/oss-adonisjs-account-kit/blob/main/src/setup/migration_definitions.ts).
+Rerunning configure creates only missing migrations. The application owns the users table.
 
 Run the generated migrations before using the selected services. The package-owned
 `add_account_columns_to_users` migration adds nullable `email_verified_at`, `unverified_email`, and
-`credentials_changed_at` columns, and makes the existing `password` column nullable. The other
-migrations create the package tables for proofs, invitations, transaction locking, social identity
-and authentication state. The [migration stubs](https://github.com/Kevinjohn/oss-adonisjs-account-kit/tree/main/stubs/make/migration)
+`credentials_changed_at` columns, and makes the existing `password` column nullable. Account Kit
+also creates tables for proofs, invitations, transaction locking, social identity and authentication
+state. The `add_scope_to_account_invitations` migration makes invitation emails unique per scope.
+The [migration stubs](https://github.com/Kevinjohn/oss-adonisjs-account-kit/tree/main/stubs/make/migration)
 show their exact schema. New
 registrations create an inactive account with matching `email` and `unverified_email`, then activate
 it through the verification flow.
