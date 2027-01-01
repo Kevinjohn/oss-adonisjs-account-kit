@@ -9,6 +9,7 @@ import type { LucidModel } from '@adonisjs/lucid/types/model'
 import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from '../errors.ts'
 import { normalizeEmail } from '../email.ts'
 import { freezeResolved } from '../config_freeze.ts'
+import { findUsersByIds } from '../users_by_id.ts'
 import type { AccountUser, Trx, UserId, UsersAdapterMetadata } from '../types.ts'
 
 export type { UsersAdapterMetadata } from '../types.ts'
@@ -16,6 +17,7 @@ export type { UsersAdapterMetadata } from '../types.ts'
 type Query = {
   where(column: string, value: unknown): Query
   where(column: string, operator: string, value: unknown): Query
+  whereIn(column: string, values: unknown[]): Query
   select(...columns: string[]): Query
   orderBy(column: string, direction: 'asc' | 'desc'): Query
   limit(value: number): Query
@@ -240,6 +242,20 @@ class LucidUsersAdapterInstance<Model extends LucidModelRow> implements LucidUse
     const user = await this.#getByColumn(query(await this.#loadUserModel(), trx), 'id', id)
     return user ? toAccountUser(user) : null
   }
+
+  // `findById` runs the model's find hooks and a list query its fetch hooks. Running both keeps a
+  // user hidden by a find-only visibility rule out of the batch.
+  findByIds: NonNullable<LucidUsersAdapter['findByIds']> = async (ids, trx) =>
+    findUsersByIds(ids, {
+      findMany: async (batch) => {
+        const User = await this.#loadUserModel()
+        const listing = query(User, trx).whereIn('id', batch)
+        await User.$hooks.runner('before:find').run(listing)
+        const users = await listing.exec()
+        return users.map(toAccountUser)
+      },
+      findById: (id) => this.findById(id, trx),
+    })
 
   listVisibleIds: NonNullable<LucidUsersAdapter['listVisibleIds']> = async (after, limit) => {
     const listing = query(await this.#loadUserModel())

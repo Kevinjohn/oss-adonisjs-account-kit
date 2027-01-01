@@ -145,6 +145,27 @@ export class AccountKit {
       return users.findById(id, trx)
     },
     /**
+     * Find several accounts by id, keyed by the ids passed in. Unknown and hidden ids are absent
+     * from the map. Pass the caller's transaction to read its uncommitted state. An adapter
+     * without `findByIds` answers through `findById`, one query per distinct id.
+     *
+     * @example
+     * ```ts
+     * const users = await kit.users.findByIds([ownerId, memberId], trx)
+     * const owner = users.get(ownerId)
+     * ```
+     */
+    findByIds: async (ids: readonly UserId[], trx?: Trx): Promise<Map<UserId, AccountUser>> => {
+      const { users } = this.#deps.config
+      if (users.findByIds) return users.findByIds(ids, trx)
+      const found = new Map<UserId, AccountUser>()
+      for (const id of new Set(ids)) {
+        const user = await this.users.findById(id, trx)
+        if (user) found.set(id, user)
+      }
+      return found
+    },
+    /**
      * Find an account by its normalised email address.
      * Rejects when the adapter does not implement `findByEmail`.
      *

@@ -11,6 +11,7 @@ import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from '../errors.ts'
 import { isSqlIdentifier } from '../sql_identifier.ts'
 import { normalizeEmail } from '../email.ts'
 import { readTimestamp, sqlTimestamp } from '../timestamps.ts'
+import { findUsersByIds } from '../users_by_id.ts'
 import type { AccountUser, Trx, UserId } from '../types.ts'
 
 export type { UsersAdapterMetadata } from '../types.ts'
@@ -27,8 +28,7 @@ const controlledColumns = new Set([
 
 const userColumns = ['id', 'email', 'unverified_email', 'password', 'email_verified_at']
 
-function toAccountUser(row: Record<string, unknown> | null | undefined): AccountUser | null {
-  if (!row) return null
+function toAccountUser(row: Record<string, unknown>): AccountUser {
   return {
     id: row.id as UserId,
     email: row.email as string,
@@ -112,9 +112,8 @@ class SqlUsersAdapterInstance implements SqlUsersAdapter {
   }
   async #getUserByColumn(column: 'id' | 'email', value: UserId, trx?: Trx) {
     const query = await this.#resolveQueryClient(trx)
-    return toAccountUser(
-      await query.from(this.#table).select(userColumns).where(column, value).first()
-    )
+    const row = await query.from(this.#table).select(userColumns).where(column, value).first()
+    return row ? toAccountUser(row) : null
   }
   async #update(id: UserId, values: Record<string, unknown>, trx: Trx) {
     await trx.from(this.#table).where('id', id).update(values)
@@ -135,6 +134,16 @@ class SqlUsersAdapterInstance implements SqlUsersAdapter {
   findById: SqlUsersAdapter['findById'] = async (id, trx) => {
     return this.#getUserByColumn('id', id, trx)
   }
+
+  findByIds: SqlUsersAdapter['findByIds'] = async (ids, trx) =>
+    findUsersByIds(ids, {
+      findMany: async (batch) => {
+        const query = await this.#resolveQueryClient(trx)
+        const rows = await query.from(this.#table).select(userColumns).whereIn('id', batch)
+        return rows.map(toAccountUser)
+      },
+      findById: (id) => this.findById(id, trx),
+    })
 
   create: SqlUsersAdapter['create'] = async (attrs, trx) => {
     const extra =

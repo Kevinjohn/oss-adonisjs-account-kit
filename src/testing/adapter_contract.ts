@@ -2,7 +2,7 @@ import type { AdapterContractFixture } from '../types_testing.ts'
 import assert from 'node:assert/strict'
 import { RuntimeException } from '@adonisjs/core/exceptions'
 import { DateTime } from 'luxon'
-import type { UserId, UsersAdapter } from '../types.ts'
+import type { Trx, UserId, UsersAdapter } from '../types.ts'
 
 function assertSameUser(
   actual: Awaited<ReturnType<UsersAdapter['findById']>>,
@@ -32,7 +32,8 @@ function assertSameUser(
  * Reusable conformance checks for a UsersAdapter. This helper depends only on Node, Luxon,
  * and adapter types; consumers provide transaction, model-hook, and package-lock fixtures. When
  * the adapter has `resolveMetadata`, the user row is read from the table it names under the
- * package lock; when it has `listVisibleIds`, every user is paged through with `after`.
+ * package lock; when it has `listVisibleIds`, every user is paged through with `after`; when it
+ * has `findByIds`, the batch must agree with `findById`.
  *
  * @example
  * ```ts
@@ -378,6 +379,45 @@ async function assertContract(fixture: AdapterContractFixture): Promise<void> {
   const activated = await fixture.adapter.findById(inactive.id)
   assert.equal(activated?.unverifiedEmail, null, 'markEmailVerified must clear pending email')
   assert.equal(activated?.emailVerifiedAt?.toMillis(), verifiedAt.toMillis())
+
+  // `findByIds` is optional; it must answer exactly as `findById` does for every id.
+  if (fixture.adapter.findByIds) {
+    const findByIds = fixture.adapter.findByIds.bind(fixture.adapter)
+    const assertMatchesFindById = async (ids: UserId[], trx?: Trx) => {
+      const found = await findByIds(ids, trx)
+      for (const id of ids) {
+        const expected = await fixture.adapter.findById(id, trx)
+        const actual = found.get(id)
+        if (expected) assertSameUser(actual ?? null, expected)
+        else assert.equal(actual, undefined, `findByIds must omit user ${id}`)
+      }
+      for (const id of found.keys())
+        assert.ok(ids.includes(id), 'findByIds must key users by the ids passed in')
+    }
+    const { size } = await findByIds([])
+    assert.equal(size, 0, 'findByIds must accept an empty list')
+
+    let uncommittedId: UserId | undefined
+    await assert.rejects(
+      fixture.transaction(async (trx) => {
+        const uncommitted = await fixture.adapter.create(
+          createAttrs({
+            email: `${prefix}-batch@example.test`,
+            password: null,
+            unverifiedEmail: null,
+          }),
+          trx
+        )
+        uncommittedId = uncommitted.id
+        await assertMatchesFindById([created.id, uncommitted.id], trx)
+        throw new RuntimeException('batch rollback')
+      }),
+      /batch rollback/
+    )
+    assert.ok(uncommittedId !== undefined)
+    // Both the stored id and its string form, a repeat, and an id that no longer exists.
+    await assertMatchesFindById([...seededIds, created.id, ...seededIds.map(String), uncommittedId])
+  }
 
   // `listVisibleIds` is optional; inventories page through every user with it, 500 at a time.
   if (fixture.adapter.listVisibleIds) {

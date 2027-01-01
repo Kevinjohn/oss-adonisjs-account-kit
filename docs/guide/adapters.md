@@ -48,6 +48,18 @@ listed ID through `findById` and fail closed if an ID cannot be resolved. The ma
 adapter implements this method with its normal model query, so model visibility hooks such as
 soft-delete scopes apply. Other adapters continue to use the configured physical users table.
 
+The optional `UsersAdapter.findByIds(ids, trx?)` method reads several accounts at once, for
+`kit.users.findByIds`. It returns a `Map` keyed by the ids passed in, with an entry exactly when
+`findById` would find that account. Unknown and hidden ids are absent, and an empty list runs no
+query. The Lucid, SQL, Drizzle and Prisma adapters implement it with one query per 500 distinct
+ids. An id that is missing from that result and is not a plain integer or lower-case UUID, such as
+`007` or an upper-case UUID, costs one `findById` query more. The Lucid adapter runs both the
+`beforeFind` and the `beforeFetch` hooks of the model, so a visibility rule on either hides the
+account from the batch. Register the rule on both, as soft deletes do, so that `findById` agrees.
+
+An adapter without `findByIds` keeps working: `kit.users.findByIds` then calls `findById` once per
+distinct id, in turn and in the same transaction.
+
 ## The transaction constraint
 
 Account Kit runs every operation in its own Lucid transaction and locks the user row through it.

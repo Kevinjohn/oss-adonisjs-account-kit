@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Add `kit.users.findByIds(ids, trx?)`, which reads several accounts as a `Map` keyed by the ids
+  passed in. The Lucid, SQL, Drizzle and Prisma adapters implement the new optional
+  `UsersAdapter.findByIds` in one query per 500 ids. A custom adapter without it keeps working
+  through `findById`, and `usersAdapterContract` checks it when present.
+
 ## 0.18.3 - 2026-12-31
 
 ### Changed

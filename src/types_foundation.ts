@@ -89,6 +89,19 @@ export interface UsersAdapter {
    */
   findById(id: UserId, trx?: Trx): Promise<AccountUser | null>
   /**
+   * Finds several users at once, keyed by the ids passed in: the map has an entry for an id
+   * exactly when `findById(id, trx)` would return that user. Unknown and hidden ids are absent,
+   * duplicates are allowed, and an empty list runs no query. Optional: without it,
+   * `kit.users.findByIds` calls `findById` once per distinct id.
+   *
+   * @example
+   * ```ts
+   * const users = await adapter.findByIds?.([1, 2], trx)
+   * users?.get(1)
+   * ```
+   */
+  findByIds?(ids: readonly UserId[], trx?: Trx): Promise<Map<UserId, AccountUser>>
+  /**
    * Lists visible user ids in ascending primary-key order, strictly after `after`, up to `limit`.
    * Adapters with model-level visibility rules can implement this for complete inventories.
    *

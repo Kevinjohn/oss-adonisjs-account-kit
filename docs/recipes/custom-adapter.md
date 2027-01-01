@@ -36,6 +36,10 @@ export const users: UsersAdapter = {
 }
 ```
 
+Add the optional `findByIds(ids, trx)` when an extension reads many accounts at once. Without it,
+`kit.users.findByIds` calls `findById` once per distinct id; see
+[users adapters](../guide/adapters.md).
+
 `AccountUser` is `{ id, email, unverifiedEmail, hasPassword, emailVerifiedAt }`. Never return the
 password hash.
 

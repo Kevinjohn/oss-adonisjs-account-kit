@@ -142,6 +142,19 @@ test.group('maintained Lucid adapter', (group) => {
       'listing-ignores-after'
     )
     await rejectsBrokenAdapter(
+      brokenAdapter({ findByIds: (ids) => adapter.findByIds!(ids) }),
+      'batch-ignores-trx'
+    )
+    await rejectsBrokenAdapter(
+      brokenAdapter({
+        async findByIds(ids, trx) {
+          const found = await adapter.findByIds!(ids, trx)
+          return new Map([...found.values()].map((user) => [user.id, user]))
+        },
+      }),
+      'batch-keyed-by-stored-id'
+    )
+    await rejectsBrokenAdapter(
       brokenAdapter({
         resolveMetadata: async () => ({ table: 'password_reset_tokens', primaryKey: 'id' }),
       }),

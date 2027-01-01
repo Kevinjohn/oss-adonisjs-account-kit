@@ -133,6 +133,9 @@ the helpers the package uses itself; they are stable public API.
   match. Pass the current `trx` so the adapter sees writes in that transaction. Supply a
   trimmed, lowercase email. A missing adapter method rejects with
   `E_ACCOUNT_KIT_INVALID_CONFIGURATION` and names that method in `field`.
+- `kit.users.findByIds(userIds, trx?)` reads several accounts as a `Map` keyed by the ids passed
+  in; unknown ids are absent. The maintained adapters use one query per 500 ids. An adapter
+  without `findByIds` is asked through `findById`, one query per distinct id.
 - `kit.users.lock(trx, userId)` uses the users adapter's table metadata to lock the user's row.
   Acquire the lock before reading and changing state tied to that user. On SQLite, use the
   transaction from `TransactionManager.run` or an Account Kit hook so the writer lock is held.
