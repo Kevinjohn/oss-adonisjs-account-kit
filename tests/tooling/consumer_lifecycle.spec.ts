@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import assert from 'node:assert/strict'
-import { execFile, spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -35,24 +36,51 @@ test('the managed PostgreSQL lock refuses a live holder and takes over an exited
   }
 })
 
-/**
- * A process that takes the lock, then reports `held` if the lock still names it a moment later,
- * `stolen` if another racer removed or replaced it, or `refused` if it never took the lock.
- */
+// Keep the winner alive until every contender has tried. Once it exits, another
+// process is entitled to take over its lock, even within the same round.
 const racer = `
 const [lock] = process.argv.slice(1)
 const { acquireLock } = await import(${JSON.stringify(join(root, 'bin/helpers/consumer/lifecycle.ts'))})
-const { readFile } = await import('node:fs/promises')
+let outcome = 'held'
 try {
   await acquireLock(lock, 'race')
 } catch (error) {
-  console.log(/is held by process/.test(error.message) ? 'refused' : 'error ' + error.message)
-  process.exit(0)
+  if (!/is held by process/.test(error.message)) throw error
+  outcome = 'refused'
 }
-await new Promise((resolve) => setTimeout(resolve, 300))
-const owner = await readFile(lock + '/owner', 'utf8').catch(() => '')
-console.log(owner === String(process.pid) ? 'held' : 'stolen')
+process.send(outcome)
+await new Promise((resolve) => process.once('disconnect', resolve))
 `
+
+async function raceForLock(lock: string, round: number) {
+  const racers = Array.from({ length: 6 }, () => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', racer, lock], {
+      stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+    })
+    const exit = once(child, 'exit')
+    const result = Promise.race([
+      once(child, 'message').then(([outcome]) => outcome),
+      exit.then(([code, signal]) => `exited before reporting: ${signal ?? code}`),
+    ])
+    return { child, result, exit }
+  })
+  try {
+    const outcomes = await Promise.all(racers.map(({ result }) => result))
+    assert.deepEqual(
+      outcomes.toSorted(),
+      ['held', 'refused', 'refused', 'refused', 'refused', 'refused'],
+      `round ${round}: ${outcomes.join(', ')}`
+    )
+    const winner = racers[outcomes.indexOf('held')].child
+    assert.equal(await readFile(join(lock, 'owner'), 'utf8'), String(winner.pid))
+  } finally {
+    for (const { child } of racers) {
+      if (child.connected) child.disconnect()
+    }
+    await Promise.all(racers.map(({ exit }) => exit))
+  }
+  for (const { child } of racers) assert.equal(child.exitCode, 0)
+}
 
 test('processes racing for one stale lock leave exactly one holder', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'consumer-lock-race-'))
@@ -67,16 +95,7 @@ test('processes racing for one stale lock leave exactly one holder', async () =>
       await rm(lock, { recursive: true, force: true })
       await mkdir(lock)
       await writeFile(join(lock, 'owner'), exited)
-      const outcomes = await Promise.all(
-        Array.from({ length: 6 }, () =>
-          run(process.execPath, ['--input-type=module', '-e', racer, lock])
-        )
-      )
-      assert.deepEqual(
-        outcomes.toSorted(),
-        ['held', 'refused', 'refused', 'refused', 'refused', 'refused'],
-        `round ${round}`
-      )
+      await raceForLock(lock, round)
     }
     const leftovers = await readdir(directory)
     assert.deepEqual(leftovers, ['consumer-pg.lock'], 'a stale lock or staging directory was left')
@@ -84,15 +103,6 @@ test('processes racing for one stale lock leave exactly one holder', async () =>
     await rm(directory, { recursive: true, force: true })
   }
 }).timeout(30_000)
-
-/** The trimmed standard output of a command, once it exits. */
-function run(command: string, args: string[]) {
-  return new Promise<string>((resolve, reject) => {
-    execFile(command, args, { encoding: 'utf8' }, (error, stdout) =>
-      error ? reject(error) : resolve(stdout.trim())
-    )
-  })
-}
 
 /**
  * Runs the harness with a `pnpm` stand-in that logs its arguments and sends SIGINT to the
