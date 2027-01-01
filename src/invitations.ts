@@ -9,7 +9,13 @@ import {
   isUniqueViolation,
   isUserEmailUniqueViolation,
 } from './db.ts'
-import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } from './effects.ts'
+import {
+  finishCommitted,
+  createLifecycleEffect,
+  postCommit,
+  settleCommitted,
+  type PostCommitEffect,
+} from './effects.ts'
 import { isInvitationRole, isManualDelivery } from './invitation_input.ts'
 import { isEmailShaped, normalizeEmail } from './email.ts'
 import {
@@ -192,26 +198,21 @@ export async function sendInvitation(
     recheckInvite: true,
   })
 
+  const effects: PostCommitEffect[] = [
+    createLifecycleEffect(deps.config, {
+      type: 'invitation.sent',
+      invitationId: invitation.id,
+      operationId,
+    }),
+  ]
+  if (!manual)
+    effects.unshift({
+      kind: 'delivery',
+      run: () =>
+        deps.config.notify.invitationProvision(invitation, deps.config.urls.invitation(token)),
+    })
   await finishCommitted(fault, 'Invitation committed but follow-ups failed', () =>
-    postCommit('Invitation follow-up failed', [
-      ...(manual
-        ? []
-        : [
-            {
-              kind: 'delivery' as const,
-              run: () =>
-                deps.config.notify.invitationProvision(
-                  invitation,
-                  deps.config.urls.invitation(token)
-                ),
-            },
-          ]),
-      createLifecycleEffect(deps.config, {
-        type: 'invitation.sent',
-        invitationId: invitation.id,
-        operationId,
-      }),
-    ])
+    postCommit('Invitation follow-up failed', effects)
   )
   return manualUrl === undefined ? invitation : { invitation, url: manualUrl }
 }

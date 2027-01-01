@@ -5,7 +5,7 @@ import type {
   LucidModelLoader,
 } from '../types_lucid_adapter.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import type { LucidModel } from '@adonisjs/lucid/types/model'
+import type { LucidModel, ModelAdapterOptions, ModelObject } from '@adonisjs/lucid/types/model'
 import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from '../errors.ts'
 import { normalizeEmail } from '../email.ts'
 import { freezeResolved } from '../config_freeze.ts'
@@ -23,6 +23,8 @@ type Query = {
   limit(value: number): Query
   exec(): Promise<LucidModelRow[]>
   first(): Promise<LucidModelRow | null>
+  pojo(): { exec(): Promise<ModelObject[]> }
+  clientOptions: ModelAdapterOptions
 }
 
 type AccountModel = LucidModel & {
@@ -243,19 +245,22 @@ class LucidUsersAdapterInstance<Model extends LucidModelRow> implements LucidUse
     return user ? toAccountUser(user) : null
   }
 
-  // `findById` runs the model's find hooks and a list query its fetch hooks. Running both keeps a
-  // user hidden by a find-only visibility rule out of the batch.
-  findByIds: NonNullable<LucidUsersAdapter['findByIds']> = async (ids, trx) =>
-    findUsersByIds(ids, {
+  // A method, not a property: spreading the adapter to override `findById` must not copy the batch.
+  async findByIds(ids: readonly UserId[], trx?: Trx): Promise<Map<UserId, AccountUser>> {
+    return findUsersByIds(ids, {
       findMany: async (batch) => {
         const User = await this.#loadUserModel()
         const listing = query(User, trx).whereIn('id', batch)
+        // Run the find hooks, as `findById` does. Plain rows keep Lucid from adding its fetch hooks.
         await User.$hooks.runner('before:find').run(listing)
-        const users = await listing.exec()
+        const rows = await listing.pojo().exec()
+        const users = User.$createMultipleFromAdapterResult(rows, {}, listing.clientOptions)
+        for (const user of users) await User.$hooks.runner('after:find').run(user)
         return users.map(toAccountUser)
       },
       findById: (id) => this.findById(id, trx),
     })
+  }
 
   listVisibleIds: NonNullable<LucidUsersAdapter['listVisibleIds']> = async (after, limit) => {
     const listing = query(await this.#loadUserModel())

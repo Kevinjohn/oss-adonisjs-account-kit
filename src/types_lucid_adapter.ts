@@ -55,6 +55,7 @@ export type LucidCreateAttributes = {
 
 /** The users adapter `createLucidAdapter` returns: the base contract plus creation and metadata. */
 export type LucidUsersAdapter = UsersAdapter & {
+  findByIds: NonNullable<UsersAdapter['findByIds']>
   /**
    * Inserts through the model so its save hooks run. Prepared hashes bypass model password
    * hashing; the verify-only compatibility path lets the model hash the supplied password.

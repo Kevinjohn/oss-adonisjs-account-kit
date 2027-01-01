@@ -207,7 +207,7 @@ Accepting any invitation applies every pending invitation for the address in the
 in ascending `scope` order, calling `onInvitationAccepted` once per invitation. Acceptance does not
 recheck the inviter's authorisation. The application's `onInvitationAccepted` callback assigns the
 role; the package does not create tenant or team membership records unless the callback does so.
-To show the inviter a link to copy, see
+To hand over the link yourself, and who to trust with it, see
 [delivering an invitation link yourself](account-operations.md#delivering-an-invitation-link-yourself).
 
 ## Adapter and registration data

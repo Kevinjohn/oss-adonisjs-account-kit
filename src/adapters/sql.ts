@@ -135,8 +135,9 @@ class SqlUsersAdapterInstance implements SqlUsersAdapter {
     return this.#getUserByColumn('id', id, trx)
   }
 
-  findByIds: SqlUsersAdapter['findByIds'] = async (ids, trx) =>
-    findUsersByIds(ids, {
+  // A method, not a property: spreading the adapter to override `findById` must not copy the batch.
+  async findByIds(ids: readonly UserId[], trx?: Trx): Promise<Map<UserId, AccountUser>> {
+    return findUsersByIds(ids, {
       findMany: async (batch) => {
         const query = await this.#resolveQueryClient(trx)
         const rows = await query.from(this.#table).select(userColumns).whereIn('id', batch)
@@ -144,6 +145,7 @@ class SqlUsersAdapterInstance implements SqlUsersAdapter {
       },
       findById: (id) => this.findById(id, trx),
     })
+  }
 
   create: SqlUsersAdapter['create'] = async (attrs, trx) => {
     const extra =

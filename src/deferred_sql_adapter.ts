@@ -37,8 +37,10 @@ class DeferredSqlUsersAdapter implements SqlUsersAdapter {
     this.#resolveInnerAdapter().findByEmail(...args)
   findById: SqlUsersAdapter['findById'] = async (...args) =>
     this.#resolveInnerAdapter().findById(...args)
-  findByIds: SqlUsersAdapter['findByIds'] = async (...args) =>
-    this.#resolveInnerAdapter().findByIds(...args)
+  // A method for the same reason as on the SQL adapter: a spread must not copy it.
+  async findByIds(...args: Parameters<SqlUsersAdapter['findByIds']>) {
+    return this.#resolveInnerAdapter().findByIds(...args)
+  }
   create: SqlUsersAdapter['create'] = async (...args) => this.#resolveInnerAdapter().create(...args)
   setPassword: SqlUsersAdapter['setPassword'] = async (...args) =>
     this.#resolveInnerAdapter().setPassword(...args)

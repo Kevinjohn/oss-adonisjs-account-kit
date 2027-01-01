@@ -7,6 +7,9 @@ test.group('Deferred SQL users adapter', () => {
     const deferred = createDeferredSqlUsersAdapter(() => 'users', {})
     const sql = createSqlUsersAdapter({ table: 'users' })
     assert.sameMembers(Object.keys(deferred), Object.keys(sql))
+    const methods = (adapter: object) =>
+      Object.getOwnPropertyNames(Object.getPrototypeOf(adapter) as object)
+    assert.sameMembers(methods(deferred), methods(sql))
   })
 
   test('resolves the table lazily and reuses it through extracted methods', async ({ assert }) => {

@@ -387,9 +387,8 @@ async function assertContract(fixture: AdapterContractFixture): Promise<void> {
       const found = await findByIds(ids, trx)
       for (const id of ids) {
         const expected = await fixture.adapter.findById(id, trx)
-        const actual = found.get(id)
-        if (expected) assertSameUser(actual ?? null, expected)
-        else assert.equal(actual, undefined, `findByIds must omit user ${id}`)
+        if (expected) assertSameUser(found.get(id) ?? null, expected)
+        else assert.equal(found.has(id), false, `findByIds must omit user ${id}`)
       }
       for (const id of found.keys())
         assert.ok(ids.includes(id), 'findByIds must key users by the ids passed in')

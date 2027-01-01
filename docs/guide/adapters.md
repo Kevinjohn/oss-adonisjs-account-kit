@@ -52,13 +52,15 @@ The optional `UsersAdapter.findByIds(ids, trx?)` method reads several accounts a
 `kit.users.findByIds`. It returns a `Map` keyed by the ids passed in, with an entry exactly when
 `findById` would find that account. Unknown and hidden ids are absent, and an empty list runs no
 query. The Lucid, SQL, Drizzle and Prisma adapters implement it with one query per 500 distinct
-ids. An id that is missing from that result and is not a plain integer or lower-case UUID, such as
-`007` or an upper-case UUID, costs one `findById` query more. The Lucid adapter runs both the
-`beforeFind` and the `beforeFetch` hooks of the model, so a visibility rule on either hides the
-account from the batch. Register the rule on both, as soft deletes do, so that `findById` agrees.
+ids, plus one `findById` query for each id missing from that result that is not a plain integer of
+up to 15 digits. Only the database can tell whether such an id, a UUID for example, matches a user
+under another spelling. The Lucid adapter runs the model's `beforeFind` and `afterFind` hooks, as
+`findById` does, and not its fetch hooks.
 
 An adapter without `findByIds` keeps working: `kit.users.findByIds` then calls `findById` once per
-distinct id, in turn and in the same transaction.
+distinct id, in turn and in the same transaction. That includes an adapter that spreads a maintained
+one to override `findById`: the spread leaves `findByIds` out, so the override also decides what a
+batch returns.
 
 ## The transaction constraint
 

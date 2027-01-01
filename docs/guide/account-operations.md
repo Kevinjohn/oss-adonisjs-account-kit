@@ -112,7 +112,7 @@ Role and scope lengths use JavaScript string length.
 ### Delivering an invitation link yourself
 
 `invitations.send` and `invitations.resend` email the link and return the `Invitation`, which never
-contains it. When the application shows the inviter a link to copy, for example because mail is not
+contains it. When the application hands over the link itself, for example because mail is not
 configured, pass `{ deliver: 'manual' }` as the second argument:
 
 ```ts
@@ -123,8 +123,12 @@ const { invitation, url } = await kit.invitations.send(
 ```
 
 Nothing is emailed: `notify.invitationProvision` does not run, although the capability still
-requires it. The permission checks, throttles and lifecycle events are those of a default call. The
-URL is a bearer secret. Show it once to the inviter, and keep it out of logs and stored responses.
+requires it. The permission checks, throttles and lifecycle events are those of a default call.
+
+Whoever holds the link can create the account for the invited address with a password of their
+choosing. The address then counts as verified, and every pending invitation for it is accepted, in
+all scopes. Offer the link only to inviters you trust with that; `authorize.invite` alone does not
+say so. Show it once, and keep it out of logs and stored responses.
 
 The option is not part of the input because applications spread request bodies into the input, and a
 client must not be able to ask for the link. Any other second argument throws

@@ -227,7 +227,10 @@ export interface ManualInvitationDelivery {
 /** The invitation and its link, when the caller delivers the link itself. */
 export interface ManualInvitationResult {
   invitation: Invitation
-  /** The acceptance link. A bearer secret: show it once to the inviter and never log it. */
+  /**
+   * The acceptance link. Whoever holds it can create the account for the invited address, so show
+   * it once, only to someone you trust with that, and never log it.
+   */
   url: string
 }
 

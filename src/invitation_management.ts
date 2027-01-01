@@ -3,7 +3,13 @@ import { readIsoTimestamp, sqlTimestamp } from './timestamps.ts'
 import { randomUUID } from 'node:crypto'
 import { countDeletedRowsFromResult } from './consume_rows.ts'
 import { lockUser, transaction } from './db.ts'
-import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } from './effects.ts'
+import {
+  finishCommitted,
+  createLifecycleEffect,
+  postCommit,
+  settleCommitted,
+  type PostCommitEffect,
+} from './effects.ts'
 import {
   E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED,
   E_ACCOUNT_KIT_AUTHORIZATION,
@@ -146,26 +152,21 @@ export async function resendInvitation(
     })
   )
 
+  const effects: PostCommitEffect[] = [
+    createLifecycleEffect(deps.config, {
+      type: 'invitation.resent',
+      invitationId: invitation.id,
+      operationId,
+    }),
+  ]
+  if (!manual)
+    effects.unshift({
+      kind: 'delivery',
+      run: () =>
+        deps.config.notify.invitationProvision(invitation, deps.config.urls.invitation(token)),
+    })
   await finishCommitted(fault, 'Invitation rotated but follow-ups failed', () =>
-    postCommit('Invitation follow-up failed', [
-      ...(manual
-        ? []
-        : [
-            {
-              kind: 'delivery' as const,
-              run: () =>
-                deps.config.notify.invitationProvision(
-                  invitation,
-                  deps.config.urls.invitation(token)
-                ),
-            },
-          ]),
-      createLifecycleEffect(deps.config, {
-        type: 'invitation.resent',
-        invitationId: invitation.id,
-        operationId,
-      }),
-    ])
+    postCommit('Invitation follow-up failed', effects)
   )
   return manualUrl === undefined ? invitation : { invitation, url: manualUrl }
 }

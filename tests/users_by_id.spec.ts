@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { test } from '@japa/runner'
-import { beforeFetch, beforeFind } from '@adonisjs/lucid/orm'
+import { DateTime } from 'luxon'
+import { afterFetch, afterFind, beforeFetch, beforeFind } from '@adonisjs/lucid/orm'
 import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model'
 import * as sqlite from 'drizzle-orm/sqlite-core'
 import { createDrizzleAdapter } from '../src/adapters/drizzle.ts'
-import { createLucidAdapter } from '../src/adapters/lucid.ts'
+import { createLucidAdapter, type LucidUsersAdapter } from '../src/adapters/lucid.ts'
 import { createPrismaAdapter } from '../src/adapters/prisma.ts'
-import { createSqlUsersAdapter } from '../src/adapters/sql.ts'
+import { createSqlUsersAdapter, type SqlUsersAdapter } from '../src/adapters/sql.ts'
 import type { Trx, UserId, UsersAdapter } from '../src/types.ts'
+import { sqlTimestamp } from '../src/timestamps.ts'
 import { useTestApp } from './helpers/app.ts'
 import { createAppUsersTable } from './helpers/app_users_table.ts'
 import { testEngine } from './helpers/dialect.ts'
@@ -40,6 +42,24 @@ class FetchScopedUser extends LucidUser {
   @beforeFetch()
   static hideSuspended(query: UserQuery) {
     query.whereNull('role')
+  }
+}
+
+class MaskingUser extends LucidUser {
+  static table = 'app_users'
+
+  static mask(user: LucidUser) {
+    user.email = `masked-${user.email}`
+  }
+
+  @afterFind()
+  static maskOne(user: LucidUser) {
+    this.mask(user)
+  }
+
+  @afterFetch()
+  static maskAll(users: LucidUser[]) {
+    for (const user of users) this.mask(user)
   }
 }
 
@@ -105,7 +125,7 @@ test.group('batch user lookup', (group) => {
     return visible
   }
 
-  const adapters: Array<[string, () => UsersAdapter]> = [
+  const adapters: Array<[string, () => LucidUsersAdapter | SqlUsersAdapter]> = [
     ['Lucid', () => createLucidAdapter(async () => AppUser)],
     ['SQL', () => createSqlUsersAdapter({ table: 'app_users', db: kit.db })],
     ['Drizzle', () => createDrizzleAdapter(drizzleUsers, { db: kit.db })],
@@ -115,20 +135,23 @@ test.group('batch user lookup', (group) => {
     test(`the ${name} adapter reads a batch in one query and an empty batch in none`, async ({
       assert,
     }) => {
-      const findByIds = makeAdapter().findByIds!
+      const adapter = makeAdapter()
       const first = await addUser()
       const second = await addUser()
       const unknown = 900_000
 
-      assert.equal(await countQueries(() => findByIds([])), 0)
+      assert.equal(await countQueries(() => adapter.findByIds([])), 0)
       let found = new Map()
       const ids = [first, second, first, unknown]
-      assert.equal(await countQueries(async () => (found = await findByIds(ids))), 1)
+      assert.equal(await countQueries(async () => (found = await adapter.findByIds(ids))), 1)
       assert.sameMembers([...found.keys()], [first, second])
 
       // More ids than one statement may bind are split over several queries.
       const many = Array.from({ length: 1000 }, (_, index) => unknown + index)
-      assert.equal(await countQueries(async () => (found = await findByIds([...many, second]))), 3)
+      assert.equal(
+        await countQueries(async () => (found = await adapter.findByIds([...many, second]))),
+        3
+      )
       assert.deepEqual([...found.keys()], [second])
     })
 
@@ -137,7 +160,7 @@ test.group('batch user lookup', (group) => {
     const spellings = [id, String(id), `00${id}`, ` ${id} `, id + 1, String(id + 1)]
     for (const [name, makeAdapter] of adapters) {
       const adapter = makeAdapter()
-      const found = await adapter.findByIds!(spellings)
+      const found = await adapter.findByIds(spellings)
       assert.deepEqual([...found.keys()], await visibleTo(adapter, spellings), name)
       assert.isTrue(found.has(id) && found.has(String(id)), name)
     }
@@ -147,8 +170,17 @@ test.group('batch user lookup', (group) => {
     await recreateUsersTable('bigInteger')
     await addUser({ id: 5_000_000_000 })
     const adapter = createSqlUsersAdapter({ table: 'app_users', db: kit.db })
-    const found = await adapter.findByIds!([5_000_000_000, '5000000000', '5000000001'])
+    const found = await adapter.findByIds([5_000_000_000, '5000000000', '5000000001'])
     assert.deepEqual([...found.keys()], [5_000_000_000, '5000000000'])
+  })
+
+  test('tells integers past the safe range apart', async ({ assert }) => {
+    await recreateUsersTable('bigInteger')
+    await addUser({ id: '9007199254740993' })
+    const adapter = createSqlUsersAdapter({ table: 'app_users', db: kit.db })
+    // SQLite returns this id rounded to its neighbour, which no user has.
+    const found = await adapter.findByIds(['9007199254740992', '9007199254740993'])
+    assert.deepEqual([...found.keys()], ['9007199254740993'])
   })
 
   for (const column of ['uuid', 'string'] as const)
@@ -160,7 +192,7 @@ test.group('batch user lookup', (group) => {
       await addUser({ id })
       const adapter = createSqlUsersAdapter({ table: 'app_users', db: kit.db })
       const ids = [id, id.toUpperCase(), randomUUID()]
-      const found = await adapter.findByIds!(ids)
+      const found = await adapter.findByIds(ids)
       assert.deepEqual([...found.keys()], await visibleTo(adapter, ids))
       // Only a native UUID column folds case.
       if (testEngine === 'pg') assert.equal(found.has(id.toUpperCase()), column === 'uuid')
@@ -175,19 +207,58 @@ test.group('batch user lookup', (group) => {
     await kit.db
       .from('app_users')
       .where('id', deleted)
-      .update({ deleted_at: new Date().toISOString() })
+      .update({ deleted_at: sqlTimestamp(kit.db, DateTime.utc()) })
     const suspended = await addUser({ role: 'suspended' })
 
     const softDeleting = createLucidAdapter(async () => SoftDeletingAppUser)
-    const afterDelete = await softDeleting.findByIds!([visible, deleted])
+    const afterDelete = await softDeleting.findByIds([visible, deleted])
     assert.deepEqual([...afterDelete.keys()], [visible])
     assert.isNull(await softDeleting.findById(deleted))
 
     for (const User of [FindScopedUser, FetchScopedUser]) {
-      const scoped = await createLucidAdapter(async () => User).findByIds!([visible, suspended])
-      assert.deepEqual([...scoped.keys()], [visible], User.name)
+      const adapter = createLucidAdapter(async () => User)
+      const ids = [visible, suspended]
+      const scoped = await adapter.findByIds(ids)
+      assert.deepEqual([...scoped.keys()], await visibleTo(adapter, ids), User.name)
+      assert.equal(scoped.has(suspended), User === FetchScopedUser)
     }
   })
+
+  test('runs the model hooks that findById runs on each user', async ({ assert }) => {
+    const ids = [await addUser(), await addUser()]
+    const adapter = createLucidAdapter(async () => MaskingUser)
+    const found = await adapter.findByIds(ids)
+    for (const id of ids) {
+      assert.match(found.get(id)!.email, /^masked-(?!masked)/)
+      assert.deepEqual(found.get(id), (await adapter.findById(id))!)
+    }
+  })
+
+  for (const [name, makeAdapter] of adapters)
+    test(`a decorated ${name} adapter keeps its own findById rule in a batch`, async ({
+      assert,
+    }) => {
+      const visible = await addUser()
+      const hidden = await addUser()
+      const base = makeAdapter()
+      const plain = makeService(kit, { users: base, usersTable: undefined }).account
+      let found = new Map()
+      assert.equal(
+        await countQueries(async () => (found = await plain.users.findByIds([visible, hidden]))),
+        1,
+        'the service uses the batch of an undecorated adapter'
+      )
+      assert.sameMembers([...found.keys()], [visible, hidden])
+
+      const { account } = makeService(kit, {
+        users: {
+          ...base,
+          findById: async (id, trx) => (id === hidden ? null : base.findById(id, trx)),
+        },
+      })
+      found = await account.users.findByIds([visible, hidden])
+      assert.deepEqual([...found.keys()], [visible])
+    })
 
   test('the service falls back to findById once per distinct id in the same transaction', async ({
     assert,

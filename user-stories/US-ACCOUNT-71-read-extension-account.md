@@ -39,7 +39,9 @@ flowchart TD
   C -->|Succeeds| D["users.findById, users.findByIds or users.findByEmail"]
   B -->|No| D
   D --> E{"Configured adapter implements the lookup?"}
-  E -->|No| F["Throw E_ACCOUNT_KIT_INVALID_CONFIGURATION"]
+  E -->|"No findById or findByEmail"| F["Throw E_ACCOUNT_KIT_INVALID_CONFIGURATION"]
+  E -->|"No findByIds"| I["Call findById once per distinct ID with the same trx"]
+  I --> H
   E -->|Yes| G["Call adapter with IDs or email and optional trx"]
   G --> H["Return the adapter's account or null, or the map of accounts"]
 ```

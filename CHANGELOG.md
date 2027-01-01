@@ -6,11 +6,13 @@
 
 - Add `kit.users.findByIds(ids, trx?)`, which reads several accounts as a `Map` keyed by the ids
   passed in. The Lucid, SQL, Drizzle and Prisma adapters implement the new optional
-  `UsersAdapter.findByIds` in one query per 500 ids. A custom adapter without it keeps working
+  `UsersAdapter.findByIds` in one query per 500 ids, plus one for each missing id that is not a
+  plain integer. A custom adapter without it keeps working
   through `findById`, and `usersAdapterContract` checks it when present.
 - Accept `{ deliver: 'manual' }` as the second argument of `invitations.send` and
   `invitations.resend` to return `{ invitation, url }` instead of emailing the link. Default calls
-  still return only the `Invitation`, and managed HTTP endpoints never return the link.
+  still return only the `Invitation`, and managed HTTP endpoints never return the link. Any other
+  second argument is now refused, so `inputs.map(kit.invitations.send)` needs an arrow function.
 
 ## 0.18.3 - 2026-12-31
 
