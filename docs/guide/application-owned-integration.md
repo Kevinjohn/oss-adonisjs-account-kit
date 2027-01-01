@@ -135,7 +135,7 @@ the helpers the package uses itself; they are stable public API.
   `E_ACCOUNT_KIT_INVALID_CONFIGURATION` and names that method in `field`.
 - `kit.users.findByIds(userIds, trx?)` reads several accounts as a `Map` keyed by the ids passed
   in; unknown ids are absent. The maintained adapters use one query per 500 ids, plus one
-  for each missing id that is not a plain integer, such as an unknown UUID. An adapter
+  for each missing id that is not a plain integer of up to 15 digits, such as an unknown UUID. An adapter
   without `findByIds` is asked through `findById`, one query per distinct id.
 - `kit.users.lock(trx, userId)` uses the users adapter's table metadata to lock the user's row.
   Acquire the lock before reading and changing state tied to that user. On SQLite, use the

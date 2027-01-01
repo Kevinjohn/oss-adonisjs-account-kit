@@ -55,7 +55,9 @@ query. The Lucid, SQL, Drizzle and Prisma adapters implement it with one query p
 ids, plus one `findById` query for each id missing from that result that is not a plain integer of
 up to 15 digits. Only the database can tell whether such an id, a UUID for example, matches a user
 under another spelling. The Lucid adapter runs the model's `beforeFind` and `afterFind` hooks, as
-`findById` does, and not its fetch hooks.
+`findById` does, and not its fetch hooks. A limit, sideload, row transformer or preload that such a
+hook adds to the query does not work in a batch. To keep one, pass `users: { ...adapter }`: the copy
+has no `findByIds`, so every account is read through `findById`.
 
 An adapter without `findByIds` keeps working: `kit.users.findByIds` then calls `findById` once per
 distinct id, in turn and in the same transaction. That includes an adapter that spreads a maintained

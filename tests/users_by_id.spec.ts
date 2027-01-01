@@ -48,18 +48,14 @@ class FetchScopedUser extends LucidUser {
 class MaskingUser extends LucidUser {
   static table = 'app_users'
 
-  static mask(user: LucidUser) {
-    user.email = `masked-${user.email}`
-  }
-
   @afterFind()
   static maskOne(user: LucidUser) {
-    this.mask(user)
+    user.email = `masked-${user.email}`
   }
 
   @afterFetch()
   static maskAll(users: LucidUser[]) {
-    for (const user of users) this.mask(user)
+    for (const user of users) user.email = `fetched-${user.email}`
   }
 }
 
@@ -229,7 +225,7 @@ test.group('batch user lookup', (group) => {
     const adapter = createLucidAdapter(async () => MaskingUser)
     const found = await adapter.findByIds(ids)
     for (const id of ids) {
-      assert.match(found.get(id)!.email, /^masked-(?!masked)/)
+      assert.match(found.get(id)!.email, /^masked-(?!masked|fetched)/)
       assert.deepEqual(found.get(id), (await adapter.findById(id))!)
     }
   })
