@@ -44,6 +44,7 @@ Reference: [account operations](account-operations.md).
 ### Invitations
 
 - Invite by email with a role. Resend, revoke and list invitations a page at a time.
+- Get the link back to copy by hand, when your server code asks for it, instead of emailing it.
 - Your own callback decides who may invite whom.
 
 Reference: [usage](usage.md).

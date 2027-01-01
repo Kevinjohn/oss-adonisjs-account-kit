@@ -109,6 +109,30 @@ Role and scope lengths use JavaScript string length.
   accepts `scope: null` to select only unscoped invitations. The managed list query accepts a
   scope string or omission.
 
+### Delivering an invitation link yourself
+
+`invitations.send` and `invitations.resend` email the link and return the `Invitation`, which never
+contains it. When the application shows the inviter a link to copy, for example because mail is not
+configured, pass `{ deliver: 'manual' }` as the second argument:
+
+```ts
+const { invitation, url } = await kit.invitations.send(
+  { actorId, email, role },
+  { deliver: 'manual' }
+)
+```
+
+Nothing is emailed: `notify.invitationProvision` does not run, although the capability still
+requires it. The permission checks, throttles and lifecycle events are those of a default call. The
+URL is a bearer secret. Show it once to the inviter, and keep it out of logs and stored responses.
+
+The option is not part of the input because applications spread request bodies into the input, and a
+client must not be able to ask for the link. Any other second argument throws
+`E_ACCOUNT_KIT_INVALID_INPUT`. The managed HTTP endpoints always email the link.
+
+If a follow-up fails after the commit, the call throws `E_ACCOUNT_KIT_POST_COMMIT` without the URL;
+find the invitation with `invitations.list` and resend it with the same option to get a new link.
+
 ### Signing in with the invited address
 
 An invited person may never open the link: the email is late, or they click "Sign in with Google"

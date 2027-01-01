@@ -10,7 +10,7 @@ import {
   isUserEmailUniqueViolation,
 } from './db.ts'
 import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } from './effects.ts'
-import { isInvitationRole } from './invitation_input.ts'
+import { isInvitationRole, isManualDelivery } from './invitation_input.ts'
 import { isEmailShaped, normalizeEmail } from './email.ts'
 import {
   E_ACCOUNT_KIT_AUTHORIZATION,
@@ -38,6 +38,8 @@ import type {
   InvitationsAcceptInput,
   InvitationsInspectInput,
   InvitationsSendInput,
+  ManualInvitationDelivery,
+  ManualInvitationResult,
   UserId,
 } from './types.ts'
 import type { ServiceDependencies } from './service_dependencies.ts'
@@ -152,8 +154,10 @@ export async function inspectInvitation(
 /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
 export async function sendInvitation(
   deps: ServiceDependencies,
-  input: InvitationsSendInput
-): Promise<Invitation> {
+  input: InvitationsSendInput,
+  options?: ManualInvitationDelivery
+): Promise<Invitation | ManualInvitationResult> {
+  const manual = isManualDelivery(options)
   if (!isEmailShaped(input.email)) throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid email')
   if (!isInvitationRole(input.role)) throw new E_ACCOUNT_KIT_INVALID_INPUT('Invalid role')
   const scope = normalizeScope(input.scope)
@@ -176,6 +180,8 @@ export async function sendInvitation(
 
   const token = generateToken(deps.config.tokenSecretLength)
   const operationId = randomUUID()
+  // Built before the write, so a failing URL callback leaves no invitation behind.
+  const manualUrl = manual ? deps.config.urls.invitation(token) : undefined
   const { invitation, fault } = await storeInvitation(deps, {
     email,
     role: input.role,
@@ -188,11 +194,18 @@ export async function sendInvitation(
 
   await finishCommitted(fault, 'Invitation committed but follow-ups failed', () =>
     postCommit('Invitation follow-up failed', [
-      {
-        kind: 'delivery',
-        run: () =>
-          deps.config.notify.invitationProvision(invitation, deps.config.urls.invitation(token)),
-      },
+      ...(manual
+        ? []
+        : [
+            {
+              kind: 'delivery' as const,
+              run: () =>
+                deps.config.notify.invitationProvision(
+                  invitation,
+                  deps.config.urls.invitation(token)
+                ),
+            },
+          ]),
       createLifecycleEffect(deps.config, {
         type: 'invitation.sent',
         invitationId: invitation.id,
@@ -200,7 +213,7 @@ export async function sendInvitation(
       }),
     ])
   )
-  return invitation
+  return manualUrl === undefined ? invitation : { invitation, url: manualUrl }
 }
 
 /**

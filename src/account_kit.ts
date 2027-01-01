@@ -66,6 +66,8 @@ import type {
   InvitationsResendInput,
   InvitationsRevokeInput,
   InvitationsSendInput,
+  InvitationIssuer,
+  ManualInvitationDelivery,
   OperatorInviteInput,
   OperatorInviteResult,
   OperatorResetLinkInput,
@@ -431,17 +433,25 @@ export class AccountKit {
   /** Invitations with roles, for `invitations`. */
   readonly invitations = {
     /**
-     * Invites an address with a role and emails the link; checks `authorize.invite`.
+     * Invites an address with a role and emails the link; checks `authorize.invite`. Pass
+     * `{ deliver: 'manual' }` as the second argument to get `{ invitation, url }` back and email
+     * nothing. If a manual call fails after its commit, the link is lost: resend to get a new one.
      *
      * @example
      * ```ts
      * await kit.invitations.send({ actorId, email: 'sam@example.test', role: 'member' })
+     * const { url } = await kit.invitations.send(
+     *   { actorId, email: 'alex@example.test', role: 'member' },
+     *   { deliver: 'manual' }
+     * )
      * ```
      *
      * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
      */
-    send: (input: InvitationsSendInput): Promise<Invitation> =>
-      this.#runEnabledCapability('invitations', () => sendInvitation(this.#deps, input)),
+    send: ((input: InvitationsSendInput, options?: ManualInvitationDelivery) =>
+      this.#runEnabledCapability('invitations', () =>
+        sendInvitation(this.#deps, input, options)
+      )) as InvitationIssuer<InvitationsSendInput>,
     /**
      * Lists pending invitations a page at a time; checks `authorize.listInvitations`.
      *
@@ -480,17 +490,25 @@ export class AccountKit {
     /**
      * Replaces the invitation's link and emails it again; checks `authorize.manageInvitation` and
      * `authorize.invite` for the invitation's role. Pass `scope` to require the invitation to
-     * belong to that scope (`null` for unscoped) before checking `manageInvitation`.
+     * belong to that scope (`null` for unscoped) before checking `manageInvitation`. Pass
+     * `{ deliver: 'manual' }` as the second argument to get `{ invitation, url }` back and email
+     * nothing.
      *
      * @example
      * ```ts
      * await kit.invitations.resend({ actorId, invitationId, scope })
+     * const { url } = await kit.invitations.resend(
+     *   { actorId, invitationId },
+     *   { deliver: 'manual' }
+     * )
      * ```
      *
      * @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed.
      */
-    resend: (input: InvitationsResendInput): Promise<Invitation> =>
-      this.#runEnabledCapability('invitations', () => resendInvitation(this.#deps, input)),
+    resend: ((input: InvitationsResendInput, options?: ManualInvitationDelivery) =>
+      this.#runEnabledCapability('invitations', () =>
+        resendInvitation(this.#deps, input, options)
+      )) as InvitationIssuer<InvitationsResendInput>,
     /**
      * Deletes a pending invitation; checks `authorize.manageInvitation`. Pass `scope` to require
      * the invitation to belong to that scope (`null` for unscoped) before checking

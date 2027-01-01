@@ -215,6 +215,44 @@ export interface InvitationsResendInput {
   scope?: string | null
 }
 
+/**
+ * Second argument of `invitations.send` and `invitations.resend` that returns the link instead of
+ * emailing it. It is separate from the input so that a request body spread into the input cannot
+ * ask for the link.
+ */
+export interface ManualInvitationDelivery {
+  deliver: 'manual'
+}
+
+/** The invitation and its link, when the caller delivers the link itself. */
+export interface ManualInvitationResult {
+  invitation: Invitation
+  /** The acceptance link. A bearer secret: show it once to the inviter and never log it. */
+  url: string
+}
+
+/** The call signatures of `invitations.send` and `invitations.resend`. */
+export interface InvitationIssuer<Input> {
+  /**
+   * Returns the link for the caller to deliver, without calling `notify.invitationProvision`.
+   *
+   * @example
+   * ```ts
+   * const { invitation, url } = await kit.invitations.send(input, { deliver: 'manual' })
+   * ```
+   */
+  (input: Input, options: ManualInvitationDelivery): Promise<ManualInvitationResult>
+  /**
+   * Delivers the link through `notify.invitationProvision` and never returns it.
+   *
+   * @example
+   * ```ts
+   * const invitation = await kit.invitations.send(input)
+   * ```
+   */
+  (input: Input): Promise<Invitation>
+}
+
 /** Input for `invitations.revoke`. */
 export interface InvitationsRevokeInput {
   /** The signed-in user revoking. */

@@ -120,6 +120,10 @@ const page = await kit.invitations.list({ actorId, limit: 25, scope })
 const preview = await kit.invitations.inspect({ token })
 const newUser = await kit.invitations.accept({ token, password, registrationData })
 await kit.invitations.resend({ actorId, invitationId: invitation.id })
+const { url } = await kit.invitations.resend(
+  { actorId, invitationId: invitation.id },
+  { deliver: 'manual' } // return the link instead of emailing it
+)
 await kit.invitations.revoke({ actorId, invitationId: invitation.id })
 
 await kit.emailPasswordManagement.changePassword({ actorId, currentPassword, newPassword })
@@ -203,6 +207,8 @@ Accepting any invitation applies every pending invitation for the address in the
 in ascending `scope` order, calling `onInvitationAccepted` once per invitation. Acceptance does not
 recheck the inviter's authorisation. The application's `onInvitationAccepted` callback assigns the
 role; the package does not create tenant or team membership records unless the callback does so.
+To show the inviter a link to copy, see
+[delivering an invitation link yourself](account-operations.md#delivering-an-invitation-link-yourself).
 
 ## Adapter and registration data
 

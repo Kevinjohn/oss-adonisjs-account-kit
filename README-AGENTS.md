@@ -131,6 +131,8 @@ link), `E_ACCOUNT_KIT_THROTTLED` (429, `retryAfterSeconds`), `E_INVALID_CREDENTI
    the normal response. Never retry the operation.
 4. **Keep proof URLs secret.** They are bearer tokens: keep them out of logs, analytics and error
    reports, and send `Referrer-Policy` on pages whose URL contains one.
+   `kit.invitations.send` and `resend` return one when their second argument is
+   `{ deliver: 'manual' }`; never build that argument from request data.
 5. **Pass a trusted client key.** `clientKey` is usually `request.ip()`, which needs trusted
    proxies configured. Never accept a client key from the request body or an unverified
    `X-Forwarded-For`.
