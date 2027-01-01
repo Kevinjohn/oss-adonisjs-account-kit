@@ -32,6 +32,7 @@ export interface SqlUsersAdapterOptions {
 
 /** A users adapter that implements the full SQL persistence contract. */
 export type SqlUsersAdapter = UsersAdapter & {
+  findByIds: NonNullable<UsersAdapter['findByIds']>
   hashPassword: NonNullable<UsersAdapter['hashPassword']>
   setPasswordHash: NonNullable<UsersAdapter['setPasswordHash']>
   updateRegistrationData: NonNullable<UsersAdapter['updateRegistrationData']>

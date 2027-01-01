@@ -5,10 +5,11 @@ import type {
   LucidModelLoader,
 } from '../types_lucid_adapter.ts'
 import { InvalidArgumentsException } from '@adonisjs/core/exceptions'
-import type { LucidModel } from '@adonisjs/lucid/types/model'
+import type { LucidModel, ModelAdapterOptions, ModelObject } from '@adonisjs/lucid/types/model'
 import { E_ACCOUNT_KIT_INVALID_CONFIGURATION } from '../errors.ts'
 import { normalizeEmail } from '../email.ts'
 import { freezeResolved } from '../config_freeze.ts'
+import { findUsersByIds } from '../users_by_id.ts'
 import type { AccountUser, Trx, UserId, UsersAdapterMetadata } from '../types.ts'
 
 export type { UsersAdapterMetadata } from '../types.ts'
@@ -16,11 +17,14 @@ export type { UsersAdapterMetadata } from '../types.ts'
 type Query = {
   where(column: string, value: unknown): Query
   where(column: string, operator: string, value: unknown): Query
+  whereIn(column: string, values: unknown[]): Query
   select(...columns: string[]): Query
   orderBy(column: string, direction: 'asc' | 'desc'): Query
   limit(value: number): Query
   exec(): Promise<LucidModelRow[]>
   first(): Promise<LucidModelRow | null>
+  pojo(): { exec(): Promise<ModelObject[]> }
+  clientOptions: ModelAdapterOptions
 }
 
 type AccountModel = LucidModel & {
@@ -239,6 +243,23 @@ class LucidUsersAdapterInstance<Model extends LucidModelRow> implements LucidUse
   findById: LucidUsersAdapter['findById'] = async (id, trx) => {
     const user = await this.#getByColumn(query(await this.#loadUserModel(), trx), 'id', id)
     return user ? toAccountUser(user) : null
+  }
+
+  // A method, not a property: spreading the adapter to override `findById` must not copy the batch.
+  async findByIds(ids: readonly UserId[], trx?: Trx): Promise<Map<UserId, AccountUser>> {
+    return findUsersByIds(ids, {
+      findMany: async (batch) => {
+        const User = await this.#loadUserModel()
+        const listing = query(User, trx).whereIn('id', batch)
+        // Run the find hooks, as `findById` does. Plain rows keep Lucid from adding its fetch hooks.
+        await User.$hooks.runner('before:find').run(listing)
+        const rows = await listing.pojo().exec()
+        const users = User.$createMultipleFromAdapterResult(rows, {}, listing.clientOptions)
+        for (const user of users) await User.$hooks.runner('after:find').run(user)
+        return users.map(toAccountUser)
+      },
+      findById: (id) => this.findById(id, trx),
+    })
   }
 
   listVisibleIds: NonNullable<LucidUsersAdapter['listVisibleIds']> = async (after, limit) => {

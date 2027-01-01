@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { HttpContext } from '@adonisjs/core/http'
 import { test } from '@japa/runner'
+import { DateTime } from 'luxon'
 import { AccountKit, defineConfig } from '../src/account_kit.ts'
 import { E_ACCOUNT_KIT_CAPABILITY_DISABLED, E_ACCOUNT_KIT_INVALID_TOKEN } from '../src/errors.ts'
 import { fakeAccountKit } from '../src/testing/main.ts'
@@ -182,6 +183,40 @@ test.group('account kit provider', (group) => {
     )
     assert.equal(typeof service.authentication.sessions.revoke, 'function')
     assert.equal(typeof service.authentication.sessions.revokeAllForUser, 'function')
+  })
+
+  test('fakes invitation calls for default and manual delivery', async ({ assert }) => {
+    const { default: service } = await import('../services/main.js')
+    const at = DateTime.utc()
+    const invitation = {
+      id: 7,
+      email: 'fake@example.test',
+      role: 'member',
+      scope: null,
+      inviterId: 1,
+      createdAt: at,
+      updatedAt: at,
+      expiresAt: at,
+    }
+    const url = 'https://app.example.test/invitation/fake'
+    using fake = await fakeAccountKit(kit.app, {
+      invitations: {
+        send: async (_input, options) => (options ? { invitation, url } : invitation),
+        resend: async () => invitation,
+      },
+    })
+    void fake
+    const input = { actorId: 1, email: invitation.email, role: invitation.role }
+    assert.strictEqual(await service.invitations.send(input), invitation)
+    assert.deepEqual(await service.invitations.send(input, { deliver: 'manual' }), {
+      invitation,
+      url,
+    })
+    assert.strictEqual(
+      await service.invitations.resend({ actorId: 1, invitationId: 7 }),
+      invitation
+    )
+    assert.isFunction(service.invitations.list)
   })
 
   test('keeps fakes isolated by application and rejects a second fake on the same app', async ({

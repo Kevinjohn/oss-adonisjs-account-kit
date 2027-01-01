@@ -272,6 +272,26 @@ test.group('managed responses conform to the OpenAPI document', (group) => {
     )
   })
 
+  test('managed invitation requests cannot ask for the link', async ({ assert }) => {
+    const { kit, account, recorder } = await realKit()
+    const { call } = mount('access_tokens', kit, account)
+    const manual = { deliver: 'manual', options: { deliver: 'manual' } }
+    const sent = (await call('POST /api/v1/account/invitations', {
+      body: { email: 'link@example.test', role: 'user', ...manual },
+    })) as { status: number; body: { id: number } }
+    assert.equal(sent.status, 201)
+    assert.deepEqual(Object.keys(sent.body), ['id'])
+    const resent = await call('POST /api/v1/account/invitations/:id/resend', {
+      params: { id: String(sent.body.id) },
+      body: manual,
+    })
+    assert.deepEqual(resent, { status: 200, body: { id: sent.body.id } })
+    assert.deepEqual(
+      recorder.calls.map(({ method }) => method),
+      ['invitationProvision', 'invitationProvision']
+    )
+  })
+
   test('application representations conform to the application account schema', async ({
     assert,
   }) => {

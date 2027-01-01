@@ -80,6 +80,8 @@ test.group('maintained Lucid adapter', (group) => {
         // Deliberately omit the legacy third argument; the package owns row locking.
         return lucidAdapter.findById(id, trx)
       },
+      // A spread omits the batch, so name it to check it here.
+      findByIds: (ids, trx) => lucidAdapter.findByIds(ids, trx),
     }
     const metadata = await lucidAdapter.resolveMetadata()
     assert.deepEqual(metadata, { table: 'users', primaryKey: 'id' })
@@ -140,6 +142,28 @@ test.group('maintained Lucid adapter', (group) => {
         listVisibleIds: (_after, limit) => adapter.listVisibleIds!(undefined, limit),
       }),
       'listing-ignores-after'
+    )
+    await rejectsBrokenAdapter(
+      brokenAdapter({ findByIds: (ids) => lucidAdapter.findByIds(ids) }),
+      'batch-ignores-trx'
+    )
+    await rejectsBrokenAdapter(
+      brokenAdapter({
+        async findByIds(ids, trx) {
+          const found = await lucidAdapter.findByIds(ids, trx)
+          return new Map([...found.values()].map((user) => [user.id, user]))
+        },
+      }),
+      'batch-keyed-by-stored-id'
+    )
+    await rejectsBrokenAdapter(
+      brokenAdapter({
+        async findByIds(ids, trx) {
+          const found = await lucidAdapter.findByIds(ids, trx)
+          return new Map(ids.map((id) => [id, found.get(id)!]))
+        },
+      }),
+      'batch-keeps-unknown-ids'
     )
     await rejectsBrokenAdapter(
       brokenAdapter({

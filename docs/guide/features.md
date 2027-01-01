@@ -44,6 +44,7 @@ Reference: [account operations](account-operations.md).
 ### Invitations
 
 - Invite by email with a role. Resend, revoke and list invitations a page at a time.
+- Get the link back to copy by hand, when your server code asks for it, instead of emailing it.
 - Your own callback decides who may invite whom.
 
 Reference: [usage](usage.md).
@@ -153,7 +154,7 @@ Tested on SQLite and PostgreSQL 16. MySQL 8.4 is experimental. See the
 | Sign in by link         | `magicLink.complete`                         | `POST auth/magic-link/complete`         | none                                        | Per client (managed route)    |
 | Change password         | `emailPasswordManagement.changePassword`     | `POST account/password`                 | `passwordChanged`                           | Per user                      |
 | Change email            | `emailPasswordManagement.requestEmailChange` | `PATCH account/profile`                 | `emailChangeProvision`, then `emailChanged` | Per user                      |
-| Invite                  | `invitations.send`                           | `POST account/invitations`              | `invitationProvision`                       | Per inviter and per recipient |
+| Invite                  | `invitations.send`                           | `POST account/invitations`              | `invitationProvision`, by default           | Per inviter and per recipient |
 | Accept invitation       | `invitations.accept`                         | `POST auth/invitations/accept`          | none                                        | Per client (managed route)    |
 | Export account data     | `accountData.export`                         | `POST account/export`                   | none                                        | Per user                      |
 | Delete account          | `accountData.delete`                         | `DELETE account`                        | `accountDeleted`                            | Per user                      |

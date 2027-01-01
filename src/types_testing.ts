@@ -1,5 +1,11 @@
 import type { AccountKit } from './account_kit.ts'
-import type { Trx, UsersAdapter, NotificationCallbacks } from './types_foundation.ts'
+import type { Invitation, Trx, UsersAdapter, NotificationCallbacks } from './types_foundation.ts'
+import type {
+  InvitationsResendInput,
+  InvitationsSendInput,
+  ManualInvitationDelivery,
+  ManualInvitationResult,
+} from './types_operations.ts'
 
 /**
  * What the adapter contract suite needs to test your users adapter: the adapter, a way to run
@@ -52,10 +58,22 @@ export interface CapturedNotification {
 
 /** Partial capability namespaces used by the Account Kit service fake. */
 export type AccountKitOverrides = {
-  [Capability in Exclude<keyof AccountKit, 'managedHttp' | 'authentication'>]?: Partial<
-    AccountKit[Capability]
-  >
+  [
+    Capability in Exclude<keyof AccountKit, 'managedHttp' | 'authentication' | 'invitations'>
+  ]?: Partial<AccountKit[Capability]>
 } & {
+  invitations?: Partial<Omit<AccountKit['invitations'], 'send' | 'resend'>> & {
+    /** One function fakes default and manual calls; return what the test's calls expect. */
+    send?: (
+      input: InvitationsSendInput,
+      options?: ManualInvitationDelivery
+    ) => Promise<Invitation | ManualInvitationResult>
+    /** One function fakes default and manual calls; return what the test's calls expect. */
+    resend?: (
+      input: InvitationsResendInput,
+      options?: ManualInvitationDelivery
+    ) => Promise<Invitation | ManualInvitationResult>
+  }
   authentication?: Partial<Omit<AccountKit['authentication'], 'sessions'>> & {
     sessions?: Partial<AccountKit['authentication']['sessions']>
   }

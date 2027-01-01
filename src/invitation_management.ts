@@ -3,7 +3,13 @@ import { readIsoTimestamp, sqlTimestamp } from './timestamps.ts'
 import { randomUUID } from 'node:crypto'
 import { countDeletedRowsFromResult } from './consume_rows.ts'
 import { lockUser, transaction } from './db.ts'
-import { finishCommitted, createLifecycleEffect, postCommit, settleCommitted } from './effects.ts'
+import {
+  finishCommitted,
+  createLifecycleEffect,
+  postCommit,
+  settleCommitted,
+  type PostCommitEffect,
+} from './effects.ts'
 import {
   E_ACCOUNT_KIT_EMAIL_ALREADY_REGISTERED,
   E_ACCOUNT_KIT_AUTHORIZATION,
@@ -11,7 +17,7 @@ import {
   E_ACCOUNT_KIT_INVITATION_NOT_FOUND,
   E_ACCOUNT_KIT_INVITATION_MANAGEMENT_DENIED,
 } from './errors.ts'
-import { invitationPageSize } from './invitation_input.ts'
+import { invitationPageSize, isManualDelivery } from './invitation_input.ts'
 import { toInvitation } from './invitation_rows.ts'
 import { normalizeScope, encodeScopeColumn } from './invitation_scope.ts'
 import { requireUser } from './actor_confirmation.ts'
@@ -25,6 +31,8 @@ import type {
   InvitationsListInput,
   InvitationsResendInput,
   InvitationsRevokeInput,
+  ManualInvitationDelivery,
+  ManualInvitationResult,
   ResolvedConfig,
   Trx,
 } from './types.ts'
@@ -91,8 +99,10 @@ async function lockResendable(
 /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
 export async function resendInvitation(
   deps: ServiceDependencies,
-  input: InvitationsResendInput
-): Promise<Invitation> {
+  input: InvitationsResendInput,
+  options?: ManualInvitationDelivery
+): Promise<Invitation | ManualInvitationResult> {
+  const manual = isManualDelivery(options)
   const { actorId, invitationId } = input
   requireInvitationId(invitationId)
   const scope = input.scope === undefined ? undefined : normalizeScope(input.scope)
@@ -114,6 +124,8 @@ export async function resendInvitation(
     String(preflight.id),
     deps.config.invitationThrottle.resendInvitation
   )
+  // Built before the write, so a failing URL callback leaves the current link valid.
+  const manualUrl = manual ? deps.config.urls.invitation(token) : undefined
   const { value: invitation, fault } = await settleCommitted(
     transaction(deps.db, async (trx) => {
       const current = await lockResendable(deps.config, trx, actorId, invitationId, scope)
@@ -140,21 +152,23 @@ export async function resendInvitation(
     })
   )
 
+  const effects: PostCommitEffect[] = [
+    createLifecycleEffect(deps.config, {
+      type: 'invitation.resent',
+      invitationId: invitation.id,
+      operationId,
+    }),
+  ]
+  if (!manual)
+    effects.unshift({
+      kind: 'delivery',
+      run: () =>
+        deps.config.notify.invitationProvision(invitation, deps.config.urls.invitation(token)),
+    })
   await finishCommitted(fault, 'Invitation rotated but follow-ups failed', () =>
-    postCommit('Invitation follow-up failed', [
-      {
-        kind: 'delivery',
-        run: () =>
-          deps.config.notify.invitationProvision(invitation, deps.config.urls.invitation(token)),
-      },
-      createLifecycleEffect(deps.config, {
-        type: 'invitation.resent',
-        invitationId: invitation.id,
-        operationId,
-      }),
-    ])
+    postCommit('Invitation follow-up failed', effects)
   )
-  return invitation
+  return manualUrl === undefined ? invitation : { invitation, url: manualUrl }
 }
 
 /** @throws {AggregateError} If transaction work and cleanup fail before a commit is confirmed. */
